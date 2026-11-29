@@ -5,7 +5,7 @@ import { BOOK_STATUSES, statusLabel } from './database.js';
 import { state, bookById, highlightsOf, notesOf, saveBook, deleteBook, saveNote, deleteNote } from './store.js';
 import { navigate, refresh } from './router.js';
 import { button, iconButton, pageHeader, emptyState, cover, bookCard, progressBar, statusChip, highlightCard, field, select } from './ui.js';
-import { fileToCover } from './scanner.js';
+import { fileToCover, cleanCoverEdges, canvasToCover } from './scanner.js';
 import { lookupIsbn, normalizeIsbn, photoForReading, searchByTitle, resolveRemoteCover } from './bookinfo.js';
 import { extractBookInfo, extractBookFromUrl, hasApiKey, slugHint } from './gemini.js';
 import { openHighlightEditor } from './highlights.js';
@@ -201,14 +201,30 @@ export function openBookForm(book = null, { past = false } = {}) {
     }
     coverUrlIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); coverFromUrl(); } });
     coverUrlIn.addEventListener('paste', () => setTimeout(() => { if (/^https?:\/\//i.test(coverUrlIn.value.trim())) coverFromUrl(); }, 0));
-    const drawCover = () => coverPreview.replaceChildren(
+    // Önceki sürümlerde saydam kapaklar JPEG'e çevrilirken etrafı siyahlaşıyordu: bu durumda temizleme önerilir
+    const edgeFix = el('div', { class: 'cover-fix', hidden: true });
+    const checkEdges = async data => {
+      edgeFix.hidden = true;
+      if (!data?.startsWith('data:image/jpeg')) return;
+      const img = new Image(); img.src = data;
+      try { await img.decode(); } catch { return; }
+      if (data !== coverData) return;
+      const cleaned = cleanCoverEdges(img);
+      if (!cleaned) return;
+      edgeFix.replaceChildren(
+        el('span', { class: 'muted small' }, 'Kapağın etrafında düz siyah/beyaz zemin var.'),
+        button('Kenarları temizle', { small: true, icon: 'image', onClick: async () => { coverData = await canvasToCover(cleaned); drawCover(); toast('Kapağın zemini temizlendi. Kaydetmeyi unutma.'); } }));
+      edgeFix.hidden = false;
+    };
+    const drawCover = () => { coverPreview.replaceChildren(
       cover({ title: f.title.value || '?', cover: coverData }, 'md'),
       el('div', { class: 'cover-tools' },
         el('div', { class: 'row-actions' },
           button(coverData ? 'Kapağı değiştir' : 'Kapak ekle', { icon: 'image', small: true, onClick: () => coverInput.click() }),
           button('Bağlantıdan', { icon: 'link', small: true, variant: 'ghost', attrs: { 'aria-expanded': String(!coverUrlRow.hidden) }, onClick: e => { coverUrlRow.hidden = !coverUrlRow.hidden; e.currentTarget.setAttribute('aria-expanded', String(!coverUrlRow.hidden)); if (!coverUrlRow.hidden) coverUrlIn.focus(); } }),
           coverData ? button('Kaldır', { small: true, variant: 'ghost', onClick: () => { coverData = ''; drawCover(); } }) : null),
-        coverUrlRow));
+        edgeFix,
+        coverUrlRow)); checkEdges(coverData); };
     coverInput.onchange = async () => {
       const file = coverInput.files[0]; coverInput.value = '';
       if (!file) return;

@@ -1,7 +1,7 @@
 // Kitap bilgisini otomatik doldurma: kapak / arka kapak fotoğrafından (Gemini) ve ISBN'den (açık kataloglar).
 // Çekilen fotoğraf yalnızca okumak için Gemini'ye gönderilir; kapak olarak kullanılmaz ve saklanmaz.
 // Kapak yalnızca katalogdan gelirse eklenir.
-import { canvasToJpeg, fileToCanvas } from './scanner.js';
+import { canvasToJpeg, canvasToCover, fileToCanvas } from './scanner.js';
 
 const LOOKUP_TIMEOUT = 12000;
 
@@ -95,7 +95,7 @@ function imageCopy(url) {
         const c = document.createElement('canvas');
         c.width = img.naturalWidth; c.height = img.naturalHeight;
         c.getContext('2d').drawImage(img, 0, 0);
-        done((await canvasToJpeg(c, 480, 0.82)).dataUrl);
+        done(await canvasToCover(c, 480, 0.82));
       } catch { done(null); }
     };
     img.src = url;
@@ -116,7 +116,7 @@ async function fetchCover(url, signal) {
     if (!blob.type.startsWith('image/') || blob.size < 1500) return null; // boş/yer tutucu görseller
     const c = await fileToCanvas(blob);
     if (c.width < 40 || c.height < 60) return null;
-    return (await canvasToJpeg(c, 480, 0.82)).dataUrl;
+    return canvasToCover(c, 480, 0.82);
   } catch { return null; }
 }
 

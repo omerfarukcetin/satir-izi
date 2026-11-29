@@ -5,6 +5,7 @@ import { el, toast, download, slugify } from './utils.js';
 import { icon } from './icons.js';
 import { bookById } from './store.js';
 import { button } from './ui.js';
+import { hasAlpha, cleanCoverEdges } from './scanner.js';
 
 export const FORMATS = [
   { id: 'post', label: 'Gönderi 4:5', w: 1080, h: 1350 },
@@ -207,8 +208,35 @@ function drawFit(x, img, X, Y, w, h) {
   x.drawImage(img, X + (w - iw) / 2, Y + (h - ih) / 2, iw, ih);
 }
 
+/**
+ * Kapağı çizime hazırlar. Saydam (açılı duran kitap fotoğrafı gibi) ya da etrafı düz siyah/beyaz zeminli kapaklar
+ * "serbest" çizilir: zemin ayıklanır, kitap kırpılmadan kendi biçimiyle ve gölgesiyle gösterilir.
+ */
+const prepCache = new WeakMap();
+export function prepCover(img) {
+  if (!img) return null;
+  if (prepCache.has(img)) return prepCache.get(img);
+  let out;
+  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  c.getContext('2d').drawImage(img, 0, 0);
+  const cleaned = hasAlpha(c) ? cleanCoverEdges(c, 900) || c : cleanCoverEdges(img, 900);
+  if (cleaned) out = { img: cleaned, free: true, ratio: cleaned.width / cleaned.height };
+  else out = { img, free: false, ratio: img.naturalWidth / img.naturalHeight };
+  prepCache.set(img, out);
+  return out;
+}
+/** Kapak kutusunun en/boy oranı: düz kapaklar 0.6–0.78, serbest görseller kendi oranında (0.5–1.2) */
+const coverRatio = cov => (cov.free ? Math.min(1.2, Math.max(0.5, cov.ratio)) : Math.min(0.78, Math.max(0.6, cov.ratio)));
+
 /** Kapağı gölgeli, köşeleri yuvarlatılmış bir "kitap" olarak çizer */
-function drawBook(x, img, X, Y, w, h, T) {
+function drawBook(x, cov, X, Y, w, h, T) {
+  if (cov.free) { // saydam görsel: kırpmadan, kutuya sığdırarak, şekline uyan gölgeyle
+    const s = Math.min(w / cov.img.width, h / cov.img.height), iw = cov.img.width * s, ih = cov.img.height * s;
+    x.save(); x.shadowColor = 'rgba(0,0,0,0.35)'; x.shadowBlur = w * 0.18; x.shadowOffsetY = w * 0.06;
+    x.drawImage(cov.img, X + (w - iw) / 2, Y + (h - ih) / 2, iw, ih); x.restore();
+    return;
+  }
+  const img = cov.img;
   const r = Math.round(w * 0.05);
   x.save(); x.shadowColor = 'rgba(0,0,0,0.38)'; x.shadowBlur = w * 0.22; x.shadowOffsetY = w * 0.08;
   roundRect(x, X, Y, w, h, r); x.fillStyle = T.bg2; x.fill(); x.restore();
@@ -261,7 +289,8 @@ export async function drawCard(h, opts = {}) {
   const coverTheme = o.theme.startsWith('kapak-') && !o.custom?.bg;
   const coverWanted = o.show.cover || o.bg === 'kapak' || o.layout === 'kapak' || coverTheme;
   const coverImg = coverWanted ? await loadCover(book.cover) : null;
-  const coverPal = coverTheme && coverImg ? coverPalettes(coverImg) : null;
+  const cov = coverImg ? prepCover(coverImg) : null;
+  const coverPal = coverTheme && cov ? coverPalettes(cov.img) : null;
   const photo = o.bg === 'foto' ? o.photo || null : null;
   const c = document.createElement('canvas');
   c.width = F.w; c.height = F.h;
@@ -271,7 +300,7 @@ export async function drawCard(h, opts = {}) {
   x.textBaseline = 'top';
   let T = colors(o, coverPal);
   const onImage = !!((o.bg === 'kapak' && coverImg) || (o.bg === 'foto' && photo));
-  drawBackground(x, F, o, T, o.bg === 'kapak' ? coverImg : photo);
+  drawBackground(x, F, o, T, o.bg === 'kapak' ? cov?.img : photo);
   const U = Math.min(F.w, F.h * 0.8); // ölçü birimi (yatay biçimde taşmasın)
   const pad = Math.round(Math.min(F.w, F.h) * 0.1);
 
@@ -358,7 +387,7 @@ export async function drawCard(h, opts = {}) {
     let footerTop, cb, cv = null;
     if (thumb) {
       const ch = Math.round(U * ({ story: 0.32, square: 0.18, wide: 0.2 }[o.format] || 0.22));
-      const ratio = Math.min(0.78, Math.max(0.6, coverImg.naturalWidth / coverImg.naturalHeight)), cw = Math.round(ch * ratio);
+      const cw = Math.round(ch * coverRatio(cov));
       cb = creditBlock(A.w - cw - U * 0.05);
       const rowH = Math.max(ch, cb.h);
       footerTop = A.y + A.h - brandH - rowH;
@@ -376,7 +405,7 @@ export async function drawCard(h, opts = {}) {
     if (bar) { x.fillStyle = T.accent; x.fillRect(ax === 'right' ? A.x + A.w - bar : A.x, ty + tb.lh * 0.12, bar, tb.h - tb.lh * 0.25); }
     drawText(tb, tx, ty, textW);
     if (cv) {
-      drawBook(x, coverImg, cv.x, cv.y, cv.w, cv.h, T);
+      drawBook(x, cov, cv.x, cv.y, cv.w, cv.h, T);
       const tx2 = ax === 'right' ? A.x : cv.x + cv.w + U * 0.05, tw = A.w - cv.w - U * 0.05;
       drawCredit(cb, tx2, cv.y + Math.max(0, (cv.h - cb.h) / 2), tw, ax === 'center' ? 'left' : ax);
     } else drawCredit(cb, A.x, footerTop, A.w, ax);
@@ -392,9 +421,9 @@ export async function drawCard(h, opts = {}) {
     drawCredit(cb, A.x, y, A.w, ax);
   } else { // kapak üstte
     const ch = Math.round(U * ({ story: 0.52, square: 0.3, wide: 0.5 }[o.format] || 0.38));
-    const ratio = Math.min(0.78, Math.max(0.6, coverImg.naturalWidth / coverImg.naturalHeight)), cw = Math.round(ch * ratio);
+    const cw = Math.round(ch * coverRatio(cov));
     if (o.format === 'wide') { // yatayda kapak solda, metin sağda
-      drawBook(x, coverImg, A.x, A.y + (A.h - brandH - ch) / 2, cw, ch, T);
+      drawBook(x, cov, A.x, A.y + (A.h - brandH - ch) / 2, cw, ch, T);
       const X = A.x + cw + U * 0.08, W = A.w - cw - U * 0.08;
       const cb = creditBlock(W);
       const tb = fit(W, A.h - brandH - cb.h - gap, 60);
@@ -403,7 +432,7 @@ export async function drawCard(h, opts = {}) {
       drawCredit(cb, X, y, W, ax);
     } else {
       const cb = creditBlock(A.w);
-      drawBook(x, coverImg, ax === 'right' ? A.x + A.w - cw : ax === 'center' ? A.x + (A.w - cw) / 2 : A.x, A.y, cw, ch, T);
+      drawBook(x, cov, ax === 'right' ? A.x + A.w - cw : ax === 'center' ? A.x + (A.w - cw) / 2 : A.x, A.y, cw, ch, T);
       const top = A.y + ch + U * 0.08, room = A.h - brandH - (top - A.y) - cb.h - gap;
       const tb = fit(A.w, room, 58);
       let y = top + Math.max(0, (room - tb.h) / 2.2);

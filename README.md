@@ -12,7 +12,7 @@ Canlı adres: https://omerfarukcetin.github.io/satir-izi/
 
 ---
 
-## Özellikler (v3.9.1)
+## Özellikler (v3.9.2)
 
 - **Otomatik doldurma:** “Kapağın fotoğrafını çek” ile ad ve yazar (arka kapak da eklenirse ISBN ve yayınevi) Gemini ile okunur;
   ISBN bulunursa Google Books ve Open Library’den sayfa sayısı, yayınevi ve kapak tamamlanır. ISBN elle de aranabilir.
@@ -261,6 +261,13 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 - Köprünün dışa açtığı işlevler değiştirilirken Sefer’deki çağrılar da güncellenmelidir.
 
 ## Sürüm geçmişi
+
+### 3.9.2
+- Kapak düzeltmesi: saydam zeminli kapaklar (ör. açılı duran kitap fotoğrafları) JPEG'e çevrilirken zemini siyahlaşıyordu.
+  Artık saydamlık korunur (WebP, desteklenmezse PNG) ve saydam kenarlar kırpılır; JPEG'e çevrilen görsellerde saydam alan beyaz olur.
+- Alıntı kartı bu tür kapakları kırpmadan, kendi biçimi ve gölgesiyle çizer; etrafı düz siyah/beyaz zeminli eski kapakların
+  zeminini kartta otomatik ayıklar (kapağın kendisi siyahsa dokunmaz).
+- Kitap formunda, önceden kaydedilip etrafı siyahlaşmış kapaklar için “Kenarları temizle” önerisi.
 
 ### 3.9.1
 - Ana sayfada “Okudukların kaybolmasın.” başlığı ve renkli kutu kaldırıldı; sayfa doğrudan “Sayfa tara”, “Kitap ekle” ve “Arşivine sor” ile başlıyor.

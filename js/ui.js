@@ -35,7 +35,9 @@ export function emptyState(text, action) {
 
 export function cover(book, size = 'md') {
   if (book?.cover) {
-    const img = el('img', { class: `cover cover-${size}`, src: book.cover, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
+    // Saydam kapak (açılı kitap fotoğrafı gibi) kırpılmadan, zeminsiz gösterilir
+    const free = /^data:image\/(png|webp)/.test(book.cover);
+    const img = el('img', { class: `cover cover-${size}${free ? ' cover-free' : ''}`, src: book.cover, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
     // Uzak kapak açılamazsa (çevrimdışı vb.) harf kapağa dön
     img.addEventListener('error', () => img.replaceWith(cover({ ...book, cover: '' }, size)), { once: true });
     return img;
