@@ -25,16 +25,16 @@ export const EMBEDDED = new URLSearchParams(location.search).get('embed') === 's
 if (EMBEDDED) document.documentElement.classList.add('embedded');
 
 const NAV = [
-  { key: 'home', href: '#/', label: 'Ana Sayfa', icon: 'home' },
-  { key: 'books', href: '#/kitaplar', label: 'Kitaplarım', icon: 'books' },
+  { key: 'home', href: '#/', label: 'Ana Sayfa', short: 'Ana', icon: 'home' },
+  { key: 'books', href: '#/kitaplar', label: 'Kitaplarım', short: 'Kitaplar', icon: 'books' },
   { key: 'scan', href: '#/tara', label: 'Tara', icon: 'camera', primary: true },
-  { key: 'highlights', href: '#/alintilar', label: 'Alıntılarım', icon: 'quote' },
+  { key: 'highlights', href: '#/alintilar', label: 'Alıntılarım', short: 'Alıntılar', icon: 'quote' },
   { key: 'settings', href: '#/ayarlar', label: 'Ayarlar', icon: 'settings' },
 ];
 
 function buildNav() {
   const links = NAV.map(n => el('a', { class: `nav-link${n.primary ? ' nav-primary' : ''}`, href: n.href, dataset: { key: n.key } },
-    el('span', { class: 'nav-icon' }, icon(n.icon, { size: 22 })), el('span', { class: 'nav-label' }, n.label)));
+    el('span', { class: 'nav-icon' }, icon(n.icon, { size: 22 })), el('span', { class: 'nav-label' }, EMBEDDED && n.short ? n.short : n.label)));
   $('#nav').replaceChildren(...[
     el('a', { class: 'nav-brand', href: '#/' }, el('img', { src: 'assets/icons/icon-192.png', alt: '', width: 36, height: 36 }), el('span', {}, 'Satır İzi')),
     el('div', { class: 'nav-links' }, links),

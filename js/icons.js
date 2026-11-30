@@ -23,6 +23,8 @@ const PATHS = {
   alignCenter: ['M4 6h16', 'M7 10h10', 'M4 14h16', 'M7 18h10'],
   alignRight: ['M4 6h16', 'M10 10h10', 'M4 14h16', 'M10 18h10'],
   alignJustify: ['M4 6h16', 'M4 10h16', 'M4 14h16', 'M4 18h16'],
+  list: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3.5 6h.01', 'M3.5 12h.01', 'M3.5 18h.01'],
+  grid: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z'],
   more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
   minus: ['M5 12h14'],
   expand: ['M15 3h6v6', 'M9 21H3v-6', 'M21 3l-7 7', 'M3 21l7-7'],

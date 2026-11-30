@@ -12,7 +12,7 @@ Canlı adres: https://omerfarukcetin.github.io/satir-izi/
 
 ---
 
-## Özellikler (v3.9.2)
+## Özellikler (v3.10.0)
 
 - **Otomatik doldurma:** “Kapağın fotoğrafını çek” ile ad ve yazar (arka kapak da eklenirse ISBN ve yayınevi) Gemini ile okunur;
   ISBN bulunursa Google Books ve Open Library’den sayfa sayısı, yayınevi ve kapak tamamlanır. ISBN elle de aranabilir.
@@ -261,6 +261,20 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 - Köprünün dışa açtığı işlevler değiştirilirken Sefer’deki çağrılar da güncellenmelidir.
 
 ## Sürüm geçmişi
+
+### 3.10.0 — mevcut ekranlar sadeleşti
+- **Kitaplarım:** bölümlere ayrılmış ince satırlar (Okuyorum, Okuyacaklarım, katlı Bitirdiklerim ve Yarım bıraktıklarım),
+  isteğe bağlı kapak ızgarası görünümü (seçim hatırlanır), tek “Kitap ekle” (Yeni kitap / Daha önce okuduğum kitap).
+  Taşan durum filtreleri ve kesik sıralama seçicisi kaldırıldı; aramada bölümsüz tek liste.
+- **Sayfa tara:** büyük “Fotoğraf çek” düğmesi en üstte, kitap seçimi tek satır, sayfa numarası ve “İşaretli metinleri çıkar”
+  fotoğraf seçilince görünür, eksik anahtar/çevrimdışı uyarısı tek satır, gizlilik notu katlanır, “Toplu tara” başlıkta.
+- **Etiketler:** alt etiket satırının bozulması düzeltildi; tek kart içinde ince satırlar (etiket + sayı), işlemler ⋯ menüsünde.
+- **İstatistik:** üç grafik yerine tek grafik + Kitap/Sayfa/Alıntı seçici; “Kişisel not” kutusu yerine “Günde ort. sayfa”;
+  açıklama katlanır notta.
+- **Ayarlar:** bölümler katlanır, başlıkta kısa durum (Anahtar kayıtlı, Sefer ile aynı, Son yedek…); anahtar yoksa Yapay zekâ
+  bölümü açık gelir; “Hatırla” uyarısı yalnızca işaretlenince görünür.
+- **Sefer içinde:** üst menü ince sekme şeridi (simge + kısa ad: Ana, Kitaplar, Tara, Alıntılar, Ayarlar).
+- Uzun sayfa açıklamaları kısaldı.
 
 ### 3.9.2
 - Kapak düzeltmesi: saydam zeminli kapaklar (ör. açılı duran kitap fotoğrafları) JPEG'e çevrilirken zemini siyahlaşıyordu.

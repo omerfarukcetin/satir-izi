@@ -232,15 +232,27 @@ export function tagsView() {
     el('div', {}, el('strong', {}, `${untagged} alıntının etiketi yok`),
       el('p', { class: 'small' }, canAI ? 'Yapay zekâ mevcut etiketlerine bakarak öneri yapsın; sen onaylayınca kaydedilir.' : 'Yapay zekâ önerisi için internet ve Ayarlar’da Gemini anahtarı gerekli.'),
       button('Yapay zekâ ile etiketle', { small: true, variant: 'primary', icon: 'scan', disabled: !canAI, onClick: bulkSuggestFlow }))) : null;
+  const menu = async t => {
+    const v = await choiceDialog({ title: '#' + t.name, options: [
+      { value: 'open', label: 'Alıntıları gör', description: `${t.count} kayıt` },
+      { value: 'rename', label: 'Yeniden adlandır' },
+      { value: 'merge', label: 'Başka etiketle birleştir' },
+      { value: 'delete', label: 'Etiketi sil', description: 'Alıntılar silinmez, yalnızca bu etiket kaldırılır', danger: true },
+    ] });
+    if (v === 'open') location.hash = `#/alintilar?etiket=${encodeURIComponent(t.name)}`;
+    else if (v === 'rename') renameFlow(t);
+    else if (v === 'merge') mergeFlow(t, list);
+    else if (v === 'delete') deleteFlow(t);
+  };
   return el('section', {},
-    pageHeader('Etiketler', { back: '#/alintilar', subtitle: 'Alıntılarını ve notlarını konulara göre gez. Notlarda #etiket yazarak da etiketleyebilirsin. Alt etiket için eğik çizgi kullan: felsefe/stoacılık.', actions: [button('Harita', { icon: 'graph', small: true, href: '#/harita' })] }),
+    pageHeader('Etiketler', { back: '#/alintilar', subtitle: 'Alt etiket için eğik çizgi: felsefe/stoacılık', actions: [button('Harita', { icon: 'graph', small: true, href: '#/harita' })] }),
     ai,
     list.length
-      ? el('div', { class: 'tag-rows' }, list.map(t => el('div', { class: 'tag-row' + (t.depth ? ' tag-row-child' : ''), 'data-depth': String(Math.min(t.depth, 3)) },
-        el('a', { class: 'tag-pill', href: `#/alintilar?etiket=${encodeURIComponent(t.name)}`, title: t.virtual ? 'Alt etiketlerin toplamı' : null }, '#' + (t.depth ? t.name.split('/').pop() : t.name), el('span', {}, String(t.count))),
-        t.virtual ? el('span', { class: 'muted small' }, 'alt etiketlerin toplamı') : el('div', { class: 'row-actions' },
-          iconButton('edit', `#${t.name} etiketini yeniden adlandır`, () => renameFlow(t)),
-          iconButton('merge', `#${t.name} etiketini başka etiketle birleştir`, () => mergeFlow(t, list)),
-          iconButton('trash', `#${t.name} etiketini sil`, () => deleteFlow(t))))))
+      ? el('div', { class: 'tag-list' }, list.map(t => el('div', { class: 'tag-line', 'data-depth': String(Math.min(t.depth, 3)) },
+        el('a', { class: 'tag-line-link', href: `#/alintilar?etiket=${encodeURIComponent(t.name)}`, title: t.virtual ? 'Alt etiketlerin toplamı' : null },
+          t.depth ? el('span', { class: 'tag-line-branch', 'aria-hidden': 'true' }, '↳') : null,
+          el('span', { class: 'tag-line-name' }, '#' + (t.depth ? t.name.split('/').pop() : t.name)),
+          el('span', { class: 'tag-line-count' }, String(t.count))),
+        t.virtual ? el('span', { class: 'tag-line-note' }, 'toplam') : iconButton('more', `#${t.name} için işlemler`, () => menu(t)))))
       : emptyState('Henüz etiket yok. Bir alıntıyı düzenleyip etiket ekleyebilir ya da notuna #etiket yazabilirsin.'));
 }

@@ -30,7 +30,7 @@ export async function scanView({ params }) {
   const bookSel = select(books.map(b => ({ value: b.id, label: `${b.title} — ${b.author}` })), preferred, { 'aria-label': 'Kitap' });
   bookSel.onchange = () => setSetting('lastBookId', bookSel.value);
 
-  const pageInput = el('input', { maxlength: 30, inputmode: 'numeric', placeholder: 'Boş bırakırsan fotoğraftan okunur' });
+  const pageInput = el('input', { maxlength: 30, inputmode: 'numeric', placeholder: 'Ör. 84' });
   const statusEl = el('div', { class: 'scan-status', role: 'status', 'aria-live': 'polite' });
   const errorEl = el('div', { class: 'callout callout-error', role: 'alert', hidden: true });
 
@@ -53,18 +53,18 @@ export async function scanView({ params }) {
 
   const offline = !isOnline();
   const noKey = !hasApiKey();
+  // Engeller tek satırlık uyarı: neden yapılamadığı ve ne yapılacağı
   const blockers = offline
-    ? el('div', { class: 'callout' }, icon('wifiOff'), el('div', {}, el('strong', {}, 'Çevrimdışısın'), el('p', {}, 'Yapay zekâ taraması internet gerektirir. Bu sırada alıntıyı elle ekleyebilirsin.'), button('Elle alıntı ekle', { small: true, href: `#/kitap/${encodeURIComponent(preferred)}` })))
-    : noKey ? el('div', { class: 'callout' }, icon('key'), el('div', {}, el('strong', {}, 'Gemini API anahtarı gerekli'), el('p', {}, 'Ücretsiz anahtarını Ayarlar ekranından bir kez girmen yeterli.'), button('Ayarlara git', { small: true, variant: 'primary', href: '#/ayarlar' })))
+    ? el('div', { class: 'notice-slim' }, icon('wifiOff', { size: 18 }), el('span', {}, 'Çevrimdışısın; tarama internet ister.'), button('Elle ekle', { small: true, variant: 'ghost', href: `#/kitap/${encodeURIComponent(preferred)}` }))
+    : noKey ? el('div', { class: 'notice-slim' }, icon('key', { size: 18 }), el('span', {}, 'Tarama için ücretsiz Gemini anahtarı gerekli.'), button('Ayarlar', { small: true, variant: 'primary', href: '#/ayarlar' }))
       : null;
 
-  const picker = el('div', { class: 'dropzone', tabindex: '0' },
-    icon('image', { size: 32 }),
-    el('p', {}, el('strong', {}, 'Sayfanın fotoğrafını çek veya yükle')),
-    el('p', { class: 'muted small' }, 'Sayfayı düz tut, gölgeden kaçın; çizgilerin net görünmesine dikkat et. Bilgisayarda dosyayı buraya sürükleyebilir veya yapıştırabilirsin.'),
-    el('div', { class: 'row-actions center' },
-      button('Kamera', { icon: 'camera', variant: 'primary', onClick: () => cameraInput.click() }),
-      button('Galeriden seç', { icon: 'image', onClick: () => galleryInput.click() })));
+  // Ana eylem: büyük kamera düğmesi; galeri ikinci sırada; kısa ipucu
+  const picker = el('div', { class: 'scan-pick', tabindex: '0' },
+    button('Fotoğraf çek', { icon: 'camera', variant: 'primary', onClick: () => cameraInput.click(), attrs: { class: 'btn btn-primary scan-cam' } }),
+    button('Galeriden seç', { icon: 'image', onClick: () => galleryInput.click() }),
+    el('p', { class: 'muted small scan-tip' }, 'Sayfayı düz tut, gölgeden kaçın. Bilgisayarda görseli buraya sürükleyebilir ya da yapıştırabilirsin.'));
+  const pageField = field('Sayfa numarası (boş bırakırsan fotoğraftan okunur)', pageInput);
 
   async function loadFile(file) {
     if (!file) return;
@@ -99,6 +99,8 @@ export async function scanView({ params }) {
   function updateTools() {
     const has = editor.hasImage;
     picker.hidden = has;
+    pageField.hidden = !has;
+    analyzeBtn.hidden = !has && !activeController;
     tools.hidden = !has;
     editor.root.hidden = !has;
     cropBtn.setAttribute('aria-pressed', String(editor.cropMode));
@@ -152,18 +154,19 @@ export async function scanView({ params }) {
     }
   }
 
+  const bookRow = el('label', { class: 'scan-book' }, el('span', { class: 'muted small' }, 'Kitap'), bookSel);
+  bookSel.classList.add('select-pill');
   section.append(...[
-    pageHeader('Sayfa tara'),
+    pageHeader('Sayfa tara', { actions: [button('Toplu tara', { icon: 'scan', small: true, onClick: () => { location.hash = `#/toplu?kitap=${encodeURIComponent(bookSel.value)}`; } })] }),
     blockers,
-    field('Hangi kitap?', bookSel),
-    el('p', { class: 'muted small' }, 'Birden fazla sayfa mı? ', el('a', { href: `#/toplu?kitap=${encodeURIComponent(preferred)}`, onclick: e => { e.preventDefault(); location.hash = `#/toplu?kitap=${encodeURIComponent(bookSel.value)}`; } }, 'Toplu tara'), ' ile hepsini tek seferde yükle.'),
+    bookRow,
     picker, cameraInput, galleryInput,
     editor.root, tools, cropHint,
-    field('Sayfa numarası (isteğe bağlı)', pageInput),
+    pageField,
     errorEl, statusEl,
     el('div', { class: 'row-actions sticky-actions' }, analyzeBtn, cancelBtn),
-    el('p', { class: 'muted small privacy-note' }, icon('shield', { size: 16 }),
-      ` Fotoğraf yalnızca tarama için Google Gemini’ye (${model}) gönderilir ve kalıcı olarak saklanmaz. Ücretsiz katmanda Google gönderilen içeriği ürünlerini geliştirmek için kullanabilir; özel veya hassas sayfaları tarama.`),
+    el('details', { class: 'fold-note' }, el('summary', {}, icon('shield', { size: 16 }), 'Gizlilik'),
+      el('p', { class: 'muted small' }, `Fotoğraf yalnızca tarama için Google Gemini’ye (${model}) gönderilir ve kalıcı olarak saklanmaz. Ücretsiz katmanda Google gönderilen içeriği ürünlerini geliştirmek için kullanabilir; özel veya hassas sayfaları tarama.`)),
   ].filter(Boolean));
   updateTools();
   return section;

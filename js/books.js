@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { BOOK_STATUSES, statusLabel } from './database.js';
 import { state, bookById, highlightsOf, notesOf, saveBook, deleteBook, saveNote, deleteNote } from './store.js';
 import { navigate, refresh } from './router.js';
-import { button, iconButton, pageHeader, emptyState, cover, bookCard, progressBar, statusChip, highlightCard, field, select } from './ui.js';
+import { button, iconButton, pageHeader, emptyState, cover, bookCard, progressBar, progressInfo, statusChip, highlightCard, field, select } from './ui.js';
 import { fileToCover, cleanCoverEdges, canvasToCover } from './scanner.js';
 import { lookupIsbn, normalizeIsbn, photoForReading, searchByTitle, resolveRemoteCover } from './bookinfo.js';
 import { extractBookInfo, extractBookFromUrl, hasApiKey, slugHint } from './gemini.js';
@@ -307,54 +307,94 @@ export function openBookForm(book = null, { past = false } = {}) {
 }
 
 // ---------- Kitaplarım ----------
-const listState = { q: '', status: 'hepsi', sort: 'updated' };
+const listState = { q: '', sort: 'updated', view: localView(), closed: new Set(['tamamlandi', 'yarim']) };
+function localView() { try { return localStorage.getItem('satir-izi-books-view') === 'grid' ? 'grid' : 'list'; } catch { return 'list'; } }
+// Bölümler: önce okunanlar; bitenler ve yarım kalanlar başta katlı
+const SECTIONS = [
+  { value: 'okunuyor', label: 'Okuyorum' }, { value: 'okunacak', label: 'Okuyacaklarım' },
+  { value: 'tamamlandi', label: 'Bitirdiklerim' }, { value: 'yarim', label: 'Yarım bıraktıklarım' },
+];
+
+/** İnce kitap satırı: küçük kapak, ad, yazar ve duruma göre tek satır bilgi */
+function bookRow(b, n) {
+  const p = progressInfo(b);
+  const meta = b.status === 'okunuyor' && p ? `%${p.pct} · ${p.read}/${p.total} sayfa`
+    : b.status === 'tamamlandi' ? (b.endDate ? `${formatDate(b.endDate)} bitti` : 'Bitti')
+    : b.status === 'yarim' ? 'Yarım bırakıldı' : null;
+  const bar = b.status === 'okunuyor' && p ? el('span', { class: 'hb-bar' }, el('i')) : null;
+  if (bar) bar.firstChild.style.width = p.pct + '%';
+  return el('a', { class: 'home-book book-row', href: `#/kitap/${encodeURIComponent(b.id)}` },
+    cover(b, 'xs'),
+    el('span', { class: 'hb-body' },
+      el('strong', {}, b.title),
+      el('span', { class: 'muted small' }, [b.author, meta].filter(Boolean).join(' · ')),
+      bar),
+    n ? el('span', { class: 'book-row-count', title: `${n} alıntı`, 'aria-label': `${n} alıntı` }, icon('quote', { size: 14 }), String(n)) : null);
+}
+function bookTile(b) {
+  return el('a', { class: 'book-tile', href: `#/kitap/${encodeURIComponent(b.id)}`, title: b.title }, cover(b, 'tile'), el('span', { class: 'book-tile-title' }, b.title));
+}
 
 export function booksView() {
   const counts = new Map();
   for (const h of state.highlights) counts.set(h.bookId, (counts.get(h.bookId) || 0) + 1);
+  const sorters = {
+    updated: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+    created: (a, b) => b.createdAt.localeCompare(a.createdAt),
+    title: (a, b) => compareTr(a.title, b.title),
+    author: (a, b) => compareTr(a.author, b.author) || compareTr(a.title, b.title),
+    highlights: (a, b) => (counts.get(b.id) || 0) - (counts.get(a.id) || 0),
+  };
+  const items = books => listState.view === 'grid'
+    ? el('div', { class: 'book-grid' }, books.map(bookTile))
+    : el('div', { class: 'home-books' }, books.map(b => bookRow(b, counts.get(b.id) || 0)));
 
-  const list = el('div', { class: 'book-list' });
+  const list = el('div', { class: 'book-sections' });
   const draw = () => {
-    let books = state.books.filter(b =>
-      (listState.status === 'hepsi' || b.status === listState.status) &&
-      (includesTr(`${b.title} ${b.author} ${b.publisher} ${b.category} ${b.isbn}`, listState.q)));
-    const sorters = {
-      updated: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
-      created: (a, b) => b.createdAt.localeCompare(a.createdAt),
-      title: (a, b) => compareTr(a.title, b.title),
-      author: (a, b) => compareTr(a.author, b.author) || compareTr(a.title, b.title),
-      highlights: (a, b) => (counts.get(b.id) || 0) - (counts.get(a.id) || 0),
-    };
-    books.sort(sorters[listState.sort]);
-    list.replaceChildren(...(books.length
-      ? books.map(b => bookCard(b, counts.get(b.id) || 0))
-      : [emptyState(state.books.length ? 'Aramaya uygun kitap bulunamadı.' : 'Henüz kitap eklemedin. İlk kitabını ekleyerek başla.',
-        state.books.length ? null : button('Kitap ekle', { icon: 'plus', variant: 'primary', onClick: addBook }))]));
+    if (!state.books.length) {
+      list.replaceChildren(emptyState('Henüz kitap eklemedin. İlk kitabını ekleyerek başla.', button('Kitap ekle', { icon: 'plus', variant: 'primary', onClick: addBook })));
+      return;
+    }
+    const found = state.books.filter(b => includesTr(`${b.title} ${b.author} ${b.publisher} ${b.category} ${b.isbn}`, listState.q)).sort(sorters[listState.sort]);
+    if (listState.q.trim()) { // aramada bölümsüz tek liste
+      list.replaceChildren(found.length ? items(found) : emptyState('Aramaya uygun kitap bulunamadı.'));
+      return;
+    }
+    list.replaceChildren(...SECTIONS.map(sec => {
+      const books = found.filter(b => b.status === sec.value);
+      if (!books.length) return null;
+      const d = el('details', { class: 'book-sec-fold', open: !listState.closed.has(sec.value) },
+        el('summary', {}, el('span', {}, sec.label), el('span', { class: 'book-sec-n' }, String(books.length))),
+        items(books));
+      d.addEventListener('toggle', () => { if (d.open) listState.closed.delete(sec.value); else listState.closed.add(sec.value); });
+      return d;
+    }).filter(Boolean));
   };
 
-  const search = el('input', { type: 'search', placeholder: 'Kitap, yazar, yayınevi ara…', value: listState.q, 'aria-label': 'Kitaplarda ara' });
+  const search = el('input', { type: 'search', placeholder: 'Kitap ara…', value: listState.q, 'aria-label': 'Kitaplarda ara (ad, yazar, yayınevi)' });
   search.oninput = () => { listState.q = search.value; draw(); };
-  const filters = el('div', { class: 'chips', role: 'group', 'aria-label': 'Duruma göre filtrele' },
-    [{ value: 'hepsi', label: 'Hepsi' }, ...BOOK_STATUSES].map(s => {
-      const n = s.value === 'hepsi' ? state.books.length : state.books.filter(b => b.status === s.value).length;
-      const b = el('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(listState.status === s.value) }, `${s.label} (${n})`);
-      b.onclick = () => { listState.status = s.value; filters.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); draw(); };
-      return b;
-    }));
   const sort = select([
-    { value: 'updated', label: 'Son güncellenen' }, { value: 'created', label: 'Son eklenen' },
-    { value: 'title', label: 'Kitap adı (A–Z)' }, { value: 'author', label: 'Yazar (A–Z)' }, { value: 'highlights', label: 'En çok alıntı' },
-  ], listState.sort, { 'aria-label': 'Sıralama' });
+    { value: 'updated', label: 'Son işlem' }, { value: 'created', label: 'Yeni eklenen' },
+    { value: 'title', label: 'Ada göre' }, { value: 'author', label: 'Yazara göre' }, { value: 'highlights', label: 'En çok alıntı' },
+  ], listState.sort, { 'aria-label': 'Sıralama', class: 'select-pill' });
   sort.onchange = () => { listState.sort = sort.value; draw(); };
+  const viewBtn = el('button', { type: 'button', class: 'icon-btn view-toggle', 'aria-label': listState.view === 'grid' ? 'Liste görünümü' : 'Kapak görünümü', title: listState.view === 'grid' ? 'Liste görünümü' : 'Kapak görünümü' },
+    icon(listState.view === 'grid' ? 'list' : 'grid', { size: 20 }));
+  viewBtn.onclick = () => { listState.view = listState.view === 'grid' ? 'list' : 'grid'; try { localStorage.setItem('satir-izi-books-view', listState.view); } catch { /* */ } refresh(); };
+
+  const addMenu = async () => {
+    const v = await choiceDialog({ title: 'Kitap ekle', options: [
+      { value: 'new', label: 'Yeni kitap', description: 'Okuduğun ya da okuyacağın bir kitap' },
+      { value: 'past', label: 'Daha önce okuduğum kitap', description: 'Bitirme tarihiyle; istatistiklerde o aya sayılır' },
+    ] });
+    if (v === 'new') addBook(); else if (v === 'past') addPastBook();
+  };
 
   draw();
   return el('section', {},
-    pageHeader('Kitaplarım', { actions: [
-      button('İstatistik', { icon: 'note', small: true, href: '#/istatistik' }),
-      button('Okuduğum bir kitap', { icon: 'check', small: true, onClick: addPastBook }),
-      button('Kitap ekle', { icon: 'plus', variant: 'primary', onClick: addBook })] }),
-    el('div', { class: 'toolbar' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search), sort),
-    filters, list);
+    pageHeader('Kitaplarım', { actions: [button('Kitap ekle', { icon: 'plus', variant: 'primary', small: true, onClick: addMenu })] }),
+    el('div', { class: 'toolbar books-toolbar' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search), sort, viewBtn),
+    list);
 }
 
 export async function addPastBook() {

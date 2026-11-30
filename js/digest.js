@@ -170,7 +170,7 @@ export async function digestsView() {
   }
   const curN = periodItems(cur);
   return el('section', { class: 'digests' },
-    pageHeader('Özetler', { back: '#/', subtitle: 'Hafta ve ay bitince o dönemin alıntılarından ve notlarından özet hazırlanır. Amaç: okuduklarını unutmamak.' }),
+    pageHeader('Özetler', { back: '#/', subtitle: 'Okuduklarını unutmamak için haftalık ve aylık.' }),
     seg,
     el('div', { class: 'dg-item dg-current' }, el('div', {}, el('strong', {}, `${listType === 'hafta' ? 'Bu hafta' : 'Bu ay'} · ${cur.label}`),
       el('span', { class: 'muted small' }, `${curN.highlights.length} alıntı, ${curN.notes.length} not · dönem bitince özetlenecek`)),

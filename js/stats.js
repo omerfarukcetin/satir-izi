@@ -9,7 +9,7 @@ import { pageHeader, emptyState, cover, button } from './ui.js';
 import { tagCounts } from './tags.js';
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-const view = { year: null, month: null }; // month: 0-11 veya null (tüm yıl)
+const view = { year: null, month: null, metric: 'pages' }; // month: 0-11 veya null (tüm yıl)
 
 const fmt = n => Number(n || 0).toLocaleString('tr-TR');
 const ymOf = iso => { const d = new Date(iso); return isNaN(d) ? null : [d.getFullYear(), d.getMonth()]; };
@@ -57,7 +57,7 @@ function barChart(title, unit, values, { selected, onPick }) {
     }, el('span', { class: `bar-value${i === maxIdx && max ? ' always' : ''}` }, fmt(v)), el('span', { class: 'bar-track' }, bar), el('span', { class: 'bar-label' }, MONTHS[i].slice(0, 3)));
   });
   return el('figure', { class: 'chart card' },
-    el('figcaption', {}, el('strong', {}, title), el('span', { class: 'muted small' }, max ? ` · en yüksek ${MONTHS[maxIdx]} (${fmt(max)})` : ' · bu yıl veri yok')),
+    el('figcaption', { class: 'muted small' }, max ? `En yüksek: ${MONTHS[maxIdx]} (${fmt(max)} ${unit})` : 'Bu yıl veri yok'),
     el('div', { class: 'bars', role: 'group', 'aria-label': title }, cols));
 }
 
@@ -81,11 +81,23 @@ export function statsView() {
   monthSel.onchange = () => pick(monthSel.value === '' ? null : Number(monthSel.value));
 
   const period = m === null ? String(y) : `${MONTHS[m]} ${y}`;
+  // Günde ortalama sayfa: dönemin geçen günlerine göre (içinde bulunulan yıl/ay için bugüne kadar)
+  const now = new Date();
+  const start = new Date(y, m === null ? 0 : m, 1), end = m === null ? new Date(y + 1, 0, 1) : new Date(y, m + 1, 1);
+  const days = Math.max(1, Math.round((Math.min(end, now) - start) / 864e5));
+  const perDay = now < start ? 0 : s.pages / days;
   const tiles = el('div', { class: 'stats' },
     tile(fmt(s.finished.length), 'Bitirilen kitap'),
     tile(fmt(s.pages), 'Okunan sayfa', s.noPages ? `${s.noPages} kitabın sayfası yok` : null),
     tile(fmt(s.quotes), 'Alıntı'),
-    tile(fmt(s.notes), 'Kişisel not'));
+    tile(perDay >= 10 ? fmt(Math.round(perDay)) : perDay.toLocaleString('tr-TR', { maximumFractionDigits: 1 }), 'Günde ort. sayfa'));
+  // Tek grafik, üstünde ölçü seçici
+  const METRICS = [['books', 'Kitap', 'kitap'], ['pages', 'Sayfa', 'sayfa'], ['quotes', 'Alıntı', 'alıntı']];
+  if (!METRICS.some(x => x[0] === view.metric)) view.metric = 'pages';
+  const met = METRICS.find(x => x[0] === view.metric);
+  const metricChips = el('div', { class: 'chips seg', role: 'group', 'aria-label': 'Grafikte gösterilen' }, METRICS.map(([k, label]) =>
+    el('button', { type: 'button', class: 'chip-btn chip-sm', 'aria-pressed': String(k === view.metric), onclick: () => { view.metric = k; refresh(); } }, label)));
+  const anyNotes = state.notes.length > 0;
 
   const undated = state.books.filter(b => b.status === 'tamamlandi' && !b.endDate);
   const allYears = years.slice().sort((a, b) => b - a).map(yy => ({ y: yy, ...computeStats(yy) }));
@@ -101,14 +113,13 @@ export function statsView() {
   const tagsTop = tagCounts().slice(0, 8);
 
   return el('section', { class: 'stats-page' },
-    pageHeader('İstatistik', { subtitle: 'Kitaplar bitirme tarihine, alıntı ve notlar eklenme tarihine göre sayılır.' }),
+    pageHeader('İstatistik'),
     el('div', { class: 'toolbar' }, yearChips, monthSel),
     el('h2', { class: 'period' }, period),
     tiles,
     undated.length ? el('p', { class: 'callout callout-soft' }, icon('alert'), el('span', {}, `${undated.length} tamamlanmış kitabın bitirme tarihi yok, istatistiğe girmiyor. Kitabı düzenleyip tarih ekleyebilirsin.`)) : null,
-    barChart(`${y} · aylara göre bitirilen kitap`, 'kitap', yearStats.monthly.map(x => x.books), { selected: m, onPick: pick }),
-    barChart(`${y} · aylara göre okunan sayfa`, 'sayfa', yearStats.monthly.map(x => x.pages), { selected: m, onPick: pick }),
-    barChart(`${y} · aylara göre eklenen alıntı`, 'alıntı', yearStats.monthly.map(x => x.quotes), { selected: m, onPick: pick }),
+    el('div', { class: 'chart-head' }, el('h2', {}, `${y} · aylara göre`), metricChips),
+    barChart(`${y} · aylara göre ${met[2]}`, met[2], yearStats.monthly.map(x => x[met[0]]), { selected: m, onPick: pick }),
     el('div', { class: 'section-head' }, el('h2', {}, `${period} içinde bitirdiklerin`)),
     bookList,
     el('div', { class: 'grid-2 rank-grid' }, rank('En çok okunan yazarlar', s.authors), rank('Kategoriler', s.cats)),
@@ -116,11 +127,12 @@ export function statsView() {
       el('div', { class: 'tag-cloud' }, tagsTop.map(t => el('a', { class: 'tag-pill', href: `#/alintilar?etiket=${encodeURIComponent(t.name)}` }, '#' + t.name, el('span', {}, String(t.count)))))) : null,
     el('div', { class: 'card' }, el('h3', {}, 'Yıllara göre'),
       el('table', { class: 'year-table' },
-        el('thead', {}, el('tr', {}, ['Yıl', 'Kitap', 'Sayfa', 'Alıntı', 'Not'].map(h => el('th', { scope: 'col' }, h)))),
+        el('thead', {}, el('tr', {}, ['Yıl', 'Kitap', 'Sayfa', 'Alıntı', anyNotes ? 'Not' : null].filter(Boolean).map(h => el('th', { scope: 'col' }, h)))),
         el('tbody', {}, allYears.map(r => el('tr', { class: r.y === y ? 'is-current' : '' },
           el('th', { scope: 'row' }, el('button', { type: 'button', class: 'linklike', onclick: () => { view.year = r.y; view.month = null; refresh(); } }, String(r.y))),
-          el('td', {}, fmt(r.finished.length)), el('td', {}, fmt(r.pages)), el('td', {}, fmt(r.quotes)), el('td', {}, fmt(r.notes))))))),
-    el('div', { class: 'row-actions' }, button('Okuduğum bir kitabı ekle', { icon: 'plus', small: true, onClick: async () => { const { addPastBook } = await import('./books.js'); addPastBook(); } })));
+          el('td', {}, fmt(r.finished.length)), el('td', {}, fmt(r.pages)), el('td', {}, fmt(r.quotes)), anyNotes ? el('td', {}, fmt(r.notes)) : null))))),
+    el('details', { class: 'fold-note' }, el('summary', {}, icon('alert', { size: 16 }), 'Nasıl sayılıyor?'),
+      el('p', { class: 'muted small' }, 'Kitaplar bitirme tarihine, alıntı ve notlar eklenme tarihine göre sayılır. Okunan sayfa, o dönemde bitirilen kitapların sayfa sayısıdır. Daha önce okuduğun kitapları “Kitap ekle → Daha önce okuduğum kitap” ile tarihiyle ekleyebilirsin.')));
 }
 
 /** Ana sayfa özeti */

@@ -129,7 +129,7 @@ export function askView({ params } = {}) {
 
   if (!total) return el('section', {}, pageHeader('Arşivine sor'), emptyState('Önce birkaç alıntı veya not ekle; sorularını onlardan yanıtlayayım.'));
   return el('section', { class: 'ask' },
-    pageHeader('Arşivine sor', { back: '#/alintilar', subtitle: 'Cevaplar yalnızca senin alıntı ve notlarından gelir; her paragrafın kaynağı gösterilir.' }),
+    pageHeader('Arşivine sor', { back: '#/alintilar', subtitle: 'Yalnızca senin kayıtlarından, kaynak göstererek.' }),
     !canAI ? el('div', { class: 'callout' }, icon('key'), el('div', {}, el('strong', {}, 'İnternet ve Gemini anahtarı gerekli'), el('p', {}, 'Ayarlar’dan anahtarını girdikten sonra arşivine soru sorabilirsin.'), button('Ayarlara git', { small: true, href: '#/ayarlar' }))) : null,
     conv.turns.length ? null : (examplesBox = el('div', { class: 'ask-examples' }, el('span', { class: 'field-label' }, 'Örnek sorular'),
       el('div', { class: 'chips seg' }, examples.map(x => el('button', { type: 'button', class: 'chip-btn chip-sm', disabled: !canAI, onclick: () => ask(x) }, x))))),

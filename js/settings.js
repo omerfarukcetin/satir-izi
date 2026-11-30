@@ -95,7 +95,16 @@ function themePicker(value, onPick, disabled) {
 let installPrompt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
 
-const card = (title, ...children) => el('section', { class: 'card settings-card' }, el('h2', {}, title), ...children);
+// Ayar bölümleri katlanır: başlıkta kısa durum bilgisi; açık olanlar oturum boyunca hatırlanır
+const openSecs = new Set();
+const hints = {};
+const card = (title, ...children) => {
+  const d = el('details', { class: 'card settings-card settings-fold', open: openSecs.has(title) },
+    el('summary', {}, el('span', { class: 'sf-title' }, title), hints[title] ? el('span', { class: 'sf-hint' }, hints[title]) : null),
+    el('div', { class: 'sf-body' }, ...children));
+  d.addEventListener('toggle', () => { if (d.open) openSecs.add(title); else openSecs.delete(title); });
+  return d;
+};
 
 export async function settingsView() {
   const model = await getModel();
@@ -103,6 +112,12 @@ export async function settingsView() {
   const followSefer = await getSetting('followSefer', true);
   const quality = await getSetting('scanQuality', 'standard');
   const lastBackup = await getSetting('lastBackupAt', null);
+  hints['Yapay zekâ'] = getApiKey() ? 'Anahtar kayıtlı' : 'Anahtar yok';
+  if (!getApiKey() && !openSecs.has('_ilk')) { openSecs.add('Yapay zekâ'); openSecs.add('_ilk'); } // anahtar yoksa ilk açılışta açık
+  hints['Görünüm'] = followSefer ? 'Sefer ile aynı' : (THEMES.find(t => t[0] === look.theme)?.[1] || '');
+  hints['Yedek ve dışa aktarma'] = lastBackup ? `Son yedek ${formatDate(lastBackup)}` : 'Henüz yedek yok';
+  hints['Özetler'] = (await getSetting('autoDigest', true)) !== false ? 'Otomatik' : 'Elle';
+  hints['Tarama'] = quality === 'high' ? 'Yüksek çözünürlük' : 'Standart';
 
   // --- Gemini ---
   const keyInput = el('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', value: getApiKey(), placeholder: 'AIza…', 'aria-describedby': 'key-help' });
@@ -134,14 +149,16 @@ export async function settingsView() {
     } finally { testBtn.disabled = false; }
   } });
 
-  const gemini = card('Gemini yapay zekâ',
+  let rememberWarn;
+  remember.addEventListener('change', () => { rememberWarn.hidden = !remember.checked; });
+  const gemini = card('Yapay zekâ',
     field('API anahtarı', el('div', { class: 'input-with-btn' }, keyInput, showKey)),
     el('p', { class: 'field-hint', id: 'key-help' }, 'Anahtar ',
       el('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener noreferrer' }, 'Google AI Studio'),
       '’dan ücretsiz alınır. Ücretsiz kotada kalmak için faturalandırması açık olmayan bir proje kullan. Uygulama kendiliğinden ücretli kullanıma geçmez.'),
     el('label', { class: 'check' }, remember, el('span', {}, 'Anahtarı bu cihazda hatırla')),
     sync.currentUser() ? el('p', { class: 'field-hint' }, 'Hesabınla giriş yaptığın için anahtar hesabına kaydedilir ve diğer cihazlarında kendiliğinden gelir.') : null,
-    el('p', { class: 'field-hint warn' }, 'Varsayılan olarak anahtar yalnızca bu oturum boyunca bellekte tutulur; sayfa kapanınca silinir. “Hatırla” seçilirse tarayıcının yerel deposuna şifrelenmeden yazılır; bu cihaza erişen biri veya tarayıcıda çalışan zararlı bir eklenti anahtarı okuyabilir. Ortak kullanılan cihazlarda işaretleme. Anahtar hiçbir yedeğe veya dışa aktarma dosyasına eklenmez.'),
+    rememberWarn = el('p', { class: 'field-hint warn', hidden: !remember.checked }, 'Varsayılan olarak anahtar yalnızca bu oturum boyunca bellekte tutulur; sayfa kapanınca silinir. “Hatırla” seçilirse tarayıcının yerel deposuna şifrelenmeden yazılır; bu cihaza erişen biri veya tarayıcıda çalışan zararlı bir eklenti anahtarı okuyabilir. Ortak kullanılan cihazlarda işaretleme. Anahtar hiçbir yedeğe veya dışa aktarma dosyasına eklenmez.'),
     field('Model kimliği', modelInput, `Varsayılan: ${DEFAULT_MODEL}. Google model adlarını değiştirirse buradan güncelleyebilirsin.`),
     el('div', { class: 'row-actions' }, button('Kaydet', { variant: 'primary', onClick: saveGemini }), testBtn,
       button('Varsayılan model', { variant: 'ghost', small: true, onClick: () => { modelInput.value = DEFAULT_MODEL; } })),
@@ -156,7 +173,7 @@ export async function settingsView() {
   const scan = card('Tarama', field('Gönderilecek fotoğraf çözünürlüğü', qualitySel));
   const autoDg = el('input', { type: 'checkbox', checked: (await getSetting('autoDigest', true)) !== false });
   autoDg.addEventListener('change', async () => { await setSetting('autoDigest', autoDg.checked); toast(autoDg.checked ? 'Özetler hafta ve ay bitince hazırlanacak.' : 'Özetler yalnızca sen isteyince hazırlanacak.'); });
-  const digestCard = card('Haftalık ve aylık özet',
+  const digestCard = card('Özetler',
     el('label', { class: 'check' }, autoDg, el('span', {}, 'Hafta ve ay bitince otomatik hazırla')),
     el('p', { class: 'muted small' }, 'Uygulamayı açtığında, biten son hafta ve ayın özeti yoksa hazırlanır. Her özet 1 Gemini isteği harcar ve bir kez hazırlanır; hesabın açıksa diğer cihazlarla paylaşılır. Anahtar yoksa yalnızca rakamlar ve seçilen alıntılar hazırlanır.'),
     button('Özetleri aç', { small: true, href: '#/ozetler' }));
@@ -213,7 +230,7 @@ export async function settingsView() {
       toast('Geri yükleme başarısız, mevcut verin değiştirilmedi: ' + e.message, { type: 'error', duration: 10000 });
     }
   };
-  const backup = card('Yedekleme ve dışa aktarma',
+  const backup = card('Yedek ve dışa aktarma',
     el('p', {}, 'Verilerin yalnızca bu cihazdaki tarayıcıda saklanır ve cihazlar arasında eşitlenmez. Tarayıcı verilerini temizlemek arşivi silebilir; düzenli yedek al.'),
     el('p', { class: 'muted small' }, lastBackup ? `Son yedek: ${formatDate(lastBackup, true)}` : 'Henüz yedek alınmadı.'),
     el('div', { class: 'row-actions' },
@@ -302,6 +319,6 @@ export async function settingsView() {
   return el('section', { class: 'settings' },
     pageHeader('Ayarlar'),
     await accountCard(),
-    gemini, scan, digestCard, appearance, backup, sefer, storage, embedded ? null : install, privacy, danger,
+    appearance, gemini, scan, digestCard, sefer, backup, storage, embedded ? null : install, privacy, danger,
     el('p', { class: 'muted small center' }, `Satır İzi v${APP_VERSION} · Okudukların kaybolmasın.`));
 }
