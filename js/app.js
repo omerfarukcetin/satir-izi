@@ -10,7 +10,7 @@ import { highlightsView } from './highlights.js';
 import { reviewView } from './review.js';
 import { batchView } from './batch.js';
 import { statsView } from './stats.js';
-import { tagsView } from './tags.js';
+import { tagsView, autoTagBacklog } from './tags.js';
 import { askView } from './ask.js';
 import { graphView } from './graph.js';
 import { digestsView, digestView, autoDigests } from './digest.js';
@@ -154,6 +154,8 @@ async function init() {
   setTimeout(() => idle(() => initSync().catch(e => console.warn('Eşitleme başlatılamadı', e))), EMBEDDED ? 1200 : 200);
   // Hafta/ay bittiyse özeti hazırla (açılıştan biraz sonra; ekranı bekletmez)
   setTimeout(() => autoDigests().catch(e => console.warn('Özet', e)), 6000);
+  // Etiketsiz kalmış alıntılar arka planda etiketlenir (açılışı bekletmez)
+  setTimeout(() => { try { autoTagBacklog(); } catch (e) { console.warn(e); } }, 9000);
 
   // Sefer köprüsü veritabanına yazdığında (ör. sayfa ilerlemesi) yeniden yükle ve eşitle
   window.addEventListener('storage', async e => {

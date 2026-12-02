@@ -1,7 +1,7 @@
 // Etiketler: girişi (çip + öneri), etiket listesi ekranı.
 import { el, normalizeText, compareTr, toast, confirmDialog, choiceDialog, isOnline } from './utils.js';
 import { icon } from './icons.js';
-import { state, bookById, saveHighlights, saveNote } from './store.js';
+import { state, bookById, saveHighlights, saveNote, newHighlightListeners } from './store.js';
 import { inlineTags } from './links.js';
 import { pageHeader, emptyState, button, iconButton } from './ui.js';
 import { refresh } from './router.js';
@@ -150,72 +150,6 @@ async function deleteFlow(t) {
 const isUntagged = h => !(h.tags || []).length && !inlineTags(h.comment).length;
 const CHUNK = 20, MAX_PER_RUN = 100;
 
-async function bulkSuggestFlow() {
-  const targets = state.highlights.filter(isUntagged).slice(0, MAX_PER_RUN);
-  if (!targets.length) { toast('Etiketsiz alıntı yok.'); return; }
-  const existing = tagCounts().map(t => t.name);
-  const status = el('p', { class: 'scan-status', role: 'status', 'aria-live': 'polite' });
-  const list = el('div', { class: 'suggest-list' });
-  const saveBtn = button('Seçilenleri kaydet', { variant: 'primary', icon: 'check', disabled: true });
-  const stopBtn = button('Durdur', { variant: 'ghost' });
-  const ctrl = new AbortController();
-  const picks = new Map(); // id → Set(tag)
-  stopBtn.onclick = () => ctrl.abort();
-  const dlg = el('dialog', { class: 'dialog dialog-wide' },
-    el('h2', {}, 'Yapay zekâ ile etiketle'),
-    el('p', { class: 'muted small' }, `${targets.length} etiketsiz alıntı ${Math.ceil(targets.length / CHUNK)} istekte incelenecek. Her alıntıya konu sözlüğünden 1-2 konu ve bir tür etiketi önerilir; onaylamadan hiçbir şey kaydedilmez.`),
-    status, list,
-    el('div', { class: 'row-actions end sticky-actions' }, stopBtn, button('Kapat', { onClick: () => dlg.close() }), saveBtn));
-  dlg.addEventListener('close', () => { ctrl.abort(); dlg.remove(); });
-  document.body.append(dlg); dlg.showModal();
-
-  const render = (h, sug) => {
-    const tags = sug.tags || [];
-    const b = bookById(h.bookId);
-    picks.set(h.id, new Set(tags));
-    list.append(el('div', { class: 'suggest-item' },
-      el('p', { class: 'suggest-text' }, h.text.length > 220 ? h.text.slice(0, 220) + '…' : h.text),
-      el('span', { class: 'muted small' }, `${b?.title || ''}${h.page ? ' · s. ' + h.page : ''}`),
-      sug.idea ? el('p', { class: 'suggest-why small' }, el('strong', {}, 'Ana fikir: '), sug.idea, sug.reason ? el('span', { class: 'muted' }, ` · ${sug.reason}`) : null) : null,
-      el('div', { class: 'chips' }, tags.length ? tags.map(t => {
-        const isNew = !existing.some(x => tagKey(x) === tagKey(t)) && !taxonomy().some(x => tagKey(x) === tagKey(t)) && !t.startsWith('tür/');
-        const c = el('button', { type: 'button', class: 'chip-btn chip-sm', 'aria-pressed': 'true' }, '#' + t, isNew ? el('em', { class: 'new-tag' }, ' yeni') : null);
-        c.onclick = () => { const on = c.getAttribute('aria-pressed') !== 'true'; c.setAttribute('aria-pressed', String(on)); const s = picks.get(h.id); on ? s.add(t) : s.delete(t); };
-        return c;
-      }) : [el('span', { class: 'muted small' }, 'Öneri yok')])));
-    saveBtn.disabled = false;
-  };
-
-  let done = 0;
-  try {
-    for (let i = 0; i < targets.length; i += CHUNK) {
-      if (ctrl.signal.aborted) break;
-      const chunk = targets.slice(i, i + CHUNK);
-      status.replaceChildren(el('span', { class: 'spinner', 'aria-hidden': 'true' }), ` Öneriler hazırlanıyor… ${done} / ${targets.length}`);
-      const res = await suggestTags({ items: chunk.map(h => ({ id: h.id, text: h.text, comment: h.comment, book: bookById(h.bookId)?.title, author: bookById(h.bookId)?.author })), existing, taxonomy: taxonomy(), signal: ctrl.signal });
-      for (const h of chunk) render(h, res.get(h.id) || { tags: [] });
-      done += chunk.length;
-    }
-    status.textContent = `${done} alıntı için öneri hazır. İstemediğin etiketlere dokunup kapat, sonra kaydet.`;
-  } catch (e) {
-    status.textContent = e.code === 'aborted' ? `Durduruldu. ${done} alıntının önerisi hazır.` : `${e.full || e.message}${done ? ` (${done} alıntının önerisi hazır)` : ''}`;
-  } finally { stopBtn.hidden = true; }
-
-  saveBtn.onclick = async () => {
-    const updates = [];
-    for (const h of targets) {
-      const s = picks.get(h.id);
-      if (!s?.size) continue;
-      const tags = [...(h.tags || [])];
-      for (const t of s) if (!tags.some(x => tagKey(x) === tagKey(t))) tags.push(t);
-      updates.push({ ...h, tags });
-    }
-    if (!updates.length) { toast('Seçili etiket yok.'); return; }
-    await saveHighlights(updates);
-    dlg.close(); toast(`${updates.length} alıntı etiketlendi.`); refresh();
-  };
-}
-
 /** Tek alıntı için öneri (düzenleme penceresinde). */
 export async function suggestForOne({ text, comment, bookTitle, author }) {
   const res = await suggestTags({ items: [{ id: 'x', text, comment, book: bookTitle, author }], existing: tagCounts().map(t => t.name), taxonomy: taxonomy() });
@@ -237,10 +171,16 @@ export function tagsView() {
   for (const t of flat) if (!list.some(x => x.name === t.name)) list.push({ ...t, depth: 0 }); // güvenlik
   const untagged = state.highlights.filter(isUntagged).length;
   const canAI = hasApiKey() && isOnline();
-  const ai = untagged ? el('div', { class: 'callout callout-soft' }, icon('scan'),
-    el('div', {}, el('strong', {}, `${untagged} alıntının etiketi yok`),
-      el('p', { class: 'small' }, canAI ? 'Yapay zekâ her alıntının ana fikrini çıkarıp konu sözlüğünden konu ve tür önersin; sen onaylayınca kaydedilir.' : 'Yapay zekâ önerisi için internet ve Ayarlar’da Gemini anahtarı gerekli.'),
-      button('Yapay zekâ ile etiketle', { small: true, variant: 'primary', icon: 'scan', disabled: !canAI, onClick: bulkSuggestFlow }))) : null;
+  // Otomatik etiketleme: tek anahtar; etiketsiz alıntı varsa tek dokunuşla etiketlenir (onay beklemeden)
+  const autoBox = el('input', { type: 'checkbox', checked: true });
+  autoTagOn().then(v => { autoBox.checked = v; });
+  autoBox.onchange = async () => { await setSetting('autoTag', autoBox.checked); toast(autoBox.checked ? 'Otomatik etiketleme açık.' : 'Otomatik etiketleme kapalı.'); };
+  const ai = el('div', { class: 'callout callout-soft auto-tag' }, icon('scan'),
+    el('div', {},
+      el('label', { class: 'check' }, autoBox, el('span', {}, el('strong', {}, 'Otomatik etiketle'))),
+      el('p', { class: 'small' }, canAI ? 'Yeni alıntılara konu, söz türü ve alıntıda geçen kişiler kendiliğinden eklenir. Yanlış bir etiketi alıntıyı düzenleyip silebilirsin.' : 'Otomatik etiketleme için internet ve Ayarlar’da Gemini anahtarı gerekli.'),
+      untagged && canAI ? button(`Etiketsiz ${untagged} alıntıyı şimdi etiketle`, { small: true, variant: 'primary', icon: 'scan', onClick: () => {
+        queueAutoTag(state.highlights.filter(h => !(h.tags || []).length).slice(0, 100).map(h => h.id)); toast('Etiketleniyor; bitince haber vereceğim.'); } }) : null));
   const menu = async t => {
     const v = await choiceDialog({ title: '#' + t.name, options: [
       { value: 'open', label: 'Alıntıları gör', description: `${t.count} kayıt` },
@@ -281,4 +221,35 @@ function taxonomyEditor() {
     el('summary', {}, el('strong', {}, 'Konu sözlüğü'), el('span', { class: 'muted small' }, ` · ${taxonomy().length} başlık`)),
     el('p', { class: 'muted small' }, 'Yapay zekâ etiket önerirken önce bu listeden seçer. Her satıra bir başlık yaz; alt başlık için eğik çizgi kullan (ör. ahlak/sabır). Her alıntıya ayrıca bir tür etiketi verilir: ' + KINDS.map(k => 'tür/' + k).join(', ') + '.'),
     ta, el('div', { class: 'row-actions' }, save, reset));
+}
+
+// ---- Otomatik etiketleme: yeni alıntılar kaydedilince arka planda, onay beklemeden ----
+// Konu (sözlükten), tür ve alıntıda geçen kişiler eklenir. İstemediğin etiketi alıntıyı düzenleyip silebilirsin.
+export const autoTagOn = async () => (await getSetting('autoTag', true)) !== false;
+const autoQueue = new Set(); let autoTimer = null, autoBusy = false;
+async function runAutoTag() {
+  if (autoBusy || !autoQueue.size) return;
+  if (!hasApiKey() || !isOnline() || !(await autoTagOn())) { autoQueue.clear(); return; }
+  autoBusy = true;
+  let tagged = 0;
+  try {
+    while (autoQueue.size) {
+      const ids = [...autoQueue].slice(0, CHUNK); ids.forEach(id => autoQueue.delete(id));
+      const items = ids.map(id => state.highlights.find(h => h.id === id)).filter(h => h && !(h.tags || []).length);
+      if (!items.length) continue;
+      const res = await suggestTags({ items: items.map(h => ({ id: h.id, text: h.text, comment: h.comment, book: bookById(h.bookId)?.title, author: bookById(h.bookId)?.author })),
+        existing: tagCounts().map(t => t.name), taxonomy: taxonomy() });
+      const updates = items.map(h => { const t = res.get(h.id)?.tags || []; return t.length ? { ...h, tags: t } : null; }).filter(Boolean);
+      if (updates.length) { await saveHighlights(updates); tagged += updates.length; }
+    }
+  } catch (e) { console.warn('Otomatik etiketleme', e); }
+  finally { autoBusy = false; }
+  if (tagged) { toast(`${tagged} alıntı otomatik etiketlendi.`); refresh(); }
+}
+export function queueAutoTag(ids) { ids.forEach(id => autoQueue.add(id)); clearTimeout(autoTimer); autoTimer = setTimeout(runAutoTag, 1500); }
+newHighlightListeners.add(recs => queueAutoTag(recs.map(r => r.id)));
+/** Açılışta: önceden etiketsiz kalmış alıntılar (her açılışta en fazla 40) */
+export function autoTagBacklog() {
+  const ids = state.highlights.filter(h => !(h.tags || []).length && !inlineTags(h.comment || '').length).slice(0, 40).map(h => h.id);
+  if (ids.length) queueAutoTag(ids);
 }

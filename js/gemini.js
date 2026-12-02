@@ -339,7 +339,8 @@ Her alıntı için şu sırayla düşün:
 1. ana_fikir: Alıntının asıl söylediğini tek kısa cümleyle yaz (yüzeydeki kelimeleri değil, iddiayı veya öğüdü).
 2. konular: Bu ana fikri en özgül anlatan 1-2 konu seç. ÖNCE verilen KONU SÖZLÜĞÜNDEN seç; "ana/alt" yazımını aynen koru. Sözlükte gerçekten uyan bir alt başlık yoksa yeni bir alt başlık öner (biçim: sözlükteki bir ana başlık + "/" + 1-3 kelimelik özgül kavram, Türkçe, küçük harf) ve onu yeni_konular listesine de yaz.
 3. tur: Sözün türünü verilen TÜR listesinden tam olarak bir tane seç (ayet meali → ayet, hadis → hadis, bir olayın anlatımı → kıssa, bir kavramın tarifi → tanım, öğüt → nasihat, yakarış → dua, gözlem veya hüküm cümlesi → tespit).
-4. gerekce: Konuyu neden seçtiğini 10 kelimeyi geçmeyecek şekilde yaz.
+4. kisiler: Alıntıda adı geçen ya da sözü aktarılan gerçek kişiler (peygamberler, sahabe, âlimler, mutasavvıflar, devlet adamları, yazarlar, tarihî şahsiyetler). Yoksa boş liste. Yazım: peygamberler ve sahabe "Hz." ile (Hz. Muhammed, Hz. Ömer, Hz. Âişe); âlimler yaygın adıyla (İmam Gazâlî, Mevlânâ, Said Nursî, Yunus Emre); devlet adamları bilinen adıyla (Kanuni Sultan Süleyman, Fatih Sultan Mehmed). MEVCUT KİŞİLER listesinde aynı kişi varsa o yazımı aynen kullan. Kitabın yazarını yalnızca alıntıda kendisinden söz ediliyorsa ekle; "Allah" kişi değildir.
+5. gerekce: Konuyu neden seçtiğini 10 kelimeyi geçmeyecek şekilde yaz.
 
 Kurallar:
 - Özgül ol: "hayat", "insan", "güzel söz", "dünya", "kitap" gibi her şeye uyan etiketler yasak. Yanlış: "düşünce/insan" (alıntı sabrı anlatıyorsa). Doğru: "ahlak/sabır".
@@ -359,7 +360,7 @@ const TAG_SCHEMA = {
         properties: {
           id: { type: 'STRING' }, ana_fikir: { type: 'STRING' },
           konular: { type: 'ARRAY', items: { type: 'STRING' } }, yeni_konular: { type: 'ARRAY', items: { type: 'STRING' } },
-          tur: { type: 'STRING', enum: KINDS }, gerekce: { type: 'STRING' },
+          tur: { type: 'STRING', enum: KINDS }, kisiler: { type: 'ARRAY', items: { type: 'STRING' } }, gerekce: { type: 'STRING' },
         },
         required: ['id', 'ana_fikir', 'konular', 'tur'],
       },
@@ -383,7 +384,8 @@ export async function suggestTags({ items, existing = [], taxonomy = DEFAULT_TAX
   const payload = {
     konu_sozlugu: taxonomy.slice(0, 250),
     tur_listesi: KINDS,
-    mevcut_etiketler: existing.filter(t => !/^t[üu]r\//i.test(t)).slice(0, 150),
+    mevcut_etiketler: existing.filter(t => !/^(t[üu]r|ki[şs]i)\//i.test(t)).slice(0, 150),
+    mevcut_kisiler: existing.filter(t => /^ki[şs]i\//i.test(t)).map(t => t.replace(/^ki[şs]i\//i, '')).slice(0, 150),
     alintilar: items.slice(0, 20).map(i => ({ id: i.id, kitap: (i.book || '').slice(0, 120), yazar: (i.author || '').slice(0, 80) || undefined, metin: i.text.slice(0, 1500), okurun_notu: (i.comment || '').slice(0, 600) || undefined })),
   };
   const build = withSchema => ({
@@ -410,7 +412,8 @@ export async function suggestTags({ items, existing = [], taxonomy = DEFAULT_TAX
     const konular = [...new Set((Array.isArray(r.konular) ? r.konular : []).map(clean).filter(t => t && !/^(hayat|insan|kitap|güzel söz|dünya)$/.test(t)))].slice(0, 2);
     const kind = KINDS.includes(clean(r.tur)) ? clean(r.tur) : '';
     const fresh = (Array.isArray(r.yeni_konular) ? r.yeni_konular : []).map(clean).filter(t => konular.includes(t));
-    const tags = [...konular, ...(kind ? [`tür/${kind}`] : [])];
+    const persons = [...new Set((Array.isArray(r.kisiler) ? r.kisiler : []).map(x => String(x || '').replace(/\s+/g, ' ').replace(/[/#]/g, '').trim().slice(0, 50)).filter(x => x && !/^allah(u teala)?$/i.test(x)))].slice(0, 4);
+    const tags = [...konular, ...(kind ? [`tür/${kind}`] : []), ...persons.map(x => `kişi/${x}`)];
     out.set(r.id, { tags, reason: String(r.gerekce || '').slice(0, 120), idea: String(r.ana_fikir || '').slice(0, 200), fresh });
   }
   return out;

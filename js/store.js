@@ -91,10 +91,14 @@ export async function saveHighlights(items) {
     records.forEach(r => tx.objectStore('highlights').put(r));
     bookIds.forEach(id => touchBook(id, tx));
   });
+  const fresh = records.filter(r => !items.find(it => it.id === r.id && state.highlights.some(h => h.id === r.id)) && !(r.tags || []).length);
   records.forEach(r => upsert(state.highlights, r));
   changed();
+  if (fresh.length) newHighlightListeners.forEach(fn => { try { fn(fresh); } catch (e) { console.warn(e); } });
   return records;
 }
+/** Yeni (etiketsiz) alıntılar kaydedildiğinde çağrılır: otomatik etiketleme bunu dinler */
+export const newHighlightListeners = new Set();
 
 export async function deleteHighlight(id) {
   await db.del('highlights', id);
