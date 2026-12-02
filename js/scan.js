@@ -165,8 +165,6 @@ export async function scanView({ params }) {
     pageField,
     errorEl, statusEl,
     el('div', { class: 'row-actions sticky-actions' }, analyzeBtn, cancelBtn),
-    el('details', { class: 'fold-note' }, el('summary', {}, icon('shield', { size: 16 }), 'Gizlilik'),
-      el('p', { class: 'muted small' }, `Fotoğraf yalnızca tarama için Google Gemini’ye (${model}) gönderilir ve kalıcı olarak saklanmaz. Ücretsiz katmanda Google gönderilen içeriği ürünlerini geliştirmek için kullanabilir; özel veya hassas sayfaları tarama.`)),
   ].filter(Boolean));
   updateTools();
   return section;

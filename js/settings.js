@@ -113,7 +113,6 @@ export async function settingsView() {
   const quality = await getSetting('scanQuality', 'standard');
   const lastBackup = await getSetting('lastBackupAt', null);
   hints['Yapay zekâ'] = getApiKey() ? 'Anahtar kayıtlı' : 'Anahtar yok';
-  if (!getApiKey() && !openSecs.has('_ilk')) { openSecs.add('Yapay zekâ'); openSecs.add('_ilk'); } // anahtar yoksa ilk açılışta açık
   hints['Görünüm'] = followSefer ? 'Sefer ile aynı' : (THEMES.find(t => t[0] === look.theme)?.[1] || '');
   hints['Yedek ve dışa aktarma'] = lastBackup ? `Son yedek ${formatDate(lastBackup)}` : 'Henüz yedek yok';
   hints['Özetler'] = (await getSetting('autoDigest', true)) !== false ? 'Otomatik' : 'Elle';
@@ -159,10 +158,12 @@ export async function settingsView() {
     el('label', { class: 'check' }, remember, el('span', {}, 'Anahtarı bu cihazda hatırla')),
     sync.currentUser() ? el('p', { class: 'field-hint' }, 'Hesabınla giriş yaptığın için anahtar hesabına kaydedilir ve diğer cihazlarında kendiliğinden gelir.') : null,
     rememberWarn = el('p', { class: 'field-hint warn', hidden: !remember.checked }, 'Varsayılan olarak anahtar yalnızca bu oturum boyunca bellekte tutulur; sayfa kapanınca silinir. “Hatırla” seçilirse tarayıcının yerel deposuna şifrelenmeden yazılır; bu cihaza erişen biri veya tarayıcıda çalışan zararlı bir eklenti anahtarı okuyabilir. Ortak kullanılan cihazlarda işaretleme. Anahtar hiçbir yedeğe veya dışa aktarma dosyasına eklenmez.'),
-    field('Model kimliği', modelInput, `Varsayılan: ${DEFAULT_MODEL}. Google model adlarını değiştirirse buradan güncelleyebilirsin.`),
-    el('div', { class: 'row-actions' }, button('Kaydet', { variant: 'primary', onClick: saveGemini }), testBtn,
-      button('Varsayılan model', { variant: 'ghost', small: true, onClick: () => { modelInput.value = DEFAULT_MODEL; } })),
-    testResult);
+    el('div', { class: 'row-actions' }, button('Kaydet', { variant: 'primary', onClick: saveGemini }), testBtn),
+    testResult,
+    // Teknik ayarlar "Gelişmiş" altında
+    el('details', { class: 'adv-fold' }, el('summary', {}, 'Gelişmiş'),
+      field('Model kimliği', modelInput, `Varsayılan: ${DEFAULT_MODEL}. Google model adlarını değiştirirse buradan güncelleyebilirsin.`),
+      el('div', { class: 'row-actions' }, button('Varsayılan modele dön', { variant: 'ghost', small: true, onClick: () => { modelInput.value = DEFAULT_MODEL; } }))));
 
   // --- Tarama ---
   const qualitySel = select([
@@ -319,6 +320,6 @@ export async function settingsView() {
   return el('section', { class: 'settings' },
     pageHeader('Ayarlar'),
     await accountCard(),
-    appearance, gemini, scan, digestCard, sefer, backup, storage, embedded ? null : install, privacy, danger,
+    embedded ? null : appearance, gemini, scan, digestCard, sefer, backup, storage, embedded ? null : install, privacy, danger,
     el('p', { class: 'muted small center' }, `Satır İzi v${APP_VERSION} · Okudukların kaybolmasın.`));
 }

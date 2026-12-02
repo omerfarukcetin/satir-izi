@@ -907,3 +907,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .lib-line .icon { margin-left: auto; }
 .lib-line { position: relative; padding-right: 2.2rem; }
 .lib-line .icon { position: absolute; right: .8rem; top: 50%; transform: translateY(-50%); margin: 0; }
+.adv-fold { margin-top: .8rem; border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); padding-top: .6rem; }
+.adv-fold > summary { cursor: pointer; color: var(--muted); font-weight: 700; font-size: var(--t-meta); list-style: none; display: flex; align-items: center; gap: .4rem; }
+.adv-fold > summary::-webkit-details-marker { display: none; }
+.adv-fold > summary::after { content: "›"; font-size: 1.1em; transition: transform .2s; }
+.adv-fold[open] > summary::after { transform: rotate(90deg); }
+.adv-fold[open] > summary { margin-bottom: .6rem; }
