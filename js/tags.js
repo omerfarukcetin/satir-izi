@@ -148,7 +148,7 @@ async function deleteFlow(t) {
 
 // ---------- Yapay zekâ ile toplu etiketleme ----------
 const isUntagged = h => !(h.tags || []).length && !inlineTags(h.comment).length;
-const CHUNK = 20, MAX_PER_RUN = 100;
+const CHUNK = 20;
 
 /** Tek alıntı için öneri (düzenleme penceresinde). */
 export async function suggestForOne({ text, comment, bookTitle, author }) {
@@ -226,7 +226,7 @@ function taxonomyEditor() {
 // ---- Otomatik etiketleme: yeni alıntılar kaydedilince arka planda, onay beklemeden ----
 // Konu (sözlükten), tür ve alıntıda geçen kişiler eklenir. İstemediğin etiketi alıntıyı düzenleyip silebilirsin.
 export const autoTagOn = async () => (await getSetting('autoTag', true)) !== false;
-const autoQueue = new Set(); let autoTimer = null, autoBusy = false;
+const autoQueue = new Set(); let autoTimer = null, autoBusy = false, autoErrShown = false;
 async function runAutoTag() {
   if (autoBusy || !autoQueue.size) return;
   if (!hasApiKey() || !isOnline() || !(await autoTagOn())) { autoQueue.clear(); return; }
@@ -242,7 +242,7 @@ async function runAutoTag() {
       const updates = items.map(h => { const t = res.get(h.id)?.tags || []; return t.length ? { ...h, tags: t } : null; }).filter(Boolean);
       if (updates.length) { await saveHighlights(updates); tagged += updates.length; }
     }
-  } catch (e) { console.warn('Otomatik etiketleme', e); }
+  } catch (e) { console.warn('Otomatik etiketleme', e); if (!autoErrShown) { autoErrShown = true; toast('Otomatik etiketleme yapılamadı: ' + (e.message || e)); } }
   finally { autoBusy = false; }
   if (tagged) { toast(`${tagged} alıntı otomatik etiketlendi.`); refresh(); }
 }

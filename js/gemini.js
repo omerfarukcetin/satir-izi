@@ -385,8 +385,10 @@ const TAG_SCHEMA = {
 async function tagModels() {
   const m = await getModel();
   const strong = m.replace(/-lite(?=$|-)/, '');
-  return strong !== m ? [strong, m] : [m];
+  return strong !== m && !badStrong.has(strong) ? [strong, m] : [m];
 }
+const badStrong = new Set();   // bu oturumda hata veren güçlü model (kota, ücretsiz katman yok vb.) bir daha denenmez
+const FATAL = new Set(['no_key', 'offline', 'aborted', 'invalid_key', 'region']);
 
 /**
  * items: [{ id, text, comment, book, author }] (en fazla 20), existing: mevcut etiket adları, taxonomy: konu sözlüğü.
@@ -405,17 +407,24 @@ export async function suggestTags({ items, existing = [], taxonomy = DEFAULT_TAX
     contents: [{ role: 'user', parts: [{ text: 'Aşağıdaki alıntıları etiketle:\n' + JSON.stringify(payload) }] }],
     generationConfig: withSchema ? { responseMimeType: 'application/json', responseSchema: TAG_SCHEMA, temperature: 0.2 } : { responseMimeType: 'application/json', temperature: 0.2 },
   });
-  let data, lastErr;
-  for (const model of await tagModels()) {
+  let raw, lastErr;
+  const models = await tagModels();
+  for (const [i, model] of models.entries()) {
     const path = `models/${encodeURIComponent(model)}:generateContent`;
     try {
+      let data;
       try { data = await call(path, { method: 'POST', body: build(true), signal }); }
       catch (e) { if (e.code !== 'schema_unsupported') throw e; data = await call(path, { method: 'POST', body: build(false), signal }); }
+      raw = parseJson(extractText(data));
+      if (!Array.isArray(raw?.sonuclar)) throw new GeminiError('bad_response', 'Etiket yanıtı okunamadı.');
       break;
-    } catch (e) { lastErr = e; if (e.code !== 'model_not_found') throw e; }
+    } catch (e) {
+      lastErr = e; raw = null;
+      if (FATAL.has(e.code) || i === models.length - 1) throw e;
+      badStrong.add(model); console.warn('Etiket modeli', model, 'olmadı, ayarlı modele geçiliyor:', e.code || e.message);
+    }
   }
-  if (!data) throw lastErr;
-  const raw = parseJson(extractText(data));
+  if (!raw) throw lastErr;
   const ids = new Set(items.map(i => i.id));
   const clean = t => String(t || '').replace(/^#/, '').replace(/\s+/g, ' ').replace(/\s*\/\s*/g, '/').trim().toLocaleLowerCase('tr').slice(0, 60);
   const out = new Map();
