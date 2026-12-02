@@ -27,14 +27,19 @@ export function openHighlightEditor(h) {
     const related = relatedEditor(h.id);
     const suggOut = el('div', { class: 'chips' });
     // Hazır öneri varsa doğrudan göster
-    const ready = h.id ? (getSugg(h.id) || []).filter(t => !(h.tags || []).includes(t)) : [];
+    const sg = h.id ? getSugg(h.id) : null;
+    const ideaBox = el('textarea', { rows: 2, maxlength: 600, placeholder: 'Alıntının ana fikri (1-2 cümle)' });
+    ideaBox.value = h.idea || sg?.idea || '';
+    const ready = (sg?.tags || []).filter(t => !(h.tags || []).includes(t));
     if (ready.length) suggOut.replaceChildren(...ready.map(t => el('button', { type: 'button', class: 'chip-btn chip-sm', onclick: e => { tags.add(t); dropSugg(h.id, t); e.currentTarget.remove(); } }, '+ #' + t)));
     const suggBtn = button('Etiket öner', { icon: 'scan', small: true, variant: 'ghost', disabled: !hasApiKey() || navigator.onLine === false,
       title: hasApiKey() ? 'Yapay zekâ mevcut etiketlerine bakarak öneri yapar' : 'Ayarlar’dan Gemini anahtarı gir', onClick: async () => {
         if (!text.value.trim()) { toast('Önce alıntı metnini yaz.'); return; }
         suggBtn.disabled = true; suggOut.replaceChildren(el('span', { class: 'spinner spinner-sm', 'aria-hidden': 'true' }), el('span', { class: 'muted small' }, ' Düşünülüyor…'));
         try {
-          const list = (await suggestForOne({ text: text.value, comment: comment.value, bookTitle: book?.title, author: book?.author })).filter(t => !tags.has(t));
+          const all = await suggestForOne({ text: text.value, comment: comment.value, bookTitle: book?.title, author: book?.author });
+          if (all.idea && !ideaBox.value.trim()) ideaBox.value = all.idea;
+          const list = all.filter(t => !tags.has(t));
           suggOut.replaceChildren(...(list.length ? list.map(t => el('button', { type: 'button', class: 'chip-btn chip-sm', onclick: e => { tags.add(t); e.currentTarget.remove(); } }, '+ #' + t))
             : [el('span', { class: 'muted small' }, 'Yeni öneri yok.')]));
         } catch (e) { suggOut.replaceChildren(el('span', { class: 'form-error' }, e.full || e.message)); }
@@ -57,7 +62,7 @@ export function openHighlightEditor(h) {
       try {
         [result] = await saveHighlights([{
           ...h, text: t, page: page.value.trim(), markType: mark.value,
-          comment: comment.value, tags: tags.get(), favorite: fav.checked, links: related.get(),
+          comment: comment.value, idea: ideaBox.value.trim(), tags: tags.get(), favorite: fav.checked, links: related.get(),
           source: h.source || 'manuel',
         }]);
         await syncBacklinks(result.id, related.get(), { highlight: saveHighlights, note: saveNote });
@@ -73,6 +78,7 @@ export function openHighlightEditor(h) {
       el('div', { class: 'grid-2' }, field('Sayfa', page), field('İşaret türü', mark)),
       el('div', { class: 'comment-field' }, field('Kişisel not (kendi yorumun)', comment, 'Başka bir kitaba [[Kitap adı]], konuya #etiket ile bağlantı verebilirsin.'),
         el('div', { class: 'row-actions' }, wikiButton(comment))),
+      field('Ana fikir', ideaBox, 'Yapay zekâ önerir; istediğin gibi değiştirebilirsin.'),
       el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Etiketler'), tags.root, suggestRow),
       el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'İlgili alıntılar ve notlar'), related.root),
       el('label', { class: 'check' }, fav, el('span', {}, 'Favorilere ekle')),
@@ -101,7 +107,7 @@ export function highlightsView({ params } = {}) {
       if (hlState.tag && !hasTag(h, hlState.tag, 'comment')) return false;
       if (!hlState.q) return true;
       const b = bookById(h.bookId);
-      return includesTr(`${h.text} ${h.comment} ${(h.tags || []).join(' ')} ${h.page} ${b?.title} ${b?.author}`, hlState.q);
+      return includesTr(`${h.text} ${h.comment} ${h.idea || ""} ${(h.tags || []).join(' ')} ${h.page} ${b?.title} ${b?.author}`, hlState.q);
     });
     const s = {
       new: (a, b) => b.createdAt.localeCompare(a.createdAt),

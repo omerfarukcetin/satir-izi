@@ -935,3 +935,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .tag-sugg .chip-btn { border-style: dashed; }
 .tag-sugg-x { margin-left: auto; border: 0; background: none; color: var(--muted, #888); font-size: 18px; line-height: 1; padding: 2px 6px; cursor: pointer; border-radius: 6px; }
 .tag-sugg-x:hover { background: rgba(0,0,0,.06); }
+
+.hl-idea { margin: 8px 0 0; font-size: .86rem; color: var(--muted, #6b7280); font-style: italic; line-height: 1.45; }
+.tag-sugg { display: block; margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--line, #d9dde5); border-radius: 12px; }
+.tag-sugg-idea { margin: 0 0 8px; font-size: .86rem; line-height: 1.45; }
+.tag-sugg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-sugg .chip-btn.is-new small { opacity: .65; font-weight: 500; }
+.tag-sugg-actions { display: flex; gap: 14px; margin-top: 8px; }
+.tag-sugg-all, .tag-sugg-x { border: 0; background: none; padding: 2px 0; font: inherit; font-size: .82rem; cursor: pointer; color: var(--muted, #6b7280); margin: 0; }
+.tag-sugg-all { color: var(--accent, #b7791f); font-weight: 600; }

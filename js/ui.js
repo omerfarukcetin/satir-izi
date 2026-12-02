@@ -104,6 +104,7 @@ export function highlightCard(h, { showBook = false, onEdit } = {}) {
   const card = el('article', { class: 'hl-card' + (h.favorite ? ' is-fav' : '') },
     meta,
     el('blockquote', { class: 'hl-text' }, h.text),
+    h.idea ? el('p', { class: 'hl-idea' }, h.idea) : null,
     h.comment?.trim() ? el('div', { class: 'hl-comment' }, el('span', { class: 'hl-comment-label' }, 'Kişisel not'), el('p', {}, renderRich(h.comment))) : null,
     h.tags?.length ? el('div', { class: 'tags' }, h.tags.map(t => el('a', { class: 'tag', href: `#/alintilar?etiket=${encodeURIComponent(t)}` }, '#' + t))) : null,
     suggestRow(h),
@@ -119,16 +120,22 @@ export function highlightCard(h, { showBook = false, onEdit } = {}) {
   return card;
 }
 
-/** Kartın altında: yapay zekânın önerdiği etiketler. Dokun → eklenir; × → öneriler kapanır. */
+/** Kartın altında: yapay zekânın önerisi (ana fikir + etiketler). Dokun → eklenir; "Tümünü ekle"; × → kapanır. */
 function suggestRow(h) {
-  const list = (getSugg(h.id) || []).filter(t => !(h.tags || []).includes(t));
+  const sg = getSugg(h.id);
+  const list = (sg?.tags || []).filter(t => !(h.tags || []).includes(t));
   if (!list.length) return null;
+  const withIdea = extra => ({ ...h, idea: h.idea || sg.idea || '', tags: [...(h.tags || []), ...extra] });
+  const fresh = new Set(sg.fresh || []);
   return el('div', { class: 'tag-sugg' },
-    el('span', { class: 'muted small' }, 'Öneri:'),
-    list.map(t => el('button', { type: 'button', class: 'chip-btn chip-sm', title: 'Etiketi ekle', onclick: async () => {
-      dropSugg(h.id, t); await saveHighlights([{ ...h, tags: [...(h.tags || []), t] }]); refresh();
-    } }, '+ #' + t)),
-    el('button', { type: 'button', class: 'tag-sugg-x', 'aria-label': 'Önerileri kapat', title: 'Önerileri kapat', onclick: () => { dropSugg(h.id); refresh(); } }, '×'));
+    sg.idea && !h.idea ? el('p', { class: 'tag-sugg-idea' }, el('span', { class: 'muted' }, 'Ana fikir: '), sg.idea) : null,
+    el('div', { class: 'tag-sugg-chips' },
+      list.map(t => el('button', { type: 'button', class: 'chip-btn chip-sm' + (fresh.has(t) ? ' is-new' : ''), title: fresh.has(t) ? 'Yeni etiket — eklersen arşive girer' : 'Etiketi ekle', onclick: async () => {
+        dropSugg(h.id, t); await saveHighlights([withIdea([t])]); refresh();
+      } }, '+ #' + t, fresh.has(t) ? el('small', {}, ' yeni') : null))),
+    el('div', { class: 'tag-sugg-actions' },
+      el('button', { type: 'button', class: 'tag-sugg-all', onclick: async () => { dropSugg(h.id); await saveHighlights([withIdea(list)]); refresh(); } }, 'Tümünü ekle'),
+      el('button', { type: 'button', class: 'tag-sugg-x', onclick: () => { dropSugg(h.id); refresh(); } }, 'Önerileri kapat')));
 }
 
 export function relatedBlock(id) {

@@ -154,7 +154,7 @@ const CHUNK = 20;
 /** Tek alıntı için öneri (düzenleme penceresinde). */
 export async function suggestForOne({ text, comment, bookTitle, author }) {
   const res = await suggestTags({ items: [{ id: 'x', text, comment, book: bookTitle, author }], existing: tagCounts().map(t => t.name), taxonomy: taxonomy() });
-  return res.get('x')?.tags || [];
+  const r = res.get('x'); return Object.assign(r?.tags || [], { idea: r?.idea || '', fresh: r?.fresh || [] });
 }
 
 export function tagsView() {
@@ -179,7 +179,7 @@ export function tagsView() {
   const ai = el('div', { class: 'callout callout-soft auto-tag' }, icon('scan'),
     el('div', {},
       el('label', { class: 'check' }, autoBox, el('span', {}, el('strong', {}, 'Etiket öner'))),
-      el('p', { class: 'small' }, canAI ? 'Yeni alıntıların altında konu, söz türü ve geçen kişiler için öneriler çıkar. İstediğine dokunup eklersin; kendi etiketini düzenle ekranından yazabilirsin.' : 'Etiket önerisi için internet ve Ayarlar’da Gemini anahtarı gerekli.'),
+      el('p', { class: 'small' }, canAI ? 'Yeni alıntıların altında ana fikir, kategori, konu, 3-5 kavram, tür ve geçen kişiler önerilir. İstediğine dokunup eklersin; yeni etiketler “yeni” diye işaretlenir. Kendi etiketini düzenle ekranından yazabilirsin.' : 'Etiket önerisi için internet ve Ayarlar’da Gemini anahtarı gerekli.'),
       untagged && canAI ? button(`Etiketsiz ${untagged} alıntı için öneri al`, { small: true, variant: 'primary', icon: 'scan', onClick: () => {
         queueAutoTag(state.highlights.filter(h => !(h.tags || []).length).slice(0, 100).map(h => h.id)); toast('Öneriler hazırlanıyor; bitince haber vereceğim.'); } }) : null));
   const menu = async t => {
@@ -220,7 +220,7 @@ function taxonomyEditor() {
   const reset = button('Varsayılana dön', { small: true, variant: 'ghost', onClick: async () => { await setSetting('tagTaxonomy', null); await loadTaxonomy(); ta.value = taxonomy().join('\n'); toast('Varsayılan sözlük geri geldi.'); } });
   return el('details', { class: 'card tax-fold' },
     el('summary', {}, el('strong', {}, 'Konu sözlüğü'), el('span', { class: 'muted small' }, ` · ${taxonomy().length} başlık`)),
-    el('p', { class: 'muted small' }, 'Yapay zekâ etiket önerirken önce bu listeden seçer. Her satıra bir başlık yaz; alt başlık için eğik çizgi kullan (ör. ahlak/sabır). Her alıntıya ayrıca bir tür etiketi verilir: ' + KINDS.map(k => 'tür/' + k).join(', ') + '.'),
+    el('p', { class: 'muted small' }, 'Yapay zekâ önce bu listeden seçer. Her satıra bir başlık yaz; alt başlık için eğik çizgi kullan (ör. ahlak/sabır).'),
     ta, el('div', { class: 'row-actions' }, save, reset));
 }
 
@@ -240,7 +240,7 @@ async function runAutoTag() {
       if (!items.length) continue;
       const res = await suggestTags({ items: items.map(h => ({ id: h.id, text: h.text, comment: h.comment, book: bookById(h.bookId)?.title, author: bookById(h.bookId)?.author })),
         existing: tagCounts().map(t => t.name), taxonomy: taxonomy() });
-      for (const h of items) { const t = res.get(h.id)?.tags || []; if (t.length) { setSugg(h.id, t); tagged++; } }
+      for (const h of items) { const r = res.get(h.id); if (r?.tags?.length) { setSugg(h.id, { tags: r.tags, idea: r.idea, fresh: r.fresh }); tagged++; } }
     }
   } catch (e) { console.warn('Otomatik etiketleme', e); if (!autoErrShown) { autoErrShown = true; toast('Etiket önerisi alınamadı: ' + (e.message || e)); } }
   finally { autoBusy = false; }

@@ -100,6 +100,7 @@ export function makeHighlight(p = {}, now = nowISO()) {
     page: str(p.page, 30).trim(),
     markType: MARK_TYPES.some(m => m.value === p.markType) ? p.markType : 'diger',
     comment: str(p.comment, 20000),
+    idea: str(p.idea, 600).trim(), // ana fikir (yapay zekâ önerisi, kullanıcı onayıyla)
     tags: strList(p.tags),
     categories: strList(p.categories),
     links: strList(p.links).slice(0, 50), // ilgili alıntı/not kimlikleri (Obsidian tarzı bağlantı)
