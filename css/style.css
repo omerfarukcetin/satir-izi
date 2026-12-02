@@ -868,3 +868,6 @@ select.select-pill { width: auto; min-height: 36px; height: 36px; padding: 0 .7r
 .status-chip.on { background: var(--green); border-color: var(--green); color: var(--on-green); }
 .status-chip.on span { color: var(--on-green); opacity: .85; }
 .dialog textarea { width: 100%; }
+/* Sefer menüsü kullanılırken (nav=sefer) Satır İzi'nin kendi menüsü gizlenir */
+.sefer-nav .nav { display: none !important; }
+.sefer-nav .view { padding-top: .75rem; }

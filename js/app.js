@@ -23,6 +23,9 @@ import { wireSync } from './account.js';
 // Sefer içinde (iframe) açıldıysa gömülü düzen
 export const EMBEDDED = new URLSearchParams(location.search).get('embed') === 'sefer' || window.top !== window.self;
 if (EMBEDDED) document.documentElement.classList.add('embedded');
+// Sefer kendi menüsünde Satır İzi bölümlerini gösteriyorsa (nav=sefer) buradaki menü gizlenir; etkin bölüm Sefer'e bildirilir
+export const SEFER_NAV = EMBEDDED && new URLSearchParams(location.search).get('nav') === 'sefer';
+if (SEFER_NAV) document.documentElement.classList.add('sefer-nav');
 
 const NAV = [
   { key: 'home', href: '#/', label: 'Ana Sayfa', short: 'Ana', icon: 'home' },
@@ -46,6 +49,7 @@ function markNav(key) {
   for (const a of document.querySelectorAll('.nav-link')) {
     if (a.dataset.key === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
+  if (SEFER_NAV) { try { window.parent.postMessage({ type: 'si-nav', key }, location.origin); } catch { /* yok */ } }
 }
 
 function updateOnline() {
