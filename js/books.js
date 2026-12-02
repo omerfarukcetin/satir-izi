@@ -307,7 +307,7 @@ export function openBookForm(book = null, { past = false } = {}) {
 }
 
 // ---------- Kitaplarım ----------
-const listState = { q: '', sort: 'updated', view: localView(), closed: new Set(['tamamlandi', 'yarim']) };
+const listState = { q: '', sort: 'updated', view: localView(), status: 'all', closed: new Set(['tamamlandi', 'yarim']) };
 function localView() { try { return localStorage.getItem('satir-izi-books-view') === 'grid' ? 'grid' : 'list'; } catch { return 'list'; } }
 // Bölümler: önce okunanlar; bitenler ve yarım kalanlar başta katlı
 const SECTIONS = [
@@ -356,6 +356,12 @@ export function booksView() {
       return;
     }
     const found = state.books.filter(b => includesTr(`${b.title} ${b.author} ${b.publisher} ${b.category} ${b.isbn}`, listState.q)).sort(sorters[listState.sort]);
+    drawChips();
+    if (listState.status !== 'all') { // durum düğmesi seçiliyse bölümsüz tek liste
+      const f = found.filter(b => b.status === listState.status);
+      list.replaceChildren(f.length ? items(f) : emptyState('Bu bölümde kitap yok.'));
+      return;
+    }
     if (listState.q.trim()) { // aramada bölümsüz tek liste
       list.replaceChildren(found.length ? items(found) : emptyState('Aramaya uygun kitap bulunamadı.'));
       return;
@@ -390,11 +396,83 @@ export function booksView() {
     if (v === 'new') addBook(); else if (v === 'past') addPastBook();
   };
 
+  // Durum düğmeleri: Tümü / Okuyorum / Okuyacağım / Okudum / Yarım
+  const chips = el('div', { class: 'status-chips', role: 'tablist', 'aria-label': 'Kitap durumu' });
+  function drawChips() {
+    const n = v => state.books.filter(b => v === 'all' || b.status === v).length;
+    const opts = [{ value: 'all', label: 'Tümü' }, { value: 'okunuyor', label: 'Okuyorum' }, { value: 'okunacak', label: 'Okuyacağım' }, { value: 'tamamlandi', label: 'Okudum' }, { value: 'yarim', label: 'Yarım' }]
+      .filter(o => o.value === 'all' || n(o.value));
+    if (!opts.some(o => o.value === listState.status)) listState.status = 'all';
+    chips.replaceChildren(...opts.map(o => {
+      const b = el('button', { type: 'button', role: 'tab', class: `status-chip ${listState.status === o.value ? 'on' : ''}`, 'aria-selected': String(listState.status === o.value) }, o.label, el('span', {}, String(n(o.value))));
+      b.onclick = () => { listState.status = o.value; draw(); };
+      return b;
+    }));
+  }
+
   draw();
   return el('section', {},
-    pageHeader('Kitaplarım', { actions: [button('Kitap ekle', { icon: 'plus', variant: 'primary', small: true, onClick: addMenu })] }),
+    pageHeader('Kitaplarım', { actions: [
+      button('Toplu ekle', { icon: 'list', small: true, onClick: openBulkBooks }),
+      button('Kitap ekle', { icon: 'plus', variant: 'primary', small: true, onClick: addMenu })] }),
+    libraryStats(),
+    chips,
     el('div', { class: 'toolbar books-toolbar' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search), sort, viewBtn),
     list);
+}
+
+/** Kütüphane özeti: toplam kitap, bu yıl bitirilen, şu an okunan, okunan sayfa */
+function libraryStats() {
+  const year = new Date().getFullYear() + '-';
+  const B = state.books;
+  const done = B.filter(b => b.status === 'tamamlandi');
+  const pages = B.reduce((t, b) => t + (b.status === 'tamamlandi' ? (b.totalPages || b.readPages || 0) : (b.readPages || 0)), 0);
+  const box = (n, label) => el('div', { class: 'lib-stat' }, el('strong', {}, n.toLocaleString('tr-TR')), el('span', {}, label));
+  return el('div', { class: 'lib-stats' },
+    box(B.length, 'toplam kitap'),
+    box(done.filter(b => (b.endDate || '').startsWith(year)).length, 'bu yıl bitirdiğin'),
+    box(B.filter(b => b.status === 'okunuyor').length, 'şu an okuduğun'),
+    box(pages, 'okunan sayfa'));
+}
+
+/** Toplu kitap ekleme: her satıra bir kitap; "Kitap adı - Yazar" yazılabilir. Eksik bilgiler kataloglardan doldurulur. */
+export function openBulkBooks() {
+  const ta = el('textarea', { rows: 8, placeholder: 'Her satıra bir kitap yaz.\nÖrnek:\nHayvan Çiftliği - George Orwell\nRiyazüssalihin\nSuç ve Ceza', 'aria-label': 'Kitap listesi' });
+  const st = select(BOOK_STATUSES, 'okunacak', { 'aria-label': 'Durum' });
+  const info = el('p', { class: 'muted small' }, 'Yazarı ve sayfa sayısını kataloglardan bulmaya çalışırız. Bulunamayanları sonra düzenleyebilirsin.');
+  const ok = el('button', { class: 'btn btn-primary', type: 'button' }, 'Ekle');
+  const cancel = el('button', { class: 'btn btn-secondary', type: 'button' }, 'Vazgeç');
+  const dlg = el('dialog', { class: 'dialog' }, el('h2', {}, 'Toplu kitap ekle'), ta, field('Hepsinin durumu', st), info, el('div', { class: 'row-actions end' }, cancel, ok));
+  let busy = false;
+  cancel.onclick = () => { if (!busy) dlg.close(); };
+  dlg.addEventListener('close', () => dlg.remove());
+  ok.onclick = async () => {
+    const lines = ta.value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 60);
+    if (!lines.length) { toast('En az bir kitap adı yaz.'); return; }
+    busy = true; ok.disabled = cancel.disabled = true; ta.disabled = true;
+    let added = 0, skipped = 0, guessed = 0;
+    for (const [i, line] of lines.entries()) {
+      info.textContent = `${i + 1} / ${lines.length}: ${line}`;
+      const m = line.split(/\s+[-–—]\s+/);
+      const title = m[0].trim(), author = (m[1] || '').trim();
+      if (state.books.some(b => includesTr(b.title, title) && includesTr(title, b.title))) { skipped++; continue; }
+      let found = null;
+      try { found = await searchByTitle(author ? `${title} ${author}` : title); } catch { found = null; }
+      let coverUrl = '';
+      if (found?.coverUrl) { try { coverUrl = (await resolveRemoteCover(found.coverUrl)) || ''; } catch { coverUrl = ''; } }
+      try {
+        await saveBook({ title, author: author || found?.author || 'Yazar bilinmiyor', publisher: found?.publisher || '', isbn: found?.isbn || '',
+          totalPages: found?.totalPages || null, cover: coverUrl, status: st.value, ...(st.value === 'tamamlandi' ? { endDate: '' } : {}) });
+        added++; if (found) guessed++;
+      } catch { skipped++; }
+    }
+    busy = false; dlg.close();
+    toast(`${added} kitap eklendi${guessed ? `, ${guessed} tanesinin bilgisi bulundu` : ''}${skipped ? `. ${skipped} satır atlandı (zaten var ya da eklenemedi)` : ''}.`);
+    refresh();
+  };
+  document.body.append(dlg);
+  dlg.showModal();
+  ta.focus();
 }
 
 export async function addPastBook() {

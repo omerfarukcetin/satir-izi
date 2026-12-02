@@ -8,7 +8,7 @@
 //   Sefer → setProgress(...) ile bağlı kitabın "okunan sayfa"sını mutlak değer olarak yazar.
 //   Satır İzi → queuePages(...) ile "bugün N sayfa okudum" kaydını Sefer'in gelen kutusuna bırakır.
 
-export const BRIDGE_VERSION = 1;
+export const BRIDGE_VERSION = 2;
 const DB = 'satir-izi';
 export const INBOX_KEY = 'satir-izi-sefer-inbox';
 export const CHANGE_KEY = 'satir-izi-external-change';
@@ -48,7 +48,27 @@ export const available = () => withDb(() => true, false);
 const bookInfo = b => ({
   id: b.id, title: b.title, author: b.author, status: b.status,
   totalPages: b.totalPages ?? null, readPages: b.readPages ?? null, linked: !!b.sefer?.task,
+  createdAt: b.createdAt || '', startDate: b.startDate || '', hasCover: !!b.cover,
 });
+
+/** Kapaklar: { id: kapak } (yalnızca istenen kitaplar) */
+export const covers = ids => withDb(async db => {
+  const st = db.transaction('books').objectStore('books'), out = {};
+  for (const id of ids || []) { const b = await reqP(st.get(id)); if (b?.cover) out[id] = b.cover; }
+  return out;
+}, {});
+
+/** Sefer'de okumaya başlanan kitap: durumu "Okunuyor" yapar ve bağlantıyı yazar */
+export const startReading = (bookId, link) => withDb(async db => {
+  const tx = db.transaction('books', 'readwrite'), st = tx.objectStore('books');
+  const b = await reqP(st.get(bookId)); if (!b) return false;
+  const now = new Date().toISOString();
+  st.put({ ...b, status: 'okunuyor', startDate: b.status === 'okunuyor' && b.startDate ? b.startDate : now.slice(0, 10),
+    sefer: { task: String(link?.task || '').slice(0, 120), goal: Math.max(0, Math.round(Number(link?.goal) || 0)), due: '', streak: 0, at: now }, updatedAt: now });
+  await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  try { localStorage.setItem(CHANGE_KEY, String(Date.now())); } catch { /* yok */ }
+  return true;
+}, false);
 
 export const listBooks = () => withDb(async db => {
   const books = await reqP(db.transaction('books').objectStore('books').getAll());
