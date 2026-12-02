@@ -19,7 +19,7 @@ export const THEME_DEFS = {
   dark: ['dark', 'navy', 'Lacivert'], light: ['light', 'paper', 'Krem'], white: ['light', 'white', 'Beyaz'],
   black: ['dark', 'black', 'Siyah'], emerald: ['dark', 'emerald', 'Zümrüt'], sand: ['light', 'sand', 'Kum'],
 };
-const PAL_META = { navy: '#13294b', paper: '#efe7d6', white: '#f4f6fa', black: '#0b0d10', emerald: '#0f2a24', sand: '#ece4d6' };
+const PAL_META = { navy: '#0f203b', paper: '#efe7d6', white: '#f4f6fa', black: '#0b0d10', emerald: '#0f2a24', sand: '#ece4d6' };
 export const THEMES = [...Object.entries(THEME_DEFS).map(([k, d]) => [k, d[2]]), ['auto', 'Cihaza göre']];
 const validTheme = t => (t === 'auto' || THEME_DEFS[t] ? t : 'dark');
 /** Tema anahtarını gerçek palete çevirir: { mode: 'dark'|'light', pal } */

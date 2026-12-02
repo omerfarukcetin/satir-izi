@@ -871,3 +871,22 @@ select.select-pill { width: auto; min-height: 36px; height: 36px; padding: 0 .7r
 /* Sefer menüsü kullanılırken (nav=sefer) Satır İzi'nin kendi menüsü gizlenir */
 .sefer-nav .nav { display: none !important; }
 .sefer-nav .view { padding-top: .75rem; }
+
+/* ---- Sefer'in yeni görünümüyle aynı dil (v3.12) ---- */
+:root[data-pal="navy"] { --bg: #0f203b; --surface: #172b4d; --surface-2: #1f375f; --line: #2a4672; --muted: #93a3bf; --toast: #0b1830; }
+/* Ana vurgu Sefer'deki gibi sarı (koyu temalarda), açık temalarda koyu altın */
+:root[data-pal="navy"], :root[data-pal="black"], :root[data-pal="emerald"] { --green: #e8b03c; --on-green: #1b1a22; --green-soft: color-mix(in srgb, #e8b03c 16%, transparent); }
+:root[data-pal="white"] { --green: #c48a12; --on-green: #ffffff; --green-soft: color-mix(in srgb, #c48a12 14%, transparent); }
+:root[data-pal="paper"], :root[data-pal="sand"] { --green: #a8641e; --on-green: #ffffff; --green-soft: color-mix(in srgb, #a8641e 14%, transparent); }
+:root { --radius: 20px; --radius-sm: 12px; }
+/* Çerçeveler yerine zemin tonu */
+.card, .book-card, .hl-card, .note-card, .review-photo, .review-item, .graph-panel, .graph-stage, .lib-stat, .stat, .status-chip, .empty { border-color: transparent !important; box-shadow: none !important; }
+.note-card { border-left: 3px solid var(--earth) !important; }
+.empty { background: var(--surface); }
+.lib-stat, .stat { background: var(--surface); }
+.status-chip { background: var(--surface); }
+.status-chip.on { background: var(--green); color: var(--on-green); }
+.btn-secondary { border-color: transparent !important; background: var(--surface); }
+input, select, textarea { border-color: transparent !important; background: var(--surface); }
+input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--green) 60%, transparent); outline-offset: 0; }
+.cover, .book-cover { border-radius: 8px; }
