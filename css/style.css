@@ -890,3 +890,6 @@ select.select-pill { width: auto; min-height: 36px; height: 36px; padding: 0 .7r
 input, select, textarea { border-color: transparent !important; background: var(--surface); }
 input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--green) 60%, transparent); outline-offset: 0; }
 .cover, .book-cover { border-radius: 8px; }
+.home-book, .book-row, .icon-btn.view-toggle { border-color: transparent !important; box-shadow: none !important; }
+.icon-btn.view-toggle { background: var(--surface); }
+.home-book { background: var(--surface); }
