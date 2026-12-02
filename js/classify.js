@@ -4,7 +4,7 @@
 import { toast, isOnline } from './utils.js';
 import { state, bookById, saveHighlights, newHighlightListeners } from './store.js';
 import { refresh } from './router.js';
-import { classifyQuotes, hasApiKey, CATEGORIES, KINDS, foldKey } from './gemini.js';
+import { classifyQuotes, hasApiKey, CATEGORIES, KINDS, foldKey, fixYarat } from './gemini.js';
 import { getSetting, setSetting } from './database.js';
 import { getSugg, setSugg, hasSugg } from './tagsugg.js';
 
@@ -106,8 +106,12 @@ newHighlightListeners.add(recs => queueAnalysis(recs.map(r => r.id)));
 export const pendingCount = () => state.highlights.filter(needs).length;
 /** Açılışta: analiz edilmemiş alıntılar (her açılışta en fazla 40) */
 export function analyzeBacklog() {
-  flattenOld().catch(e => console.warn('Etiket düzleştirme', e));
-  migrateKinds().catch(e => console.warn('Tür taşıma', e));
+  // Bir kerelik düzeltmeler sırayla: aynı anda kaydedip birbirinin değişikliğini ezmesinler
+  (async () => {
+    for (const [fn, label] of [[migrateKinds, 'Tür taşıma'], [flattenOld, 'Etiket düzleştirme'], [fixIdeas, 'Ana fikir dil düzeltmesi']]) {
+      try { await fn(); } catch (e) { console.warn(label, e); }
+    }
+  })();
   const ids = state.highlights.filter(needs).slice(0, 40).map(h => h.id);
   if (ids.length) queueAnalysis(ids);
 }
@@ -167,5 +171,12 @@ async function flattenOld() {
   }
   if (ups.length) await saveHighlights(ups);
   await setSetting('flatTags1', true);
+}
+/** Kayıtlı ana fikirlerde Allah'tan başkası için kullanılmış "yarat-" ifadelerini düzeltir (bir kez) */
+async function fixIdeas() {
+  if (await getSetting('ideaYarat1', false)) return;
+  const ups = state.highlights.filter(h => h.idea && fixYarat(h.idea) !== h.idea).map(h => ({ ...h, idea: fixYarat(h.idea) }));
+  if (ups.length) await saveHighlights(ups);
+  await setSetting('ideaYarat1', true);
 }
 export { KINDS };

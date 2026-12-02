@@ -296,3 +296,15 @@ export function archiveView({ params } = {}) {
     top,
     listBox);
 }
+
+/** Tek alıntı sayfası (#/alinti/ID): Sefer'deki "Günün satırı" buraya açılır */
+export function quoteView({ parts }) {
+  const h = state.highlights.find(x => x.id === parts[1]);
+  if (!h) return el('section', {}, pageHeader('Alıntı', { back: '#/alintilar' }), emptyState('Bu alıntı bulunamadı; silinmiş olabilir.'));
+  const b = bookById(h.bookId), sim = similarTo(h, 8);
+  return el('section', { class: 'archive' },
+    pageHeader('Alıntı', { back: '#/alintilar', subtitle: [b?.title, b?.author].filter(Boolean).join(' · ') }),
+    highlightCard(h, { showBook: true, onEdit: x => openHighlightEditor(x).then(r => r && refresh()) }),
+    el('a', { class: 'btn btn-ghost btn-small', href: `#/kitap/${encodeURIComponent(h.bookId)}` }, 'Kitabın sayfasına git'),
+    sim.length ? el('div', { class: 'arc-group' }, el('h3', { class: 'arc-group-title' }, 'Benzer alıntılar'), el('div', { class: 'arc-mini-list' }, sim.map(miniQuote))) : null);
+}

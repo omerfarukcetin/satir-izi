@@ -149,7 +149,7 @@ export const quoteOfDay = (day = new Date().toISOString().slice(0, 10)) => withD
   for (const c of day) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const q = hl[h % hl.length];
   const b = await reqP(db.transaction('books').objectStore('books').get(q.bookId));
-  return { text: q.text, page: q.page || '', bookId: q.bookId, title: b?.title || '', author: b?.author || '' };
+  return { id: q.id, text: q.text, page: q.page || '', bookId: q.bookId, title: b?.title || '', author: b?.author || '' };
 }, null);
 
 // ---- Satır İzi → Sefer gelen kutusu (aynı cihaz) ----

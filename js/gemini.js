@@ -319,6 +319,34 @@ export const KINDS = ['öğüt', 'tespit', 'bilgi', 'tanım', 'eleştiri', 'sorg
 export const CATEGORIES = ['Din ve Maneviyat', 'Ahlak ve Değerler', 'Psikoloji', 'Kişisel Gelişim', 'İnsan İlişkileri',
   'Aile ve Çocuk', 'Eğitim ve Öğrenme', 'Ekonomi ve Finans', 'Tarih ve Medeniyet', 'Bilim ve Teknoloji', 'Edebiyat ve Sanat'];
 
+// Dil hassasiyeti: "yaratmak" fiili yalnızca Allah için kullanılır
+const DIL_KURALI = `
+
+Dil kuralı: "yaratmak" fiilini ve türevlerini (yaratır, yarattı, yaratılmış, yaratıcı, yaratıcılık vb.) yalnızca Allah için kullan. Başka her şey için "oluşturmak", "meydana getirmek", "sebep olmak", "ortaya koymak" veya "ortaya çıkarmak" gibi ifadeler kullan.`;
+
+/** Üretilen metinde Allah'tan başkası için kullanılmış "yarat-" kökünü "oluştur-" ile değiştirir (ünlü uyumuyla) */
+export function fixYarat(text) {
+  if (!text || !/yarat/i.test(text)) return text;
+  const harm = suf => {
+    let prev = 'u', out = '';
+    for (const ch of suf) {
+      const lo = ch.toLocaleLowerCase('tr');
+      if ('ıu'.includes(lo)) { const v = 'ou'.includes(prev) ? 'u' : 'ı'; out += ch === lo ? v : v.toLocaleUpperCase('tr'); prev = v; }
+      else { if ('aeıioöuü'.includes(lo)) prev = lo; out += ch; }
+    }
+    return out;
+  };
+  return text.split(/(?<=[.!?…])\s+/).map(sen => /allah|rab(b|bim|bimiz)?\b|hâlık|halık|hak teâlâ|hak teala|cenab|yaratan|yaradan/i.test(sen) ? sen
+    : sen.replace(/\b([Yy])arat([a-zçğıöşü]*)/g, (m, y, suf) => {
+        if (/^ık/.test(suf)) return (y === 'Y' ? 'V' : 'v') + 'arlık' + suf.slice(2);
+        const front = x => x.replace(/ı/g, 'i').replace(/a/g, 'e').replace(/u/g, 'ü').replace(/o/g, 'ö');
+        if (/^ıcılı[kğ]/.test(suf)) return (y === 'Y' ? 'Ü' : 'ü') + 'retkenli' + front(suf.slice(5));
+        if (/^ıcı/.test(suf)) return (y === 'Y' ? 'Ü' : 'ü') + 'retken' + front(suf.slice(3));
+        const d = suf.startsWith('t') ? 'd' + suf.slice(1) : suf;
+        return (y === 'Y' ? 'O' : 'o') + 'luştur' + harm(d);
+      })).join(' ');
+}
+
 const TAG_INSTRUCTION = `Sen kişisel bir "ikinci beyin" bilgi arşivinin editörüsün. Kitaplardan alınmış alıntıları anlamlarına göre sınıflandırıyorsun; amaç farklı kitaplardaki ortak düşünceleri ilişkilendirmek ve tutarlı, sürdürülebilir bir arşiv kurmak.
 
 Önce verilen MEVCUT_KONULAR ve MEVCUT_ETİKETLER listelerini incele. Sonra her alıntı için:
@@ -387,7 +415,7 @@ export async function classifyQuotes({ items, known = {}, signal }) {
     alintilar: items.slice(0, 20).map(i => ({ id: i.id, kitap: (i.book || '').slice(0, 120), yazar: (i.author || '').slice(0, 80) || undefined, metin: i.text.slice(0, 1500), okurun_notu: (i.comment || '').slice(0, 600) || undefined })),
   };
   const build = withSchema => ({
-    systemInstruction: { parts: [{ text: TAG_INSTRUCTION }] },
+    systemInstruction: { parts: [{ text: TAG_INSTRUCTION + DIL_KURALI }] },
     contents: [{ role: 'user', parts: [{ text: 'Aşağıdaki alıntıları etiketle:\n' + JSON.stringify(payload) }] }],
     generationConfig: withSchema ? { responseMimeType: 'application/json', responseSchema: TAG_SCHEMA, temperature: 0.2 } : { responseMimeType: 'application/json', temperature: 0.2 },
   });
@@ -433,7 +461,7 @@ export async function classifyQuotes({ items, known = {}, signal }) {
     const persons = [...new Set((Array.isArray(r.kisiler) ? r.kisiler : []).map(x => String(x || '').replace(/\s+/g, ' ').replace(/[/#]/g, '').trim().slice(0, 50))
       .filter(x => x && !/^allah(u teala)?$/i.test(x)).map(x => personOf.get(foldKey(x)) || x))].slice(0, 4);
     out.set(r.id, {
-      categories, topics, kind, idea: String(r.ana_fikir || '').trim().slice(0, 500),
+      categories, topics, kind, idea: fixYarat(String(r.ana_fikir || '').trim()).slice(0, 500),
       tags: [...tags, ...persons.map(x => `kişi/${x}`)],
       fresh: { topics: freshT.filter(t => topics.includes(t)), tags: freshG.filter(t => tags.includes(t)) },
     });
@@ -561,7 +589,7 @@ export async function bookReport({ book, highlights, notes, signal }) {
   const model = await getModel();
   const { payload, used, sampled } = buildReportInput(book, highlights, notes);
   const build = withSchema => ({
-    systemInstruction: { parts: [{ text: REPORT_INSTRUCTION }] },
+    systemInstruction: { parts: [{ text: REPORT_INSTRUCTION + DIL_KURALI }] },
     contents: [{ role: 'user', parts: [{ text: 'Bu kitap arşivinden kurallara göre rapor hazırla:\n' + JSON.stringify(payload) }] }],
     generationConfig: withSchema ? { responseMimeType: 'application/json', responseSchema: REPORT_SCHEMA } : { responseMimeType: 'application/json' },
   });
@@ -639,7 +667,7 @@ export async function askArchive({ question, items, history = [], signal }) {
     kayitlar: items.map(i => ({ anahtar: i.key, tur: i.kind === 'note' ? 'okurun notu' : 'alıntı', kitap: i.book, yazar: i.author || undefined, sayfa: i.page || undefined, metin: i.text, okurun_notu: i.note || undefined, etiketler: i.tags?.length ? i.tags : undefined })),
   };
   const build = withSchema => ({
-    systemInstruction: { parts: [{ text: ASK_INSTRUCTION }] },
+    systemInstruction: { parts: [{ text: ASK_INSTRUCTION + DIL_KURALI }] },
     contents: [{ role: 'user', parts: [{ text: `${prior ? prior + '\n\n' : ''}Soru: ${question}\n\nArşivden kayıtlar:\n${JSON.stringify(payload)}` }] }],
     generationConfig: withSchema ? { responseMimeType: 'application/json', responseSchema: ASK_SCHEMA } : { responseMimeType: 'application/json' },
   });
@@ -722,7 +750,7 @@ export async function periodDigest({ label, type, items, books, signal }) {
   }
   const payload = { donem: `${type === 'hafta' ? 'Hafta' : 'Ay'}: ${label}`, kitaplar: books.map(b => ({ anahtar: bookKey.get(b.id), ad: b.title, yazar: b.author || undefined, bu_donem_okunan_sayfa: b.pages || undefined })), kayitlar };
   const build = withSchema => ({
-    systemInstruction: { parts: [{ text: DIGEST_INSTRUCTION }] },
+    systemInstruction: { parts: [{ text: DIGEST_INSTRUCTION + DIL_KURALI }] },
     contents: [{ role: 'user', parts: [{ text: 'Bu dönemin kayıtlarından kurallara göre özet hazırla:\n' + JSON.stringify(payload) }] }],
     generationConfig: withSchema ? { responseMimeType: 'application/json', responseSchema: DIGEST_SCHEMA } : { responseMimeType: 'application/json' },
   });

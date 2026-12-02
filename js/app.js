@@ -12,7 +12,7 @@ import { batchView } from './batch.js';
 import { statsView } from './stats.js';
 import { tagsView } from './tags.js';
 import { analyzeBacklog, loadCategories } from './classify.js';
-import { archiveView } from './archive.js';
+import { archiveView, quoteView } from './archive.js';
 import { askView } from './ask.js';
 import { graphView } from './graph.js';
 import { digestsView, digestView, autoDigests } from './digest.js';
@@ -130,6 +130,7 @@ async function init() {
   router.register('istatistik', statsView, 'books');
   router.register('etiketler', tagsView, 'highlights');
   router.register('arsiv', archiveView, 'highlights');
+  router.register('alinti', quoteView, 'highlights');
   router.register('sor', askView, 'highlights');
   router.register('harita', graphView, 'highlights');
   router.register('ozetler', digestsView, 'home');
