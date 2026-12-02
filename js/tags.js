@@ -7,6 +7,7 @@ import { pageHeader, emptyState, button, iconButton } from './ui.js';
 import { refresh } from './router.js';
 import { suggestTags, hasApiKey, DEFAULT_TAXONOMY, KINDS, splitTag } from './gemini.js';
 import { getSetting, setSetting } from './database.js';
+import { setSugg, hasSugg } from './tagsugg.js';
 
 // Konu sözlüğü: önerilerin seçildiği iki seviyeli başlık listesi (Etiketler sayfasından düzenlenir)
 let TAX = null;
@@ -171,16 +172,16 @@ export function tagsView() {
   for (const t of flat) if (!list.some(x => x.name === t.name)) list.push({ ...t, depth: 0 }); // güvenlik
   const untagged = state.highlights.filter(isUntagged).length;
   const canAI = hasApiKey() && isOnline();
-  // Otomatik etiketleme: tek anahtar; etiketsiz alıntı varsa tek dokunuşla etiketlenir (onay beklemeden)
+  // Etiket önerisi: tek anahtar
   const autoBox = el('input', { type: 'checkbox', checked: true });
   autoTagOn().then(v => { autoBox.checked = v; });
-  autoBox.onchange = async () => { await setSetting('autoTag', autoBox.checked); toast(autoBox.checked ? 'Otomatik etiketleme açık.' : 'Otomatik etiketleme kapalı.'); };
+  autoBox.onchange = async () => { await setSetting('autoTag', autoBox.checked); toast(autoBox.checked ? 'Etiket önerileri açık.' : 'Etiket önerileri kapalı.'); };
   const ai = el('div', { class: 'callout callout-soft auto-tag' }, icon('scan'),
     el('div', {},
-      el('label', { class: 'check' }, autoBox, el('span', {}, el('strong', {}, 'Otomatik etiketle'))),
-      el('p', { class: 'small' }, canAI ? 'Yeni alıntılara konu, söz türü ve alıntıda geçen kişiler kendiliğinden eklenir. Yanlış bir etiketi alıntıyı düzenleyip silebilirsin.' : 'Otomatik etiketleme için internet ve Ayarlar’da Gemini anahtarı gerekli.'),
-      untagged && canAI ? button(`Etiketsiz ${untagged} alıntıyı şimdi etiketle`, { small: true, variant: 'primary', icon: 'scan', onClick: () => {
-        queueAutoTag(state.highlights.filter(h => !(h.tags || []).length).slice(0, 100).map(h => h.id)); toast('Etiketleniyor; bitince haber vereceğim.'); } }) : null));
+      el('label', { class: 'check' }, autoBox, el('span', {}, el('strong', {}, 'Etiket öner'))),
+      el('p', { class: 'small' }, canAI ? 'Yeni alıntıların altında konu, söz türü ve geçen kişiler için öneriler çıkar. İstediğine dokunup eklersin; kendi etiketini düzenle ekranından yazabilirsin.' : 'Etiket önerisi için internet ve Ayarlar’da Gemini anahtarı gerekli.'),
+      untagged && canAI ? button(`Etiketsiz ${untagged} alıntı için öneri al`, { small: true, variant: 'primary', icon: 'scan', onClick: () => {
+        queueAutoTag(state.highlights.filter(h => !(h.tags || []).length).slice(0, 100).map(h => h.id)); toast('Öneriler hazırlanıyor; bitince haber vereceğim.'); } }) : null));
   const menu = async t => {
     const v = await choiceDialog({ title: '#' + t.name, options: [
       { value: 'open', label: 'Alıntıları gör', description: `${t.count} kayıt` },
@@ -223,7 +224,7 @@ function taxonomyEditor() {
     ta, el('div', { class: 'row-actions' }, save, reset));
 }
 
-// ---- Otomatik etiketleme: yeni alıntılar kaydedilince arka planda, onay beklemeden ----
+// ---- Etiket önerisi: yeni alıntılar kaydedilince arka planda öneri hazırlanır; kullanıcı kartta dokunarak ekler ----
 // Konu (sözlükten), tür ve alıntıda geçen kişiler eklenir. İstemediğin etiketi alıntıyı düzenleyip silebilirsin.
 export const autoTagOn = async () => (await getSetting('autoTag', true)) !== false;
 const autoQueue = new Set(); let autoTimer = null, autoBusy = false, autoErrShown = false;
@@ -235,16 +236,15 @@ async function runAutoTag() {
   try {
     while (autoQueue.size) {
       const ids = [...autoQueue].slice(0, CHUNK); ids.forEach(id => autoQueue.delete(id));
-      const items = ids.map(id => state.highlights.find(h => h.id === id)).filter(h => h && !(h.tags || []).length);
+      const items = ids.map(id => state.highlights.find(h => h.id === id)).filter(h => h && !(h.tags || []).length && !hasSugg(h.id));
       if (!items.length) continue;
       const res = await suggestTags({ items: items.map(h => ({ id: h.id, text: h.text, comment: h.comment, book: bookById(h.bookId)?.title, author: bookById(h.bookId)?.author })),
         existing: tagCounts().map(t => t.name), taxonomy: taxonomy() });
-      const updates = items.map(h => { const t = res.get(h.id)?.tags || []; return t.length ? { ...h, tags: t } : null; }).filter(Boolean);
-      if (updates.length) { await saveHighlights(updates); tagged += updates.length; }
+      for (const h of items) { const t = res.get(h.id)?.tags || []; if (t.length) { setSugg(h.id, t); tagged++; } }
     }
-  } catch (e) { console.warn('Otomatik etiketleme', e); if (!autoErrShown) { autoErrShown = true; toast('Otomatik etiketleme yapılamadı: ' + (e.message || e)); } }
+  } catch (e) { console.warn('Otomatik etiketleme', e); if (!autoErrShown) { autoErrShown = true; toast('Etiket önerisi alınamadı: ' + (e.message || e)); } }
   finally { autoBusy = false; }
-  if (tagged) { toast(`${tagged} alıntı otomatik etiketlendi.`); refresh(); }
+  if (tagged) { toast(tagged === 1 ? 'Alıntı için etiket önerisi hazır.' : `${tagged} alıntı için etiket önerisi hazır.`); refresh(); }
 }
 export function queueAutoTag(ids) { ids.forEach(id => autoQueue.add(id)); clearTimeout(autoTimer); autoTimer = setTimeout(runAutoTag, 1500); }
 newHighlightListeners.add(recs => queueAutoTag(recs.map(r => r.id)));
@@ -260,6 +260,6 @@ async function splitOldTags() {
 }
 export function autoTagBacklog() {
   splitOldTags().catch(e => console.warn('Etiket ayırma', e));
-  const ids = state.highlights.filter(h => !(h.tags || []).length && !inlineTags(h.comment || '').length).slice(0, 40).map(h => h.id);
+  const ids = state.highlights.filter(h => !(h.tags || []).length && !inlineTags(h.comment || '').length && !hasSugg(h.id)).slice(0, 40).map(h => h.id);
   if (ids.length) queueAutoTag(ids);
 }

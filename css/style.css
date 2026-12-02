@@ -929,3 +929,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .tax-fold > summary { cursor: pointer; list-style: none; }
 .tax-fold > summary::-webkit-details-marker { display: none; }
 .tax-fold textarea { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--t-meta); line-height: 1.6; margin: .5rem 0; }
+
+/* Etiket önerileri (kart altında) */
+.tag-sugg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.tag-sugg .chip-btn { border-style: dashed; }
+.tag-sugg-x { margin-left: auto; border: 0; background: none; color: var(--muted, #888); font-size: 18px; line-height: 1; padding: 2px 6px; cursor: pointer; border-radius: 6px; }
+.tag-sugg-x:hover { background: rgba(0,0,0,.06); }

@@ -6,6 +6,7 @@ import { state, bookById, findDuplicate, saveHighlights } from './store.js';
 import { refresh } from './router.js';
 import { button, pageHeader, emptyState, highlightCard, field, select } from './ui.js';
 import { tagInput, hasTag, suggestForOne } from './tags.js';
+import { getSugg, dropSugg } from './tagsugg.js';
 import { hasApiKey } from './gemini.js';
 import { wikiButton, relatedEditor, syncBacklinks } from './links.js';
 import { saveNote } from './store.js';
@@ -25,6 +26,9 @@ export function openHighlightEditor(h) {
     const tags = tagInput(h.tags || []);
     const related = relatedEditor(h.id);
     const suggOut = el('div', { class: 'chips' });
+    // Hazır öneri varsa doğrudan göster
+    const ready = h.id ? (getSugg(h.id) || []).filter(t => !(h.tags || []).includes(t)) : [];
+    if (ready.length) suggOut.replaceChildren(...ready.map(t => el('button', { type: 'button', class: 'chip-btn chip-sm', onclick: e => { tags.add(t); dropSugg(h.id, t); e.currentTarget.remove(); } }, '+ #' + t)));
     const suggBtn = button('Etiket öner', { icon: 'scan', small: true, variant: 'ghost', disabled: !hasApiKey() || navigator.onLine === false,
       title: hasApiKey() ? 'Yapay zekâ mevcut etiketlerine bakarak öneri yapar' : 'Ayarlar’dan Gemini anahtarı gir', onClick: async () => {
         if (!text.value.trim()) { toast('Önce alıntı metnini yaz.'); return; }

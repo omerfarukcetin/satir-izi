@@ -2,7 +2,8 @@
 import { el, formatDate, copyText, toast, confirmDialog } from './utils.js';
 import { icon } from './icons.js';
 import { markLabel, statusLabel } from './database.js';
-import { bookById, toggleFavorite, deleteHighlight } from './store.js';
+import { bookById, toggleFavorite, deleteHighlight, saveHighlights } from './store.js';
+import { getSugg, dropSugg } from './tagsugg.js';
 import { refresh } from './router.js';
 import { renderRich, relatedOf, linkChip } from './links.js';
 import { openShareDialog } from './share.js';
@@ -105,6 +106,7 @@ export function highlightCard(h, { showBook = false, onEdit } = {}) {
     el('blockquote', { class: 'hl-text' }, h.text),
     h.comment?.trim() ? el('div', { class: 'hl-comment' }, el('span', { class: 'hl-comment-label' }, 'Kişisel not'), el('p', {}, renderRich(h.comment))) : null,
     h.tags?.length ? el('div', { class: 'tags' }, h.tags.map(t => el('a', { class: 'tag', href: `#/alintilar?etiket=${encodeURIComponent(t)}` }, '#' + t))) : null,
+    suggestRow(h),
     relatedBlock(h.id),
     el('div', { class: 'hl-actions' },
       el('span', { class: 'muted small' }, formatDate(h.createdAt)),
@@ -115,6 +117,18 @@ export function highlightCard(h, { showBook = false, onEdit } = {}) {
         iconButton('more', 'Diğer işlemler', () => { const open = card.classList.toggle('more-open'); more.hidden = !open; }))),
     more);
   return card;
+}
+
+/** Kartın altında: yapay zekânın önerdiği etiketler. Dokun → eklenir; × → öneriler kapanır. */
+function suggestRow(h) {
+  const list = (getSugg(h.id) || []).filter(t => !(h.tags || []).includes(t));
+  if (!list.length) return null;
+  return el('div', { class: 'tag-sugg' },
+    el('span', { class: 'muted small' }, 'Öneri:'),
+    list.map(t => el('button', { type: 'button', class: 'chip-btn chip-sm', title: 'Etiketi ekle', onclick: async () => {
+      dropSugg(h.id, t); await saveHighlights([{ ...h, tags: [...(h.tags || []), t] }]); refresh();
+    } }, '+ #' + t)),
+    el('button', { type: 'button', class: 'tag-sugg-x', 'aria-label': 'Önerileri kapat', title: 'Önerileri kapat', onclick: () => { dropSugg(h.id); refresh(); } }, '×'));
 }
 
 export function relatedBlock(id) {
