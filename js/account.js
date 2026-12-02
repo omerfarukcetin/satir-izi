@@ -124,6 +124,22 @@ export async function accountCard() {
   if (!sync.isConfigured()) return null;
   const user = sync.currentUser();
   const card = el('section', { class: 'card settings-card' }, el('h2', {}, 'Hesap ve eşitleme'));
+  // Sefer'in içinde: hesap Sefer'le ortak (aynı Supabase oturumu). Ayrı giriş istenmez.
+  if (document.documentElement.classList.contains('embedded')) {
+    if (!user) {
+      card.append(el('p', { class: 'muted' }, 'Eşitleme için Sefer’de giriş yap; Satır İzi aynı hesabı kendiliğinden kullanır.'),
+        el('div', { class: 'row-actions' }, button('Sefer’de giriş yap', { small: true, variant: 'primary', icon: 'key', onClick: () => { try { window.parent.postMessage({ type: 'si-login' }, location.origin); } catch { openAuthDialog(); } } })));
+      return card;
+    }
+    const st0 = sync.status;
+    card.append(el('p', { class: `sync-line sync-${st0.state}` }, icon(st0.state === 'error' ? 'alert' : st0.state === 'offline' ? 'wifiOff' : 'check', { size: 16 }),
+      el('span', {}, 'Sefer hesabınla eşitleniyor: ', el('strong', {}, user.email || '')),
+      st0.state === 'error' || st0.state === 'offline' ? el('span', { class: 'muted small' }, ` · ${st0.message}`) : null),
+      el('div', { class: 'row-actions' },
+        button('Şimdi eşitle', { small: true, icon: 'rotateRight', onClick: async () => { await sync.syncNow(); refresh(); } }),
+        button('Bulut yedekleri', { small: true, variant: 'ghost', icon: 'shield', onClick: openCloudBackups })));
+    return card;
+  }
   if (!user) {
     card.append(
       el('p', {}, 'Giriş yaparsan kitapların, alıntıların, notların, ayarların ve Gemini API anahtarın telefonunla bilgisayarın arasında eşitlenir. Emanet ve Sefer’deki hesabını kullanabilirsin.'),
@@ -191,7 +207,7 @@ async function openCloudBackups() {
 
 /** Ana sayfada, giriş yapılmamışsa bir kez gösterilen öneri kartı. */
 export async function loginSuggestion() {
-  if (!sync.isConfigured() || sync.currentUser() || sync.status.state === 'off') return null;
+  if (!sync.isConfigured() || sync.currentUser() || sync.status.state === 'off' || document.documentElement.classList.contains('embedded')) return null;
   if (await getSetting('loginSuggestionDismissed', false)) return null;
   if (!state.books.length) return null;
   const card = el('div', { class: 'notice-slim' }, icon('key', { size: 18 }),

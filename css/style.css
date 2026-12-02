@@ -913,3 +913,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .adv-fold > summary::after { content: "›"; font-size: 1.1em; transition: transform .2s; }
 .adv-fold[open] > summary::after { transform: rotate(90deg); }
 .adv-fold[open] > summary { margin-bottom: .6rem; }
+/* Alıntılar: tek filtre düğmesi */
+.hl-top { display: flex; gap: .5rem; align-items: center; }
+.hl-top .search { flex: 1; min-width: 0; }
+.f-btn { position: relative; flex: none; width: 44px; height: 44px; border-radius: 12px; background: var(--surface) !important; }
+.f-btn[aria-expanded="true"] { background: var(--green-soft) !important; color: var(--green); }
+.f-badge { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--green); color: var(--on-green); font-size: 11px; font-weight: 800; display: grid; place-items: center; }
+.f-badge[hidden] { display: none; }
+.hl-filter { background: var(--surface); border-radius: var(--radius); padding: .75rem; margin: -.25rem 0 .75rem; display: grid; gap: .6rem; }
+.hl-filter[hidden] { display: none; }
+.hl-filter .toolbar { margin: 0; }
+.hl-tools { display: flex; flex-wrap: wrap; gap: .4rem; }

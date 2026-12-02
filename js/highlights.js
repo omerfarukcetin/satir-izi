@@ -84,7 +84,7 @@ export function openHighlightEditor(h) {
 }
 
 // ---------- Alıntılarım ----------
-const hlState = { q: '', book: '', fav: false, sort: 'new', limit: 60, tag: '' };
+const hlState = { q: '', book: '', fav: false, sort: 'new', limit: 60, tag: '', panel: false };
 
 export function highlightsView({ params } = {}) {
   if (params?.has('etiket')) { hlState.tag = params.get('etiket') || ''; hlState.limit = 60; }
@@ -122,11 +122,24 @@ export function highlightsView({ params } = {}) {
   const favBtn = el('button', { type: 'button', class: 'chip-btn fav-toggle', 'aria-pressed': String(hlState.fav), 'aria-label': 'Yalnızca favoriler', title: 'Yalnızca favoriler' }, icon('star', { size: 16 }), el('span', { class: 'hide-narrow' }, 'Favoriler'));
   favBtn.onclick = () => { hlState.fav = !hlState.fav; favBtn.setAttribute('aria-pressed', String(hlState.fav)); draw(); };
   draw();
+  // Araçlar ve filtreler tek "Filtre" düğmesinin altında; ekranda arama ve alıntılar öne çıkar
+  const active = () => (hlState.book ? 1 : 0) + (hlState.fav ? 1 : 0) + (hlState.sort !== 'new' ? 1 : 0);
+  const badge = el('span', { class: 'f-badge' });
+  const setBadge = () => { const n = active(); badge.textContent = n ? String(n) : ''; badge.hidden = !n; };
+  [bookSel, sortSel].forEach(x => x.addEventListener('change', setBadge)); favBtn.addEventListener('click', setBadge); setBadge();
+  const panel = el('div', { class: 'hl-filter', hidden: !hlState.panel },
+    el('div', { class: 'toolbar' }, bookSel, sortSel, favBtn),
+    el('div', { class: 'hl-tools' },
+      button('Arşivine sor', { icon: 'chat', small: true, variant: 'ghost', href: '#/sor' }),
+      button('Etiketler', { icon: 'note', small: true, variant: 'ghost', href: '#/etiketler' }),
+      button('Harita', { icon: 'graph', small: true, variant: 'ghost', href: '#/harita' })));
+  const fBtn = el('button', { type: 'button', class: 'icon-btn f-btn', 'aria-expanded': String(!!hlState.panel), 'aria-label': 'Filtreler ve araçlar', title: 'Filtreler ve araçlar' }, icon('list', { size: 18 }), badge);
+  fBtn.onclick = () => { hlState.panel = !hlState.panel; panel.hidden = !hlState.panel; fBtn.setAttribute('aria-expanded', String(hlState.panel)); };
   return el('section', {},
-    pageHeader('Alıntılarım', { actions: [button('Arşivine sor', { icon: 'chat', small: true, variant: 'primary', href: '#/sor' }), button('Etiketler', { icon: 'note', small: true, href: '#/etiketler' }), button('Harita', { icon: 'graph', small: true, href: '#/harita' })] }),
+    pageHeader('Alıntılarım'),
     hlState.tag ? el('div', { class: 'active-filter' }, el('span', {}, 'Etiket: ', el('strong', {}, '#' + hlState.tag)),
       button('Filtreyi kaldır', { small: true, variant: 'ghost', icon: 'x', onClick: () => { hlState.tag = ''; location.hash = '#/alintilar'; } })) : null,
-    el('div', { class: 'toolbar' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search)),
-    el('div', { class: 'toolbar' }, bookSel, sortSel, favBtn),
+    el('div', { class: 'toolbar hl-top' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search), fBtn),
+    panel,
     countEl, list);
 }
