@@ -5,12 +5,12 @@ import { state, bookById, saveHighlights, saveNote, newHighlightListeners } from
 import { inlineTags } from './links.js';
 import { pageHeader, emptyState, button, iconButton } from './ui.js';
 import { refresh } from './router.js';
-import { suggestTags, hasApiKey, DEFAULT_TAXONOMY, KINDS } from './gemini.js';
+import { suggestTags, hasApiKey, DEFAULT_TAXONOMY, KINDS, splitTag } from './gemini.js';
 import { getSetting, setSetting } from './database.js';
 
 // Konu sözlüğü: önerilerin seçildiği iki seviyeli başlık listesi (Etiketler sayfasından düzenlenir)
 let TAX = null;
-export async function loadTaxonomy() { const t = await getSetting('tagTaxonomy', null); TAX = Array.isArray(t) && t.length ? t : DEFAULT_TAXONOMY; return TAX; }
+export async function loadTaxonomy() { const t = await getSetting('tagTaxonomy', null); TAX = Array.isArray(t) && t.length ? [...new Set(t.flatMap(splitTag))] : DEFAULT_TAXONOMY; return TAX; }
 export const taxonomy = () => TAX || DEFAULT_TAXONOMY;
 loadTaxonomy().catch(() => {});
 
@@ -249,7 +249,17 @@ async function runAutoTag() {
 export function queueAutoTag(ids) { ids.forEach(id => autoQueue.add(id)); clearTimeout(autoTimer); autoTimer = setTimeout(runAutoTag, 1500); }
 newHighlightListeners.add(recs => queueAutoTag(recs.map(r => r.id)));
 /** Açılışta: önceden etiketsiz kalmış alıntılar (her açılışta en fazla 40) */
+/** Birleşik etiketleri ("adalet ve hukuk") bir kez ayırır */
+async function splitOldTags() {
+  if (await getSetting('tagSplit1', false)) return;
+  const fix = tags => { const n = [...new Set((tags || []).flatMap(splitTag))]; return JSON.stringify(n) !== JSON.stringify(tags || []) ? n : null; };
+  const hl = state.highlights.map(h => { const t = fix(h.tags); return t ? { ...h, tags: t } : null; }).filter(Boolean);
+  if (hl.length) await saveHighlights(hl);
+  for (const n of state.notes) { const t = fix(n.tags); if (t) await saveNote({ ...n, tags: t }); }
+  await setSetting('tagSplit1', true);
+}
 export function autoTagBacklog() {
+  splitOldTags().catch(e => console.warn('Etiket ayırma', e));
   const ids = state.highlights.filter(h => !(h.tags || []).length && !inlineTags(h.comment || '').length).slice(0, 40).map(h => h.id);
   if (ids.length) queueAutoTag(ids);
 }
