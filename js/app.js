@@ -112,8 +112,6 @@ async function init() {
     return;
   }
 
-  await recoverJobs().catch(e => console.warn(e));
-
   const migrated = await getSetting('migratedFromV1Count', null);
   if (migrated && !(await getSetting('migrationNoticeShown', false))) {
     await setSetting('migrationNoticeShown', true);
@@ -136,6 +134,8 @@ async function init() {
   router.register('ayarlar', settingsView, 'settings');
   router.setup($('#view'), markNav);
   await router.refresh({ keepScroll: false });
+  // İlk ekran çizildikten sonra: yarım kalan tarama işlerini toparla (açılışı bekletmez)
+  setTimeout(() => recoverJobs().catch(e => console.warn(e)), 400);
 
   // Hesap ve eşitleme (giriş yapılmamışsa yalnızca yerel çalışır)
   wireSync();
@@ -148,7 +148,9 @@ async function init() {
     lastSyncState = st.state;
     if (relevant && !typing && !document.querySelector('dialog[open]')) router.refresh();
   });
-  initSync().catch(e => console.warn('Eşitleme başlatılamadı', e));
+  // Eşitleme ilk ekrandan sonra başlar; Sefer içindeyken biraz daha geç (Sefer'in ekranı takılmasın)
+  const idle = fn => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 2500 }) : setTimeout(fn, 600));
+  setTimeout(() => idle(() => initSync().catch(e => console.warn('Eşitleme başlatılamadı', e))), EMBEDDED ? 1200 : 200);
   // Hafta/ay bittiyse özeti hazırla (açılıştan biraz sonra; ekranı bekletmez)
   setTimeout(() => autoDigests().catch(e => console.warn('Özet', e)), 6000);
 
