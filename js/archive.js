@@ -38,10 +38,10 @@ function counts(type, list = state.highlights) {
 
 /** Bir filtreyle birlikte en sık geçen konu ve etiketler (ilişkili kavramlar) */
 function relatedOf(f, list) {
-  const out = [];
-  for (const type of ['konu', 'etiket', 'kategori']) for (const c of counts(type, list)) {
-    if (!c.n || (type === f.type && foldKey(c.name) === foldKey(f.value))) continue;
-    out.push({ type, ...c });
+  const out = [], seen = new Set([foldKey(f.value)]);
+  for (const type of ['konu', 'etiket']) for (const c of counts(type, list)) {
+    if (!c.n || seen.has(foldKey(c.name))) continue;
+    seen.add(foldKey(c.name)); out.push({ type, ...c });
   }
   return out.sort((a, b) => b.n - a.n).slice(0, 10);
 }
@@ -246,7 +246,7 @@ export function archiveView({ params } = {}) {
     const groups = new Map();
     for (const h of rows.slice(0, view.limit)) { const g = groups.get(h.bookId) || []; g.push(h); groups.set(h.bookId, g); }
     listBox.replaceChildren(...[
-      el('p', { class: 'muted small' }, `${rows.length} alıntı · ${new Set(rows.map(h => h.bookId)).size} kitap`),
+      q || !f || f.type === 'onay' ? el('p', { class: 'muted small' }, `${rows.length} alıntı · ${new Set(rows.map(h => h.bookId)).size} kitap`) : null,
       ...[...groups].map(([bid, hs]) => { const b = bookById(bid); return el('div', { class: 'arc-group' },
         el('a', { class: 'arc-group-title', href: `#/kitap/${encodeURIComponent(bid)}` }, b?.title || 'Kitap', b?.author ? el('span', { class: 'muted' }, ' · ' + b.author) : null),
         hs.map(card)); }),

@@ -106,6 +106,7 @@ newHighlightListeners.add(recs => queueAnalysis(recs.map(r => r.id)));
 export const pendingCount = () => state.highlights.filter(needs).length;
 /** Açılışta: analiz edilmemiş alıntılar (her açılışta en fazla 40) */
 export function analyzeBacklog() {
+  flattenOld().catch(e => console.warn('Etiket düzleştirme', e));
   migrateKinds().catch(e => console.warn('Tür taşıma', e));
   const ids = state.highlights.filter(needs).slice(0, 40).map(h => h.id);
   if (ids.length) queueAnalysis(ids);
@@ -151,5 +152,20 @@ async function migrateKinds() {
   }
   if (ups.length) await saveHighlights(ups);
   await setSetting('kindMigrated1', true);
+}
+/** Eski iki seviyeli etiket/konuları düzleştirir (bir kez): "siyaset/adalet" → "adalet"; kişi/ etiketleri kalır */
+async function flattenOld() {
+  if (await getSetting('flatTags1', false)) return;
+  const leaf = t => (/^ki[şs]i\//i.test(t) ? t : t.split('/').map(x => x.trim()).filter(Boolean).pop() || t);
+  const ups = [];
+  for (const h of state.highlights) {
+    const tags = [...new Set((h.tags || []).filter(t => !/^t[üu]r\//i.test(t)).map(leaf))];
+    const topics = [...new Set((h.topics || []).map(leaf))];
+    const tk = new Set(topics.map(foldKey));
+    const tags2 = tags.filter(t => !tk.has(foldKey(t)));
+    if (JSON.stringify(tags2) !== JSON.stringify(h.tags || []) || JSON.stringify(topics) !== JSON.stringify(h.topics || [])) ups.push({ ...h, tags: tags2, topics });
+  }
+  if (ups.length) await saveHighlights(ups);
+  await setSetting('flatTags1', true);
 }
 export { KINDS };

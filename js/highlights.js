@@ -71,8 +71,8 @@ export function openHighlightEditor(h) {
       try {
         [result] = await saveHighlights([{
           ...h, text: t, page: page.value.trim(), markType: mark.value,
-          comment: comment.value, idea: ideaBox.value.trim(), tags: tags.get(), favorite: fav.checked,
-          categories: mainCat.value ? [mainCat.value] : [], topics: topics.get(), kind: kind.value,
+          comment: comment.value, idea: ideaBox.value.trim(), tags: tags.get().map(x => /^ki[şs]i\//i.test(x) ? x : x.split('/').pop().trim()).filter(Boolean), favorite: fav.checked,
+          categories: mainCat.value ? [mainCat.value] : [], topics: topics.get().map(x => x.split('/').pop().trim()).filter(Boolean), kind: kind.value,
           ...(mainCat.value || topics.get().length ? { aiv: textHash(t) } : {}), links: related.get(),
           source: h.source || 'manuel',
         }]);

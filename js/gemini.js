@@ -424,7 +424,7 @@ export async function classifyQuotes({ items, known = {}, signal }) {
     const main = catOf.get(foldKey(r.ana_kategori)) || [...catOf.values()].find(c => foldKey(c).includes(foldKey(r.ana_kategori)) && foldKey(r.ana_kategori).length > 3);
     const categories = main ? [main] : [];
     const freshT = [], freshG = [];
-    const topics = [...new Set((Array.isArray(r.konular) ? r.konular : [r.konu]).map(lc).filter(t => t && !BAD.test(foldKey(t)))
+    const topics = [...new Set((Array.isArray(r.konular) ? r.konular : [r.konu]).map(lc).map(t => t.split('/').pop().trim()).filter(t => t && !BAD.test(foldKey(t)))
       .map(t => topicOf.get(foldKey(t)) || (freshT.push(t), t)))].slice(0, 1);
     const tags = [...new Set((Array.isArray(r.etiketler) ? r.etiketler : []).map(lc).map(t => t.replace(/[/#]/g, ' ').trim())
       .filter(t => t && !BAD.test(foldKey(t)) && !topics.some(x => foldKey(x) === foldKey(t)))

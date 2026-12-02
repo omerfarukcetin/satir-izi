@@ -108,8 +108,7 @@ export function highlightCard(h, { showBook = false, onEdit } = {}) {
     el('blockquote', { class: 'hl-text' }, h.text),
     h.idea ? el('p', { class: 'hl-idea' }, h.idea) : null,
     h.comment?.trim() ? el('div', { class: 'hl-comment' }, el('span', { class: 'hl-comment-label' }, 'Kişisel not'), el('p', {}, renderRich(h.comment))) : null,
-    classRow(h),
-    h.tags?.length ? el('div', { class: 'tags' }, h.tags.map(t => el('a', { class: 'tag', href: `#/alintilar?etiket=${encodeURIComponent(t)}` }, '#' + t))) : null,
+    classBlock(h),
     suggestRow(h, onEdit),
     relatedBlock(h.id),
     el('div', { class: 'hl-actions' },
@@ -155,14 +154,21 @@ function suggestRow(h, onEdit) {
       el('button', { type: 'button', class: 'tag-sugg-x', onclick: async () => { await dismissSuggestion(h); refresh(); } }, 'Reddet')));
 }
 
-/** Sınıflandırma satırı: ana kategori, konular ve tür (Bilgi Arşivim'e bağlanır) */
-function classRow(h) {
-  if (!h.categories?.length && !h.topics?.length && !h.kind) return null;
-  const link = (q, v, cls, text) => el('a', { class: 'cls-pill ' + cls, href: `#/arsiv?${q}=${encodeURIComponent(v)}` }, text || v);
-  return el('div', { class: 'hl-cls' },
-    h.categories?.[0] ? link('kategori', h.categories[0], 'is-cat') : null,
-    ...(h.topics || []).map(t => link('konu', t, 'is-topic')),
-    h.kind ? el('span', { class: 'cls-pill is-kind' }, h.kind) : null);
+/** Sınıflandırma + etiketler: tek düzenli blok. Üstte "Kategori › konu · tür", altında etiketler. */
+const fk = t => String(t || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').trim();
+function classBlock(h) {
+  const cat = h.categories?.[0], topics = h.topics || [];
+  const topicKeys = new Set(topics.map(fk));
+  const tags = (h.tags || []).filter(t => !topicKeys.has(fk(t)));
+  const line = cat || topics.length || h.kind ? el('div', { class: 'hl-cls' },
+    cat ? el('a', { class: 'cls-cat', href: `#/arsiv?kategori=${encodeURIComponent(cat)}` }, cat) : null,
+    ...topics.map(t => [el('span', { class: 'cls-sep', 'aria-hidden': 'true' }, '›'), el('a', { class: 'cls-topic', href: `#/arsiv?konu=${encodeURIComponent(t)}` }, t)]).flat(),
+    h.kind ? el('span', { class: 'cls-kind' }, h.kind) : null) : null;
+  const chips = tags.length ? el('div', { class: 'tags' }, tags.map(t => {
+    const person = /^ki[şs]i\//i.test(t);
+    return el('a', { class: 'tag' + (person ? ' tag-person' : ''), href: `#/alintilar?etiket=${encodeURIComponent(t)}` }, person ? t.replace(/^ki[şs]i\//i, '') : '#' + t);
+  })) : null;
+  return line || chips ? el('div', { class: 'hl-class' }, line, chips) : null;
 }
 
 export function relatedBlock(id) {

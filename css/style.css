@@ -1008,3 +1008,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .cat-row.is-removed input { text-decoration: line-through; opacity: .5; }
 .cat-add { display: flex; gap: 8px; margin-bottom: 12px; }
 .cat-add input { flex: 1; min-width: 0; }
+
+/* Kartta sınıflandırma bloğu: tek satır başlık + etiketler (karışmasın) */
+.hl-class { display: grid; gap: 8px; margin: 12px 0 10px; }
+.hl-class .tags { margin: 0; gap: 6px; }
+.hl-cls { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; margin: 0; font-size: var(--t-meta); line-height: 1.4; }
+.hl-cls a { text-decoration: none; color: inherit; }
+.cls-cat { font-weight: 700; color: var(--ink); }
+.cls-topic { color: var(--ink-soft, var(--ink)); }
+.cls-sep { color: var(--muted); }
+.cls-kind { margin-left: auto; color: var(--muted); font-style: italic; }
+.tag-person { background: var(--surface-2); color: var(--ink); }
