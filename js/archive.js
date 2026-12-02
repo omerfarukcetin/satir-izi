@@ -7,7 +7,7 @@ import { refresh } from './router.js';
 import { button, pageHeader, emptyState, highlightCard } from './ui.js';
 import { askArchive, hasApiKey, foldKey } from './gemini.js';
 import { selectItems, renderAnswer } from './ask.js';
-import { allCategories, pendingCount, analyzeAll, autoTagOn, isClassified } from './classify.js';
+import { allCategories, pendingCount, analyzeAll, autoTagOn, isClassified, saveCategories } from './classify.js';
 import { getSugg } from './tagsugg.js';
 import { setSetting } from './database.js';
 import { openHighlightEditor } from './highlights.js';
@@ -143,6 +143,36 @@ function aiBox(f, list, canAI) {
     out);
 }
 
+/** Kategorileri düzenle: yeniden adlandır, sil, ekle (alıntılar da güncellenir) */
+function editCategories() {
+  const used = counts('kategori');
+  const names = [...new Set([...allCategories(), ...used.filter(u => u.n).map(u => u.name)])];
+  const nOf = n => used.find(u => foldKey(u.name) === foldKey(n))?.n || 0;
+  const rows = names.map(name => ({ name, input: el('input', { value: name, maxlength: 40, 'aria-label': 'Kategori adı' }), removed: false }));
+  const box = el('div', { class: 'cat-edit' });
+  const draw = () => box.replaceChildren(...rows.map(r => el('div', { class: 'cat-row' + (r.removed ? ' is-removed' : '') },
+    r.input, el('span', { class: 'muted small' }, r.name ? String(nOf(r.name)) : 'yeni'),
+    el('button', { type: 'button', class: 'icon-btn icon-btn-ghost', 'aria-label': r.removed ? 'Geri al' : 'Sil', title: r.removed ? 'Geri al' : 'Sil', onclick: () => { r.removed = !r.removed; r.input.disabled = r.removed; draw(); } }, icon(r.removed ? 'rotateRight' : 'trash', { size: 16 })))));
+  draw();
+  const add = el('input', { placeholder: 'Yeni kategori adı', maxlength: 40, 'aria-label': 'Yeni kategori' });
+  const addBtn = button('Ekle', { small: true, onClick: () => { const v = add.value.trim(); if (!v) return; if (rows.some(r => !r.removed && foldKey(r.input.value) === foldKey(v))) { toast('Bu kategori zaten var.'); return; } rows.push({ name: '', input: el('input', { value: v, maxlength: 40 }), removed: false }); add.value = ''; draw(); } });
+  add.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addBtn.click(); } });
+  const dlg = el('dialog', { class: 'dialog' },
+    el('h2', {}, 'Kategoriler'),
+    el('p', { class: 'muted small' }, 'Yapay zekâ yalnızca bu listeden seçer. Adını değiştirdiğin veya sildiğin kategori alıntılarda da güncellenir; silinen kategorinin alıntıları silinmez.'),
+    box, el('div', { class: 'cat-add' }, add, addBtn),
+    el('div', { class: 'row-actions end' },
+      button('Vazgeç', { onClick: () => dlg.close() }),
+      button('Kaydet', { variant: 'primary', icon: 'check', onClick: async () => {
+        const live = rows.filter(r => !r.removed && r.input.value.trim());
+        if (!live.length) { toast('En az bir kategori kalmalı.'); return; }
+        const n = await saveCategories(live.map(r => r.input.value), rows.filter(r => r.name && !r.removed).map(r => [r.name, r.input.value.trim()]), rows.filter(r => r.name && r.removed).map(r => r.name));
+        dlg.close(); toast(n ? `Kategoriler kaydedildi; ${n} alıntı güncellendi.` : 'Kategoriler kaydedildi.'); refresh();
+      } })));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg); dlg.showModal();
+}
+
 function topicMenu(name) {
   return async () => {
     const v = await choiceDialog({ title: name, options: [
@@ -248,7 +278,8 @@ export function archiveView({ params } = {}) {
     const list = counts(view.tab);
     top = el('div', {},
       el('div', { class: 'arc-dir card' }, tabs, bars(list, view.tab, { max: view.tab === 'kategori' ? 14 : 12 }),
-        view.tab === 'etiket' ? el('a', { class: 'muted small', href: '#/etiketler' }, 'Etiketleri düzenle, birleştir →') : null),
+        view.tab === 'etiket' ? el('a', { class: 'muted small', href: '#/etiketler' }, 'Etiketleri düzenle, birleştir →') : null,
+        view.tab === 'kategori' ? button('Kategorileri düzenle', { small: true, variant: 'ghost', icon: 'edit', onClick: editCategories }) : null),
       el('div', { class: 'arc-stats' },
         el('div', { class: 'arc-stat card' }, el('h3', {}, 'En çok okuduğun konular'), bars(counts('konu'), 'konu', { max: 5 })),
         el('div', { class: 'arc-stat card' }, el('h3', {}, 'En sık etiketler'), bars(counts('etiket'), 'etiket', { max: 5 })),

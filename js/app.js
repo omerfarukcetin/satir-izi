@@ -11,7 +11,7 @@ import { reviewView } from './review.js';
 import { batchView } from './batch.js';
 import { statsView } from './stats.js';
 import { tagsView } from './tags.js';
-import { analyzeBacklog } from './classify.js';
+import { analyzeBacklog, loadCategories } from './classify.js';
 import { archiveView } from './archive.js';
 import { askView } from './ask.js';
 import { graphView } from './graph.js';
@@ -143,7 +143,7 @@ async function init() {
 
   // Hesap ve eşitleme (giriş yapılmamışsa yalnızca yerel çalışır)
   wireSync();
-  onRemoteApplied(async () => { await applyAppearance(); router.refresh(); });
+  onRemoteApplied(async () => { await applyAppearance(); await loadCategories().catch(() => {}); router.refresh(); });
   let lastSyncState = '';
   onSyncChange(st => {
     const route = router.parse().parts[0] || '';

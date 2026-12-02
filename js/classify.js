@@ -15,14 +15,36 @@ export function textHash(t) {
   return (h >>> 0).toString(36);
 }
 
-let extra = [];
-export async function loadCategories() { const v = await getSetting('extraCategories', []); extra = Array.isArray(v) ? v.filter(x => typeof x === 'string') : []; return allCategories(); }
+// Kategoriler kullanıcıya ait: Bilgi Arşivim'den eklenir, yeniden adlandırılır, silinir (ayar: categories, eşitlenir)
+let cats = null;
+export async function loadCategories() {
+  const v = await getSetting('categories', null);
+  cats = Array.isArray(v) && v.length ? v.filter(x => typeof x === 'string' && x.trim()) : [...CATEGORIES];
+  return cats;
+}
 loadCategories().catch(() => {});
-export const allCategories = () => [...CATEGORIES, ...extra.filter(x => !CATEGORIES.includes(x))];
+export const allCategories = () => cats || CATEGORIES;
+const clean = n => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 40);
 export async function addCategory(name) {
-  const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-  if (!n || allCategories().some(c => foldKey(c) === foldKey(n))) return;
-  extra = [...extra, n]; await setSetting('extraCategories', extra);
+  const n = clean(name);
+  if (!n || allCategories().some(c => foldKey(c) === foldKey(n))) return false;
+  cats = [...allCategories(), n]; await setSetting('categories', cats); return true;
+}
+/** Kategori listesini kaydeder; renames: [[eski, yeni]], removed: [ad] → alıntılar da güncellenir */
+export async function saveCategories(list, renames = [], removed = []) {
+  cats = [...new Set(list.map(clean).filter(Boolean))];
+  await setSetting('categories', cats);
+  const rn = new Map(renames.filter(([a, b]) => a && b && a !== b).map(([a, b]) => [foldKey(a), b]));
+  const rm = new Set(removed.map(foldKey));
+  if (!rn.size && !rm.size) return 0;
+  const ups = [];
+  for (const h of state.highlights) {
+    if (!h.categories?.length) continue;
+    const next = [...new Set(h.categories.flatMap(c => rm.has(foldKey(c)) ? [] : [rn.get(foldKey(c)) || c]))];
+    if (JSON.stringify(next) !== JSON.stringify(h.categories)) ups.push({ ...h, categories: next });
+  }
+  if (ups.length) await saveHighlights(ups);
+  return ups.length;
 }
 
 const isMeta = t => /^(t[üu]r|ki[şs]i)\//i.test(t);
@@ -101,11 +123,10 @@ export async function analyzeOne({ id, text, comment, bookId }) {
 /** Öneriyi (seçilen parçalarıyla) alıntıya uygular */
 export async function applySuggestion(h, sel) {
   setSugg(h.id, null);
-  if (sel.newCategory) await addCategory(sel.newCategory);
-  const cats = [...new Set([...(sel.categories || []), ...(sel.newCategory ? [sel.newCategory] : [])])].slice(0, 3);
+  const chosen = (sel.categories || []).slice(0, 1);
   await saveHighlights([{
     ...h,
-    categories: cats.length ? cats : (h.categories || []),
+    categories: chosen.length ? chosen : (h.categories || []),
     topics: [...new Set([...(h.topics || []), ...(sel.topics || [])])].slice(0, 4),
     tags: [...new Set([...(h.tags || []), ...(sel.tags || [])])],
     kind: sel.kind || h.kind || '',

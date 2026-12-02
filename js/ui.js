@@ -142,14 +142,13 @@ function suggestRow(h, onEdit) {
   return el('div', { class: 'tag-sugg' },
     el('div', { class: 'sg-head' }, el('strong', {}, 'Yapay zekâ önerisi'), el('span', { class: 'muted small' }, 'İstemediğine dokun, sonra onayla')),
     sg.idea ? el('p', { class: 'tag-sugg-idea' }, sg.idea) : null,
-    group('Kategori', [...cats.map((c, i) => chip('c:' + c, c, i ? '' : 'is-main', i ? null : 'ana')),
-      ...(sg.newCategory ? [chip('n:' + sg.newCategory, sg.newCategory, 'is-new', 'yeni kategori', false)] : [])]),
+    group('Kategori', cats.slice(0, 1).map(c => chip('c:' + c, c, 'is-main'))),
     group('Konu', (sg.topics || []).map(t => chip('t:' + t, t, freshT.has(t) ? 'is-new' : '', freshT.has(t) ? 'yeni' : null))),
     group('Etiketler', (sg.tags || []).filter(t => !(h.tags || []).includes(t)).map(t => chip('g:' + t, '#' + t, freshG.has(t) ? 'is-new' : '', freshG.has(t) ? 'yeni' : null))),
     group('Tür', sg.kind ? [chip('k:' + sg.kind, sg.kind)] : []),
     el('div', { class: 'tag-sugg-actions' },
       el('button', { type: 'button', class: 'btn btn-primary btn-small', onclick: async () => {
-        await applySuggestion(h, { categories: pick('c:'), topics: pick('t:'), tags: pick('g:'), kind: pick('k:')[0] || '', idea: sg.idea, newCategory: pick('n:')[0] || '' });
+        await applySuggestion(h, { categories: pick('c:'), topics: pick('t:'), tags: pick('g:'), kind: pick('k:')[0] || '', idea: sg.idea });
         toast('Sınıflandırma kaydedildi.'); refresh();
       } }, 'Onayla'),
       onEdit ? el('button', { type: 'button', class: 'tag-sugg-x', onclick: () => onEdit(h) }, 'Düzenle') : null,

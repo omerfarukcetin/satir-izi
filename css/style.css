@@ -999,3 +999,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .arc-mini { display: grid; gap: 2px; padding: 8px 12px; border-left: 3px solid var(--line, #d9dde5); text-decoration: none; color: inherit; font-size: .88rem; }
 .cls-fieldset { min-inline-size: 0; min-width: 0; max-width: 100%; box-sizing: border-box; }
 .arc-rel .chips { flex-wrap: wrap; overflow: visible; }
+
+/* Kategori düzenleyici */
+.cat-edit { display: grid; gap: 6px; max-height: 50vh; overflow: auto; margin: 10px 0; }
+.cat-row { display: grid; grid-template-columns: 1fr 34px 36px; gap: 8px; align-items: center; }
+.cat-row input { min-width: 0; }
+.cat-row span { text-align: right; font-variant-numeric: tabular-nums; }
+.cat-row.is-removed input { text-decoration: line-through; opacity: .5; }
+.cat-add { display: flex; gap: 8px; margin-bottom: 12px; }
+.cat-add input { flex: 1; min-width: 0; }

@@ -7,7 +7,7 @@ import { refresh } from './router.js';
 import { button, pageHeader, emptyState, highlightCard, field, select } from './ui.js';
 import { tagInput, hasTag } from './tags.js';
 import { getSugg, setSugg } from './tagsugg.js';
-import { allCategories, vocabulary, analyzeOne, addCategory, textHash, KINDS } from './classify.js';
+import { allCategories, vocabulary, analyzeOne, textHash, KINDS } from './classify.js';
 import { hasApiKey } from './gemini.js';
 import { wikiButton, relatedEditor, syncBacklinks } from './links.js';
 import { saveNote } from './store.js';
@@ -29,16 +29,10 @@ export function openHighlightEditor(h) {
     const base = (h.categories?.length || h.topics?.length) ? h : (sg || {});
     const voc = vocabulary();
     const tags = tagInput([...(h.tags || []), ...(base === sg ? (sg.tags || []) : [])]);
-    const topics = tagInput(base.topics || [], { pool: voc.topics, listId: 'topic-suggest', placeholder: 'Konu yaz, Enter’a bas', label: 'Konu ekle', max: 4, quick: 6 });
+    const topics = tagInput((base.topics || []).slice(0, 2), { pool: voc.topics, listId: 'topic-suggest', placeholder: 'Konu yaz, Enter’a bas', label: 'Konu ekle', max: 2, quick: 6 });
     const cats = allCategories();
     const mainCat = el('select', { 'aria-label': 'Ana kategori' }, el('option', { value: '' }, '— seçilmedi —'), cats.map(c => el('option', { value: c }, c)));
     mainCat.value = base.categories?.[0] || '';
-    const relBox = el('div', { class: 'chips rel-cats' });
-    let rel = new Set((base.categories || []).slice(1));
-    const drawRel = () => relBox.replaceChildren(...cats.filter(c => c !== mainCat.value).map(c => el('button', { type: 'button', class: 'chip-btn chip-sm', 'aria-pressed': String(rel.has(c)), onclick: () => {
-      if (rel.has(c)) rel.delete(c); else if (rel.size < 2) rel.add(c); else { toast('En fazla 2 ilişkili kategori.'); return; } drawRel(); } }, c)));
-    mainCat.onchange = () => { rel.delete(mainCat.value); drawRel(); };
-    drawRel();
     const kind = el('select', { 'aria-label': 'Alıntı türü' }, el('option', { value: '' }, '— seçilmedi —'), KINDS.map(k => el('option', { value: k }, k)));
     kind.value = base.kind || '';
     const ideaBox = el('textarea', { rows: 2, maxlength: 600, placeholder: 'Alıntının temel mesajı (1-2 cümle)' });
@@ -52,10 +46,7 @@ export function openHighlightEditor(h) {
         try {
           const r = await analyzeOne({ id: h.id, text: text.value, comment: comment.value, bookId: h.bookId });
           if (!r) { suggOut.textContent = 'Sonuç gelmedi.'; return; }
-          if (r.newCategory && await confirmDialog({ title: "Yeni ana kategori önerisi", message: `Yapay zekâ “${r.newCategory}” adında yeni bir ana kategori öneriyor. Eklensin mi?`, confirmLabel: "Ekle" })) {
-            await addCategory(r.newCategory); mainCat.append(el('option', { value: r.newCategory }, r.newCategory)); mainCat.value = r.newCategory;
-          } else if (r.categories[0]) mainCat.value = r.categories[0];
-          rel = new Set(r.categories.slice(1).filter(c => c !== mainCat.value)); drawRel();
+          if (r.categories[0]) mainCat.value = r.categories[0];
           r.topics.forEach(t => topics.add(t)); r.tags.forEach(t => tags.add(t));
           if (r.kind) kind.value = r.kind;
           if (r.idea) ideaBox.value = r.idea;
@@ -81,7 +72,7 @@ export function openHighlightEditor(h) {
         [result] = await saveHighlights([{
           ...h, text: t, page: page.value.trim(), markType: mark.value,
           comment: comment.value, idea: ideaBox.value.trim(), tags: tags.get(), favorite: fav.checked,
-          categories: mainCat.value ? [mainCat.value, ...[...rel].filter(c => c !== mainCat.value)].slice(0, 3) : [], topics: topics.get(), kind: kind.value,
+          categories: mainCat.value ? [mainCat.value] : [], topics: topics.get(), kind: kind.value,
           ...(mainCat.value || topics.get().length ? { aiv: textHash(t) } : {}), links: related.get(),
           source: h.source || 'manuel',
         }]);
@@ -101,9 +92,8 @@ export function openHighlightEditor(h) {
         el('div', { class: 'row-actions' }, wikiButton(comment))),
       el('fieldset', { class: 'cls-fieldset' }, el('legend', {}, 'Sınıflandırma'), suggestRow,
         el('div', { class: 'grid-2' }, field('Ana kategori', mainCat), field('Alıntı türü', kind)),
-        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'İlişkili kategoriler (en fazla 2)'), relBox),
-        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Konular'), topics.root),
-        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Etiketler (3-5 kavram)'), tags.root),
+        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Konu'), topics.root),
+        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Etiketler'), tags.root),
         field('Ana fikir', ideaBox)),
       el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'İlgili alıntılar ve notlar'), related.root),
       el('label', { class: 'check' }, fav, el('span', {}, 'Favorilere ekle')),

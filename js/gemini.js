@@ -315,8 +315,8 @@ export async function extractBookInfo({ images, signal }) {
 
 // ---- Etiket önerisi ----
 export const KINDS = ['öğüt', 'tespit', 'bilgi', 'tanım', 'eleştiri', 'sorgulama', 'deneyim', 'anlatı'];
-// Sabit ana kategoriler; yenisi yalnızca kullanıcı onayıyla (ayar: extraCategories) eklenir
-export const CATEGORIES = ['Din ve Maneviyat', 'Ahlak ve Değerler', 'Felsefe', 'Psikoloji', 'Kişisel Gelişim', 'İnsan İlişkileri',
+// Varsayılan ana kategoriler; kullanıcı Bilgi Arşivim'den düzenler (ayar: categories)
+export const CATEGORIES = ['Din ve Maneviyat', 'Ahlak ve Değerler', 'Psikoloji', 'Kişisel Gelişim', 'İnsan İlişkileri',
   'Aile ve Çocuk', 'Eğitim ve Öğrenme', 'Ekonomi ve Finans', 'Tarih ve Medeniyet', 'Bilim ve Teknoloji', 'Edebiyat ve Sanat'];
 
 const TAG_INSTRUCTION = `Sen kişisel bir "ikinci beyin" bilgi arşivinin editörüsün. Kitaplardan alınmış alıntıları anlamlarına göre sınıflandırıyorsun; amaç farklı kitaplardaki ortak düşünceleri ilişkilendirmek ve tutarlı, sürdürülebilir bir arşiv kurmak.
@@ -324,12 +324,10 @@ const TAG_INSTRUCTION = `Sen kişisel bir "ikinci beyin" bilgi arşivinin editö
 Önce verilen MEVCUT_KONULAR ve MEVCUT_ETİKETLER listelerini incele. Sonra her alıntı için:
 1. ana_fikir: Alıntının temel mesajını 1-2 cümleyle, orijinal anlamını bozmadan açıkla. Alıntıda bulunmayan düşünceleri yazara atfetme.
 2. ana_kategori: ANA_KATEGORİLER listesinden tam olarak 1 tane, yazımı aynen.
-3. iliskili_kategoriler: Gerçekten gerekiyorsa aynı listeden en fazla 2 tane daha; gerekmiyorsa boş liste.
-4. konular: Alıntının temel konusu, 1-2 adet (1-3 kelime). Önce MEVCUT_KONULAR'dan seç ve yazımı aynen koru; hiçbiri uymuyorsa yeni konu öner. Konu, etiketten daha geniş bir başlıktır (ör. "sabır ve tevekkül" değil "sabır"; "irade terbiyesi", "dijital çağ", "çocuk eğitimi").
-5. etiketler: Alıntıyı temsil eden 3-5 kısa, anlaşılır, kavramsal etiket (genellikle 1-2 kelime, isim hâlinde). Önce MEVCUT_ETİKETLER'i kullan. Eş anlamlı veya çok yakın etiket üretme: "sabretmek", "sabırlı olmak", "sabırlılık" yerine "sabır". Mevcutlar yetersizse yeni etiket oluştur.
-6. tur: öğüt, tespit, bilgi, tanım, eleştiri, sorgulama, deneyim veya anlatı (1 tane).
-7. kisiler: Alıntıda adı geçen ya da sözü aktarılan gerçek kişiler; yoksa boş liste. Peygamberler ve sahabe "Hz." ile (Hz. Ömer); âlimler yaygın adıyla (İmam Gazâlî, Mevlânâ). MEVCUT_KİŞİLER'deki yazımı aynen kullan. "Allah" kişi değildir. Kitabın yazarını yalnızca alıntıda ondan söz ediliyorsa yaz.
-8. yeni_kategori_onerisi: Hiçbir ana kategori gerçekten uymuyorsa önerdiğin yeni ana kategori adı; aksi halde boş. Bu yalnızca öneridir; ana_kategori yine listeden en yakını olmalı.
+3. konu: Alıntının temel konusu, tek bir başlık (1-2 kelime). Önce MEVCUT_KONULAR'dan seç ve yazımı aynen koru; hiçbiri uymuyorsa yeni konu yaz. Konu geniş ve temel olsun (ör. "sabır", "irade", "çocuk eğitimi", "teknoloji"); ayrıntıya inme.
+4. etiketler: 2-3 kısa, temel kavram (genellikle tek kelime, isim hâlinde). Önce MEVCUT_ETİKETLER'i kullan. Eş anlamlı veya çok yakın etiket üretme: "sabretmek", "sabırlı olmak", "sabırlılık" yerine "sabır". Konuyu etiket olarak tekrarlama. Az ve öz: emin olmadığın etiketi yazma.
+5. tur: öğüt, tespit, bilgi, tanım, eleştiri, sorgulama, deneyim veya anlatı (1 tane).
+6. kisiler: Alıntıda adı geçen ya da sözü aktarılan gerçek kişiler; yoksa boş liste. Peygamberler ve sahabe "Hz." ile (Hz. Ömer); âlimler yaygın adıyla (İmam Gazâlî, Mevlânâ). MEVCUT_KİŞİLER'deki yazımı aynen kullan. "Allah" kişi değildir. Kitabın yazarını yalnızca alıntıda ondan söz ediliyorsa yaz.
 
 Kurallar:
 - Alıntıyı kelimelerine göre değil, taşıdığı anlam ve vermek istediği mesaja göre analiz et.
@@ -348,12 +346,11 @@ const TAG_SCHEMA = {
         type: 'OBJECT',
         properties: {
           id: { type: 'STRING' }, ana_fikir: { type: 'STRING' }, ana_kategori: { type: 'STRING' },
-          iliskili_kategoriler: { type: 'ARRAY', items: { type: 'STRING' } }, konular: { type: 'ARRAY', items: { type: 'STRING' } },
-          etiketler: { type: 'ARRAY', items: { type: 'STRING' } }, tur: { type: 'STRING', enum: KINDS },
-          kisiler: { type: 'ARRAY', items: { type: 'STRING' } }, yeni_kategori_onerisi: { type: 'STRING' },
+          konu: { type: 'STRING' }, etiketler: { type: 'ARRAY', items: { type: 'STRING' } },
+          tur: { type: 'STRING', enum: KINDS }, kisiler: { type: 'ARRAY', items: { type: 'STRING' } },
         },
-        required: ['id', 'ana_fikir', 'ana_kategori', 'konular', 'etiketler', 'tur'],
-        propertyOrdering: ['id', 'ana_fikir', 'ana_kategori', 'iliskili_kategoriler', 'konular', 'etiketler', 'tur', 'kisiler', 'yeni_kategori_onerisi'],
+        required: ['id', 'ana_fikir', 'ana_kategori', 'konu', 'etiketler', 'tur'],
+        propertyOrdering: ['id', 'ana_fikir', 'ana_kategori', 'konu', 'etiketler', 'tur', 'kisiler'],
       },
     },
   },
@@ -376,7 +373,7 @@ export const foldKey = t => String(t || '').toLocaleLowerCase('tr').normalize('N
  * Alıntıları sınıflandırır.
  * items: [{ id, text, comment, book, author }] (en fazla 20)
  * known: { categories: [...], topics: [...], tags: [...], persons: [...] }  (arşivde mevcut olanlar)
- * Döner: Map(id → { categories: [ana, ...ilişkili], topics, tags, kind, idea, fresh: { topics, tags }, newCategory })
+ * Döner: Map(id → { categories: [ana], topics: [konu], tags (2-3 + kişiler), kind, idea, fresh: { topics, tags } })
  */
 export async function classifyQuotes({ items, known = {}, signal }) {
   const cats = known.categories?.length ? known.categories : CATEGORIES;
@@ -425,23 +422,20 @@ export async function classifyQuotes({ items, known = {}, signal }) {
   for (const r of list) {
     if (!r || !ids.has(r.id)) continue;
     const main = catOf.get(foldKey(r.ana_kategori)) || [...catOf.values()].find(c => foldKey(c).includes(foldKey(r.ana_kategori)) && foldKey(r.ana_kategori).length > 3);
-    const related = (Array.isArray(r.iliskili_kategoriler) ? r.iliskili_kategoriler : []).map(c => catOf.get(foldKey(c))).filter(c => c && c !== main);
-    const categories = [...new Set([main, ...related].filter(Boolean))].slice(0, 3);
+    const categories = main ? [main] : [];
     const freshT = [], freshG = [];
-    const topics = [...new Set((Array.isArray(r.konular) ? r.konular : []).map(lc).filter(t => t && !BAD.test(foldKey(t)))
-      .map(t => topicOf.get(foldKey(t)) || (freshT.push(t), t)))].slice(0, 2);
+    const topics = [...new Set((Array.isArray(r.konular) ? r.konular : [r.konu]).map(lc).filter(t => t && !BAD.test(foldKey(t)))
+      .map(t => topicOf.get(foldKey(t)) || (freshT.push(t), t)))].slice(0, 1);
     const tags = [...new Set((Array.isArray(r.etiketler) ? r.etiketler : []).map(lc).map(t => t.replace(/[/#]/g, ' ').trim())
       .filter(t => t && !BAD.test(foldKey(t)) && !topics.some(x => foldKey(x) === foldKey(t)))
-      .map(t => tagOf.get(foldKey(t)) || (freshG.push(t), t)))].slice(0, 5);
+      .map(t => tagOf.get(foldKey(t)) || (freshG.push(t), t)))].slice(0, 3);
     const kind = KINDS.includes(lc(r.tur)) ? lc(r.tur) : '';
     const persons = [...new Set((Array.isArray(r.kisiler) ? r.kisiler : []).map(x => String(x || '').replace(/\s+/g, ' ').replace(/[/#]/g, '').trim().slice(0, 50))
       .filter(x => x && !/^allah(u teala)?$/i.test(x)).map(x => personOf.get(foldKey(x)) || x))].slice(0, 4);
-    const nc = String(r.yeni_kategori_onerisi || '').replace(/\s+/g, ' ').trim().slice(0, 40);
     out.set(r.id, {
       categories, topics, kind, idea: String(r.ana_fikir || '').trim().slice(0, 500),
       tags: [...tags, ...persons.map(x => `kişi/${x}`)],
       fresh: { topics: freshT.filter(t => topics.includes(t)), tags: freshG.filter(t => tags.includes(t)) },
-      newCategory: nc && !catOf.has(foldKey(nc)) ? nc : '',
     });
   }
   return out;
