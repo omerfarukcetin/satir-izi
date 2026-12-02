@@ -45,25 +45,41 @@ export const autoTagOn = async () => (await getSetting('autoTag', true)) !== fal
 export const isClassified = h => !!(h.categories?.length || h.topics?.length);
 const needs = h => !isClassified(h) && h.aiv !== textHash(h.text) && !(hasSugg(h.id) && getSugg(h.id).hash === textHash(h.text));
 
-const CHUNK = 20;
-const queue = new Set(); let timer = null, busy = false, errShown = false;
-async function run({ manual = false } = {}) {
-  if (busy || !queue.size) return;
-  if (!hasApiKey() || !isOnline() || (!manual && !(await autoTagOn()))) { queue.clear(); return; }
-  busy = true; let done = 0;
+const CHUNK = 10;
+const queue = new Set(); let timer = null, busy = null, errShown = false;
+/** Kuyruğu işler. Döner: { done, failed, error } */
+async function run({ manual = false, onProgress, force = false } = {}) {
+  if (busy) { await busy; if (!queue.size) return { done: 0 }; }
+  if (!queue.size) return { done: 0 };
+  if (!hasApiKey() || !isOnline()) { queue.clear(); if (manual) toast('Analiz için internet ve Ayarlar’da Gemini anahtarı gerekli.'); return { done: 0 }; }
+  if (!manual && !(await autoTagOn())) { queue.clear(); return { done: 0 }; }
+  let release; busy = new Promise(r => { release = r; });
+  let done = 0, empty = 0, error = null;
   try {
     while (queue.size) {
       const ids = [...queue].slice(0, CHUNK); ids.forEach(id => queue.delete(id));
-      const items = ids.map(id => state.highlights.find(h => h.id === id)).filter(h => h && needs(h));
+      const items = ids.map(id => state.highlights.find(h => h.id === id)).filter(h => h && (force || needs(h)));
       if (!items.length) continue;
       const res = await classifyQuotes({ items: items.map(h => ({ id: h.id, text: h.text, comment: h.comment, book: bookById(h.bookId)?.title, author: bookById(h.bookId)?.author })), known: vocabulary() });
-      for (const h of items) { const r = res.get(h.id); if (r && (r.categories.length || r.tags.length)) { setSugg(h.id, { ...r, hash: textHash(h.text) }); done++; } }
+      for (const h of items) {
+        const r = res.get(h.id);
+        if (r && (r.categories.length || r.tags.length || r.topics.length)) { setSugg(h.id, { ...r, hash: textHash(h.text) }); done++; } else empty++;
+      }
+      onProgress?.(done);
+      if (done) refresh();
     }
-  } catch (e) { console.warn('Sınıflandırma', e); if (!errShown || manual) { errShown = true; toast('Yapay zekâ analizi yapılamadı: ' + (e.message || e)); } }
-  finally { busy = false; }
-  if (done) { toast(done === 1 ? 'Alıntı analiz edildi; öneriyi kartta görebilirsin.' : `${done} alıntı analiz edildi; öneriler kartlarda.`); refresh(); }
+  } catch (e) {
+    error = e; queue.clear(); console.warn('Sınıflandırma', e);
+    if (!errShown || manual) { errShown = true; toast('Yapay zekâ analizi yapılamadı: ' + (e.full || e.message || e)); }
+  } finally { busy = null; release(); }
+  if (done) toast(done === 1 ? 'Alıntı analiz edildi; öneriyi kartta onaylayabilirsin.' : `${done} alıntı analiz edildi; öneriler onayını bekliyor.`);
+  else if (manual && !error) toast(empty ? 'Yapay zekâdan kullanılabilir bir sonuç gelmedi; biraz sonra yeniden dene.' : 'Analiz edilecek alıntı yok.');
+  if (done) refresh();
+  return { done, empty, error };
 }
 export function queueAnalysis(ids, opts) { ids.forEach(id => queue.add(id)); clearTimeout(timer); timer = setTimeout(() => run(opts), 1200); }
+/** Hemen çalıştır ve sonucu bekle (düğmeler için) */
+export function analyzeNow(ids, opts = {}) { ids.forEach(id => queue.add(id)); clearTimeout(timer); return run({ manual: true, ...opts }); }
 newHighlightListeners.add(recs => queueAnalysis(recs.map(r => r.id)));
 export const pendingCount = () => state.highlights.filter(needs).length;
 /** Açılışta: analiz edilmemiş alıntılar (her açılışta en fazla 40) */
@@ -73,7 +89,9 @@ export function analyzeBacklog() {
   if (ids.length) queueAnalysis(ids);
 }
 /** Toplu analiz (düğme): analiz edilmemiş hepsi */
-export function analyzeAll() { const ids = state.highlights.filter(needs).map(h => h.id); queueAnalysis(ids, { manual: true }); return ids.length; }
+export function analyzeAll(onProgress) { return analyzeNow(state.highlights.filter(needs).map(h => h.id), { onProgress }); }
+/** Tek alıntı (kart menüsü): önceki öneri/ret yok sayılır */
+export async function reanalyze(h) { setSugg(h.id, null); return analyzeNow([h.id], { force: true }); }
 /** Tek alıntıyı yeniden analiz et (öneri baştan) */
 export async function analyzeOne({ id, text, comment, bookId }) {
   const res = await classifyQuotes({ items: [{ id: id || 'x', text, comment, book: bookById(bookId)?.title, author: bookById(bookId)?.author }], known: vocabulary() });

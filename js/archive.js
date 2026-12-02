@@ -14,6 +14,7 @@ import { openHighlightEditor } from './highlights.js';
 import { askName } from './tags.js';
 
 const TYPES = { kategori: 'Kategori', konu: 'Konu', etiket: 'Etiket', kisi: 'Kişi' };
+const PLURAL = { kategori: 'Kategoriler', konu: 'Konular', etiket: 'Etiketler', kisi: 'Kişiler' };
 const view = { tab: 'kategori', f: null, q: '', summary: null, limit: 40 };   // f: { type, value }
 
 const isMeta = t => /^(t[üu]r|ki[şs]i)\//i.test(t);
@@ -183,7 +184,11 @@ export function archiveView({ params } = {}) {
     el('label', { class: 'check' }, autoBox, el('span', {}, 'Yeni alıntıları otomatik analiz et')),
     el('span', { class: 'muted small' }, `${classified}/${all.length} alıntı sınıflandırıldı`
       + (waiting ? ` · ${waiting} öneri onay bekliyor` : '')),
-    pending && canAI ? button(`${pending} alıntıyı analiz et`, { small: true, variant: 'ghost', icon: 'scan', onClick: () => { const n = analyzeAll(); toast(`${n} alıntı analiz ediliyor; öneriler kartlara gelecek.`); } }) : null,
+    pending && canAI ? button(`${pending} alıntıyı analiz et`, { small: true, variant: 'primary', icon: 'scan', onClick: async e => {
+      const b = e.currentTarget; b.disabled = true; b.lastChild.textContent = 'Analiz ediliyor…';
+      const r = await analyzeAll(n => { b.lastChild.textContent = `Analiz ediliyor… ${n}/${pending}`; });
+      if (r.done) { location.hash = '#/arsiv?onay='; } else { b.disabled = false; b.lastChild.textContent = `${pending} alıntıyı analiz et`; }
+    } }) : null,
     waiting ? button('Onay bekleyenler', { small: true, variant: 'ghost', onClick: () => { view.f = { type: 'onay', value: '' }; location.hash = '#/arsiv?onay='; } }) : null);
 
   // Arama: kelimeyle anında; "Anlamına göre ara" yapay zekâyla
@@ -239,7 +244,7 @@ export function archiveView({ params } = {}) {
       button('Tümü', { small: true, variant: 'ghost', icon: 'x', onClick: () => { view.f = null; location.hash = '#/arsiv'; } })));
   } else {
     const tabs = el('div', { class: 'chips seg', role: 'tablist' }, Object.entries(TYPES).map(([k, label]) =>
-      el('button', { type: 'button', class: 'chip-btn', role: 'tab', 'aria-pressed': String(view.tab === k), onclick: () => { view.tab = k; refresh(); } }, label + (k === 'kisi' ? 'ler' : k === 'kategori' ? 'ler' : 'lar'))));
+      el('button', { type: 'button', class: 'chip-btn', role: 'tab', 'aria-pressed': String(view.tab === k), onclick: () => { view.tab = k; refresh(); } }, PLURAL[k])));
     const list = counts(view.tab);
     top = el('div', {},
       el('div', { class: 'arc-dir card' }, tabs, bars(list, view.tab, { max: view.tab === 'kategori' ? 14 : 12 }),

@@ -419,9 +419,12 @@ export async function classifyQuotes({ items, known = {}, signal }) {
   const personOf = new Map((known.persons || []).map(t => [foldKey(t), t]));
   const BAD = /^(hayat|insan|kitap|guzel soz|dunya|soz|alinti)$/;
   const out = new Map();
-  for (const r of Array.isArray(raw?.sonuclar) ? raw.sonuclar : []) {
+  const list = Array.isArray(raw?.sonuclar) ? raw.sonuclar : [];
+  // Model kimliği değiştirdiyse sırayla eşleştir
+  if (list.length === items.length && list.some(r => r && !ids.has(r.id))) list.forEach((r, i) => { if (r) r.id = items[i].id; });
+  for (const r of list) {
     if (!r || !ids.has(r.id)) continue;
-    const main = catOf.get(foldKey(r.ana_kategori));
+    const main = catOf.get(foldKey(r.ana_kategori)) || [...catOf.values()].find(c => foldKey(c).includes(foldKey(r.ana_kategori)) && foldKey(r.ana_kategori).length > 3);
     const related = (Array.isArray(r.iliskili_kategoriler) ? r.iliskili_kategoriler : []).map(c => catOf.get(foldKey(c))).filter(c => c && c !== main);
     const categories = [...new Set([main, ...related].filter(Boolean))].slice(0, 3);
     const freshT = [], freshG = [];

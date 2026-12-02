@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { markLabel, statusLabel } from './database.js';
 import { bookById, toggleFavorite, deleteHighlight, saveHighlights } from './store.js';
 import { getSugg } from './tagsugg.js';
-import { applySuggestion, dismissSuggestion } from './classify.js';
+import { applySuggestion, dismissSuggestion, reanalyze } from './classify.js';
 import { refresh } from './router.js';
 import { renderRich, relatedOf, linkChip } from './links.js';
 import { openShareDialog } from './share.js';
@@ -98,6 +98,7 @@ export function highlightCard(h, { showBook = false, onEdit } = {}) {
       toast(await copyText(text) ? 'Alıntı panoya kopyalandı.' : 'Kopyalanamadı.');
     }),
     onEdit ? moreBtn('edit', 'Düzenle', () => onEdit(h)) : null,
+    moreBtn('scan', 'Yapay zekâ ile analiz et', async () => { toast('Analiz ediliyor…'); await reanalyze(h); }),
     moreBtn('trash', 'Sil', async () => {
       if (!await confirmDialog({ title: 'Alıntı silinsin mi?', message: 'Bu işlem geri alınamaz.', confirmLabel: 'Sil', danger: true })) return;
       await deleteHighlight(h.id); toast('Alıntı silindi.'); refresh();
