@@ -2,7 +2,7 @@
 import { $, el, toast } from './utils.js';
 import { icon } from './icons.js';
 import { openDB, onUpgradeBlocked, requestPersistence, getSetting, setSetting, notifyLocalChange } from './database.js';
-import { loadState } from './store.js';
+import { loadState, state } from './store.js';
 import * as router from './router.js';
 import { homeView } from './home.js';
 import { booksView, bookDetailView } from './books.js';
@@ -26,6 +26,15 @@ if (EMBEDDED) document.documentElement.classList.add('embedded');
 // Sefer kendi menüsünde Satır İzi bölümlerini gösteriyorsa (nav=sefer) buradaki menü gizlenir; etkin bölüm Sefer'e bildirilir
 export const SEFER_NAV = EMBEDDED && new URLSearchParams(location.search).get('nav') === 'sefer';
 if (SEFER_NAV) document.documentElement.classList.add('sefer-nav');
+// Sefer içinde "Okuyorum" kitabına dokununca sayfa girişi Sefer'in kitap ekranında açılır (tek yerden giriş)
+if (SEFER_NAV) document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="#/kitap/"]'); if (!a) return;
+  const id = decodeURIComponent(a.getAttribute('href').slice(8));
+  const b = (state.books || []).find(x => x.id === id);
+  if (!b || b.status !== 'okunuyor') return;
+  e.preventDefault(); e.stopPropagation();
+  try { window.parent.postMessage({ type: 'si-openbook', id }, location.origin); } catch { location.hash = `#/kitap/${encodeURIComponent(id)}`; }
+}, true);
 
 const NAV = [
   { key: 'home', href: '#/', label: 'Ana Sayfa', short: 'Ana', icon: 'home' },

@@ -8,7 +8,7 @@
 //   Sefer → setProgress(...) ile bağlı kitabın "okunan sayfa"sını mutlak değer olarak yazar.
 //   Satır İzi → queuePages(...) ile "bugün N sayfa okudum" kaydını Sefer'in gelen kutusuna bırakır.
 
-export const BRIDGE_VERSION = 2;
+export const BRIDGE_VERSION = 3;
 const DB = 'satir-izi';
 export const INBOX_KEY = 'satir-izi-sefer-inbox';
 export const CHANGE_KEY = 'satir-izi-external-change';
@@ -116,6 +116,21 @@ export const setProgress = (bookId, p) => withDb(async db => {
     && JSON.stringify({ ...next.sefer, at: 0 }) === JSON.stringify({ ...(b.sefer || {}), at: 0 });
   if (same) return true;
   next.updatedAt = now;
+  st.put(next);
+  await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  try { localStorage.setItem(CHANGE_KEY, String(Date.now())); } catch { /* yok */ }
+  return true;
+}, false);
+
+/** Sefer'de kitap bitince verilen puan ve not: puanı yazar, notu mevcut değerlendirmenin sonuna ekler */
+export const rate = (bookId, p) => withDb(async db => {
+  const tx = db.transaction('books', 'readwrite'), st = tx.objectStore('books');
+  const b = await reqP(st.get(bookId)); if (!b) return false;
+  const now = new Date().toISOString(), rating = Math.min(5, Math.max(0, Math.round(Number(p?.rating) || 0))), note = String(p?.review || '').trim().slice(0, 5000);
+  const next = { ...b, updatedAt: now };
+  if (rating) next.rating = rating;
+  if (note) next.review = b.review ? `${b.review}\n\n${note}` : note;
+  if (b.status !== 'tamamlandi') { next.status = 'tamamlandi'; next.endDate = next.endDate || now.slice(0, 10); if (next.totalPages) next.readPages = next.totalPages; }
   st.put(next);
   await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
   try { localStorage.setItem(CHANGE_KEY, String(Date.now())); } catch { /* yok */ }
