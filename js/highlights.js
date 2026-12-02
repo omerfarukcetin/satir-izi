@@ -30,7 +30,7 @@ export function openHighlightEditor(h) {
         if (!text.value.trim()) { toast('Önce alıntı metnini yaz.'); return; }
         suggBtn.disabled = true; suggOut.replaceChildren(el('span', { class: 'spinner spinner-sm', 'aria-hidden': 'true' }), el('span', { class: 'muted small' }, ' Düşünülüyor…'));
         try {
-          const list = (await suggestForOne({ text: text.value, comment: comment.value, bookTitle: book?.title })).filter(t => !tags.has(t));
+          const list = (await suggestForOne({ text: text.value, comment: comment.value, bookTitle: book?.title, author: book?.author })).filter(t => !tags.has(t));
           suggOut.replaceChildren(...(list.length ? list.map(t => el('button', { type: 'button', class: 'chip-btn chip-sm', onclick: e => { tags.add(t); e.currentTarget.remove(); } }, '+ #' + t))
             : [el('span', { class: 'muted small' }, 'Yeni öneri yok.')]));
         } catch (e) { suggOut.replaceChildren(el('span', { class: 'form-error' }, e.full || e.message)); }

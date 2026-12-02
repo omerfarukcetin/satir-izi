@@ -5,10 +5,15 @@ import { state, bookById, saveHighlights, saveNote } from './store.js';
 import { inlineTags } from './links.js';
 import { pageHeader, emptyState, button, iconButton } from './ui.js';
 import { refresh } from './router.js';
-import { suggestTags, hasApiKey } from './gemini.js';
+import { suggestTags, hasApiKey, DEFAULT_TAXONOMY, KINDS } from './gemini.js';
+import { getSetting, setSetting } from './database.js';
 
-// Proje tanımındaki örnek etiketler (kullanıcı kendi etiketlerini de oluşturur)
-export const PRESET_TAGS = ['ahlak', 'psikoloji', 'eğitim', 'tarih', 'din', 'kişisel gelişim', 'ekonomi', 'aile', 'çocuk yetiştirme', 'bilim ve teknoloji'];
+// Konu sözlüğü: önerilerin seçildiği iki seviyeli başlık listesi (Etiketler sayfasından düzenlenir)
+let TAX = null;
+export async function loadTaxonomy() { const t = await getSetting('tagTaxonomy', null); TAX = Array.isArray(t) && t.length ? t : DEFAULT_TAXONOMY; return TAX; }
+export const taxonomy = () => TAX || DEFAULT_TAXONOMY;
+loadTaxonomy().catch(() => {});
+
 
 // Etiket karşılaştırma anahtarı: büyük/küçük harf, tire, alt çizgi ve boşluk farkı yok sayılır (#zihin-dünyası = zihin dünyası)
 // Kademeli etiket: "felsefe/stoacılık" → üst etiket "felsefe" (eğik çizgi çevresindeki boşluk yok sayılır)
@@ -49,7 +54,8 @@ export function tagInput(initial = []) {
   let tags = [...new Set(initial.map(cleanTag).filter(Boolean))];
   const chips = el('div', { class: 'tag-chips' });
   const input = el('input', { placeholder: 'Etiket yaz, Enter’a bas', 'aria-label': 'Etiket ekle', list: 'tag-suggest' });
-  const all = [...new Set([...tagCounts().map(t => t.name), ...PRESET_TAGS])];
+  const used = tagCounts().sort((a, b) => b.count - a.count).map(t => t.name);
+  const all = [...new Set([...used, ...taxonomy(), ...KINDS.map(k => 'tür/' + k)])];
   const datalist = el('datalist', { id: 'tag-suggest' }, all.map(t => el('option', { value: t })));
   const sugg = el('div', { class: 'tag-suggest' });
   const has = t => tags.some(x => tagKey(x) === tagKey(t));
@@ -57,7 +63,8 @@ export function tagInput(initial = []) {
   const draw = () => {
     chips.replaceChildren(...tags.map((t, i) => el('span', { class: 'tag tag-edit' }, '#' + t,
       el('button', { type: 'button', 'aria-label': `${t} etiketini kaldır`, onclick: () => { tags.splice(i, 1); draw(); } }, icon('x', { size: 12 })))), input);
-    sugg.replaceChildren(...all.filter(t => !has(t)).slice(0, 12).map(t => el('button', { type: 'button', class: 'chip-btn chip-sm', onclick: () => add(t) }, '+ ' + t)));
+    // Hızlı seçim: en çok kullandığın etiketler (genel hazır liste yerine); yazınca sözlükten tamamlanır
+    sugg.replaceChildren(...used.filter(t => !has(t)).slice(0, 10).map(t => el('button', { type: 'button', class: 'chip-btn chip-sm', onclick: () => add(t) }, '+ ' + t)));
   };
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(input.value); }
@@ -156,20 +163,22 @@ async function bulkSuggestFlow() {
   stopBtn.onclick = () => ctrl.abort();
   const dlg = el('dialog', { class: 'dialog dialog-wide' },
     el('h2', {}, 'Yapay zekâ ile etiketle'),
-    el('p', { class: 'muted small' }, `${targets.length} etiketsiz alıntı ${Math.ceil(targets.length / CHUNK)} istekte incelenecek. Mevcut etiketlerin öncelikli; önerileri onaylamadan hiçbir şey kaydedilmez.`),
+    el('p', { class: 'muted small' }, `${targets.length} etiketsiz alıntı ${Math.ceil(targets.length / CHUNK)} istekte incelenecek. Her alıntıya konu sözlüğünden 1-2 konu ve bir tür etiketi önerilir; onaylamadan hiçbir şey kaydedilmez.`),
     status, list,
     el('div', { class: 'row-actions end sticky-actions' }, stopBtn, button('Kapat', { onClick: () => dlg.close() }), saveBtn));
   dlg.addEventListener('close', () => { ctrl.abort(); dlg.remove(); });
   document.body.append(dlg); dlg.showModal();
 
-  const render = (h, tags) => {
+  const render = (h, sug) => {
+    const tags = sug.tags || [];
     const b = bookById(h.bookId);
     picks.set(h.id, new Set(tags));
     list.append(el('div', { class: 'suggest-item' },
       el('p', { class: 'suggest-text' }, h.text.length > 220 ? h.text.slice(0, 220) + '…' : h.text),
       el('span', { class: 'muted small' }, `${b?.title || ''}${h.page ? ' · s. ' + h.page : ''}`),
+      sug.idea ? el('p', { class: 'suggest-why small' }, el('strong', {}, 'Ana fikir: '), sug.idea, sug.reason ? el('span', { class: 'muted' }, ` · ${sug.reason}`) : null) : null,
       el('div', { class: 'chips' }, tags.length ? tags.map(t => {
-        const isNew = !existing.some(x => tagKey(x) === tagKey(t));
+        const isNew = !existing.some(x => tagKey(x) === tagKey(t)) && !taxonomy().some(x => tagKey(x) === tagKey(t)) && !t.startsWith('tür/');
         const c = el('button', { type: 'button', class: 'chip-btn chip-sm', 'aria-pressed': 'true' }, '#' + t, isNew ? el('em', { class: 'new-tag' }, ' yeni') : null);
         c.onclick = () => { const on = c.getAttribute('aria-pressed') !== 'true'; c.setAttribute('aria-pressed', String(on)); const s = picks.get(h.id); on ? s.add(t) : s.delete(t); };
         return c;
@@ -183,8 +192,8 @@ async function bulkSuggestFlow() {
       if (ctrl.signal.aborted) break;
       const chunk = targets.slice(i, i + CHUNK);
       status.replaceChildren(el('span', { class: 'spinner', 'aria-hidden': 'true' }), ` Öneriler hazırlanıyor… ${done} / ${targets.length}`);
-      const res = await suggestTags({ items: chunk.map(h => ({ id: h.id, text: h.text, comment: h.comment, book: bookById(h.bookId)?.title })), existing, signal: ctrl.signal });
-      for (const h of chunk) render(h, res.get(h.id) || []);
+      const res = await suggestTags({ items: chunk.map(h => ({ id: h.id, text: h.text, comment: h.comment, book: bookById(h.bookId)?.title, author: bookById(h.bookId)?.author })), existing, taxonomy: taxonomy(), signal: ctrl.signal });
+      for (const h of chunk) render(h, res.get(h.id) || { tags: [] });
       done += chunk.length;
     }
     status.textContent = `${done} alıntı için öneri hazır. İstemediğin etiketlere dokunup kapat, sonra kaydet.`;
@@ -208,9 +217,9 @@ async function bulkSuggestFlow() {
 }
 
 /** Tek alıntı için öneri (düzenleme penceresinde). */
-export async function suggestForOne({ text, comment, bookTitle }) {
-  const res = await suggestTags({ items: [{ id: 'x', text, comment, book: bookTitle }], existing: tagCounts().map(t => t.name) });
-  return res.get('x') || [];
+export async function suggestForOne({ text, comment, bookTitle, author }) {
+  const res = await suggestTags({ items: [{ id: 'x', text, comment, book: bookTitle, author }], existing: tagCounts().map(t => t.name), taxonomy: taxonomy() });
+  return res.get('x')?.tags || [];
 }
 
 export function tagsView() {
@@ -230,7 +239,7 @@ export function tagsView() {
   const canAI = hasApiKey() && isOnline();
   const ai = untagged ? el('div', { class: 'callout callout-soft' }, icon('scan'),
     el('div', {}, el('strong', {}, `${untagged} alıntının etiketi yok`),
-      el('p', { class: 'small' }, canAI ? 'Yapay zekâ mevcut etiketlerine bakarak öneri yapsın; sen onaylayınca kaydedilir.' : 'Yapay zekâ önerisi için internet ve Ayarlar’da Gemini anahtarı gerekli.'),
+      el('p', { class: 'small' }, canAI ? 'Yapay zekâ her alıntının ana fikrini çıkarıp konu sözlüğünden konu ve tür önersin; sen onaylayınca kaydedilir.' : 'Yapay zekâ önerisi için internet ve Ayarlar’da Gemini anahtarı gerekli.'),
       button('Yapay zekâ ile etiketle', { small: true, variant: 'primary', icon: 'scan', disabled: !canAI, onClick: bulkSuggestFlow }))) : null;
   const menu = async t => {
     const v = await choiceDialog({ title: '#' + t.name, options: [
@@ -245,8 +254,9 @@ export function tagsView() {
     else if (v === 'delete') deleteFlow(t);
   };
   return el('section', {},
-    pageHeader('Etiketler', { back: '#/alintilar', subtitle: 'Alt etiket için eğik çizgi: felsefe/stoacılık', actions: [button('Harita', { icon: 'graph', small: true, href: '#/harita' })] }),
+    pageHeader('Etiketler', { back: '#/alintilar', subtitle: 'Alt etiket için eğik çizgi: ahlak/sabır', actions: [button('Harita', { icon: 'graph', small: true, href: '#/harita' })] }),
     ai,
+    taxonomyEditor(),
     list.length
       ? el('div', { class: 'tag-list' }, list.map(t => el('div', { class: 'tag-line', 'data-depth': String(Math.min(t.depth, 3)) },
         el('a', { class: 'tag-line-link', href: `#/alintilar?etiket=${encodeURIComponent(t.name)}`, title: t.virtual ? 'Alt etiketlerin toplamı' : null },
@@ -255,4 +265,20 @@ export function tagsView() {
           el('span', { class: 'tag-line-count' }, String(t.count))),
         t.virtual ? el('span', { class: 'tag-line-note' }, 'toplam') : iconButton('more', `#${t.name} için işlemler`, () => menu(t)))))
       : emptyState('Henüz etiket yok. Bir alıntıyı düzenleyip etiket ekleyebilir ya da notuna #etiket yazabilirsin.'));
+}
+
+/** Konu sözlüğü düzenleyici: her satıra bir "ana/alt" başlık */
+function taxonomyEditor() {
+  const ta = el('textarea', { rows: 12, 'aria-label': 'Konu sözlüğü', spellcheck: 'false' });
+  ta.value = taxonomy().join('\n');
+  const save = button('Kaydet', { small: true, variant: 'primary', onClick: async () => {
+    const list = [...new Set(ta.value.split('\n').map(cleanTag).filter(Boolean))];
+    if (!list.length) { toast('En az bir başlık yaz.'); return; }
+    await setSetting('tagTaxonomy', list); await loadTaxonomy(); toast(`Konu sözlüğü kaydedildi (${list.length} başlık).`);
+  } });
+  const reset = button('Varsayılana dön', { small: true, variant: 'ghost', onClick: async () => { await setSetting('tagTaxonomy', null); await loadTaxonomy(); ta.value = taxonomy().join('\n'); toast('Varsayılan sözlük geri geldi.'); } });
+  return el('details', { class: 'card tax-fold' },
+    el('summary', {}, el('strong', {}, 'Konu sözlüğü'), el('span', { class: 'muted small' }, ` · ${taxonomy().length} başlık`)),
+    el('p', { class: 'muted small' }, 'Yapay zekâ etiket önerirken önce bu listeden seçer. Her satıra bir başlık yaz; alt başlık için eğik çizgi kullan (ör. ahlak/sabır). Her alıntıya ayrıca bir tür etiketi verilir: ' + KINDS.map(k => 'tür/' + k).join(', ') + '.'),
+    ta, el('div', { class: 'row-actions' }, save, reset));
 }

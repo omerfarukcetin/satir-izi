@@ -924,3 +924,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .hl-filter[hidden] { display: none; }
 .hl-filter .toolbar { margin: 0; }
 .hl-tools { display: flex; flex-wrap: wrap; gap: .4rem; }
+/* Etiket önerileri: ana fikir ve gerekçe; konu sözlüğü */
+.suggest-why { margin: .35rem 0 .2rem; color: var(--ink-soft); line-height: 1.4; }
+.tax-fold > summary { cursor: pointer; list-style: none; }
+.tax-fold > summary::-webkit-details-marker { display: none; }
+.tax-fold textarea { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--t-meta); line-height: 1.6; margin: .5rem 0; }
