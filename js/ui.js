@@ -85,9 +85,8 @@ export function bookCard(book, highlightCount) {
 export function highlightCard(h, { showBook = false, onEdit } = {}) {
   const book = showBook ? bookById(h.bookId) : null;
   const meta = el('div', { class: 'hl-meta' },
-    el('span', { class: 'hl-page' }, h.page ? `Sayfa ${h.page}` : 'Sayfa belirtilmedi'),
-    ['diger', 'manuel', undefined, ''].includes(h.markType) ? null : el('span', { class: 'chip chip-soft' }, markLabel(h.markType)),
-    book ? el('a', { class: 'hl-book', href: `#/kitap/${encodeURIComponent(book.id)}` }, book.title) : null);
+    el('span', { class: 'hl-page' }, h.page ? `Sayfa ${h.page}` : 'Sayfa yok'),
+    ['diger', 'manuel', undefined, ''].includes(h.markType) ? null : el('span', { class: 'hl-mark' }, markLabel(h.markType)));
   // Seyrek kullanılan işlemler "⋯" altında: paylaş, kopyala, düzenle, sil
   const moreBtn = (ic, label, fn, cls = '') => el('button', { type: 'button', class: `hl-more-btn ${cls}`, onclick: fn }, icon(ic), label);
   const more = el('div', { class: 'hl-more', hidden: true },
@@ -103,22 +102,24 @@ export function highlightCard(h, { showBook = false, onEdit } = {}) {
       if (!await confirmDialog({ title: 'Alıntı silinsin mi?', message: 'Bu işlem geri alınamaz.', confirmLabel: 'Sil', danger: true })) return;
       await deleteHighlight(h.id); toast('Alıntı silindi.'); refresh();
     }, 'danger'));
+  const actions = el('div', { class: 'row-actions hl-tools' },
+    iconButton('star', h.favorite ? 'Favorilerden çıkar' : 'Favorilere ekle', async () => { await toggleFavorite(h.id); refresh(); }, { pressed: h.favorite, filled: h.favorite }),
+    iconButton('more', 'Diğer işlemler', () => { const open = card.classList.toggle('more-open'); more.hidden = !open; }));
+  const linked = h.topics?.length || (h.tags || []).length;
   const card = el('article', { class: 'hl-card' + (h.favorite ? ' is-fav' : '') },
-    meta,
+    el('div', { class: 'hl-top' }, meta, actions),
+    more,
+    book ? el('a', { class: 'hl-bookline', href: `#/kitap/${encodeURIComponent(book.id)}` }, icon('book', { size: 18 }),
+      el('span', {}, el('b', {}, book.title), book.author ? el('small', {}, book.author) : null)) : null,
     el('blockquote', { class: 'hl-text' }, h.text),
-    h.idea ? el('p', { class: 'hl-idea' }, h.idea) : null,
+    h.idea ? el('div', { class: 'hl-idea-box' }, el('span', { class: 'hl-idea-label' }, icon('sparkle', { size: 16 }), 'Ana fikir'), el('p', {}, h.idea)) : null,
     h.comment?.trim() ? el('div', { class: 'hl-comment' }, el('span', { class: 'hl-comment-label' }, 'Kişisel not'), el('p', {}, renderRich(h.comment))) : null,
     classBlock(h),
     suggestRow(h, onEdit),
     relatedBlock(h.id),
     el('div', { class: 'hl-actions' },
       el('span', { class: 'muted small' }, formatDate(h.createdAt)),
-      el('div', { class: 'row-actions' },
-        iconButton('star', h.favorite ? 'Favorilerden çıkar' : 'Favorilere ekle', async () => {
-          await toggleFavorite(h.id); refresh();
-        }, { pressed: h.favorite, filled: h.favorite }),
-        iconButton('more', 'Diğer işlemler', () => { const open = card.classList.toggle('more-open'); more.hidden = !open; }))),
-    more);
+      linked ? el('a', { class: 'hl-rel-link', href: `#/alinti/${encodeURIComponent(h.id)}` }, icon('graph', { size: 16 }), 'İlişkili alıntılar', icon('chevron', { size: 16 })) : null));
   return card;
 }
 
@@ -160,15 +161,18 @@ function classBlock(h) {
   const cat = h.categories?.[0], topics = h.topics || [];
   const topicKeys = new Set(topics.map(fk));
   const tags = (h.tags || []).filter(t => !topicKeys.has(fk(t)));
-  const line = cat || topics.length || h.kind ? el('div', { class: 'hl-cls' },
-    cat ? el('a', { class: 'cls-cat', href: `#/arsiv?kategori=${encodeURIComponent(cat)}` }, cat) : null,
-    ...topics.map(t => [el('span', { class: 'cls-sep', 'aria-hidden': 'true' }, '›'), el('a', { class: 'cls-topic', href: `#/arsiv?konu=${encodeURIComponent(t)}` }, t)]).flat(),
-    h.kind ? el('span', { class: 'cls-kind' }, h.kind) : null) : null;
+  const cap = t => t.charAt(0).toLocaleUpperCase('tr') + t.slice(1);
+  const rowCat = cat || h.kind ? el('div', { class: 'cls-row' }, icon('folder', { size: 18 }),
+    cat ? el('a', { class: 'cls-cat', href: `#/arsiv?kategori=${encodeURIComponent(cat)}` }, cat) : el('span', { class: 'muted' }, 'Kategori yok'),
+    h.kind ? el('span', { class: 'cls-kind' }, cap(h.kind)) : null) : null;
+  const rowTopic = topics.length ? el('div', { class: 'cls-row' }, icon('layers', { size: 18 }),
+    el('span', { class: 'cls-topics' }, topics.map((t, i) => [i ? el('span', { class: 'cls-sep', 'aria-hidden': 'true' }, ' · ') : null,
+      el('a', { href: `#/arsiv?konu=${encodeURIComponent(t)}` }, cap(t))]).flat())) : null;
   const chips = tags.length ? el('div', { class: 'tags' }, tags.map(t => {
     const person = /^ki[şs]i\//i.test(t);
-    return el('a', { class: 'tag' + (person ? ' tag-person' : ''), href: `#/alintilar?etiket=${encodeURIComponent(t)}` }, person ? t.replace(/^ki[şs]i\//i, '') : '#' + t);
+    return el('a', { class: 'tag' + (person ? ' tag-person' : ''), href: `#/alintilar?etiket=${encodeURIComponent(t)}` }, cap(person ? t.replace(/^ki[şs]i\//i, '') : t));
   })) : null;
-  return line || chips ? el('div', { class: 'hl-class' }, line, chips) : null;
+  return rowCat || rowTopic || chips ? el('div', { class: 'hl-class' }, rowCat, rowTopic, chips) : null;
 }
 
 export function relatedBlock(id) {
