@@ -322,12 +322,12 @@ export const DEFAULT_TAXONOMY = [
   'nefs terbiyesi/kibir', 'nefs terbiyesi/öfke', 'nefs terbiyesi/haset', 'nefs terbiyesi/dünya sevgisi', 'nefs terbiyesi/tövbe', 'nefs terbiyesi/muhasebe', 'nefs terbiyesi/irade', 'nefs terbiyesi/disiplin',
   'ilim/okuma', 'ilim/tefekkür', 'ilim/hikmet', 'ilim/öğrenme', 'ilim/öğretme', 'ilim/akıl',
   'aile/evlilik', 'aile/çocuk terbiyesi', 'aile/anne baba',
-  'toplum/kardeşlik', 'toplum/komşuluk', 'toplum/hizmet', 'toplum/gençlik', 'toplum/ahlaki çözülme',
+  'toplum/medya', 'toplum/kardeşlik', 'toplum/komşuluk', 'toplum/hizmet', 'toplum/gençlik', 'toplum/ahlaki çözülme',
   'siyer/peygamber efendimiz', 'siyer/sahabe', 'siyer/hicret', 'siyer/gazveler',
   'tarih/osmanlı', 'tarih/endülüs', 'tarih/haçlı seferleri', 'tarih/cumhuriyet dönemi', 'tarih/medeniyet',
   'siyaset/devlet', 'siyaset/yönetim', 'siyaset/adalet', 'siyaset/hukuk', 'siyaset/liderlik', 'siyaset/ümmet', 'siyaset/birlik', 'siyaset/bağımsızlık', 'siyaset/sömürgecilik', 'siyaset/ideolojiler',
   'tasavvuf/kalp', 'tasavvuf/aşk', 'tasavvuf/fena', 'tasavvuf/beka', 'tasavvuf/mürşit', 'tasavvuf/sohbet',
-  'düşünce/zaman', 'düşünce/ölüm', 'düşünce/özgürlük', 'düşünce/insan', 'düşünce/mutluluk', 'düşünce/acı', 'düşünce/imtihan',
+  'düşünce/teknoloji', 'düşünce/zaman', 'düşünce/ölüm', 'düşünce/özgürlük', 'düşünce/insan', 'düşünce/mutluluk', 'düşünce/acı', 'düşünce/imtihan',
   'edebiyat/dil', 'edebiyat/şiir', 'edebiyat/yazmak',
 ];
 // Söz türleri: her alıntıya tam bir tane ("tür/…" etiketi olarak saklanır)
@@ -349,7 +349,7 @@ const TAG_INSTRUCTION = `Sen bir kütüphaneci ve İslami ilimlere vakıf bir ed
 
 Her alıntı için şu sırayla düşün:
 1. ana_fikir: Alıntının asıl söylediğini tek kısa cümleyle yaz (yüzeydeki kelimeleri değil, iddiayı veya öğüdü).
-2. konular: Bu ana fikri en özgül anlatan 1-2 konu seç. ÖNCE verilen KONU SÖZLÜĞÜNDEN seç; "ana/alt" yazımını aynen koru. Sözlükte gerçekten uyan bir alt başlık yoksa yeni bir alt başlık öner (biçim: sözlükteki bir ana başlık + "/" + 1-3 kelimelik özgül kavram, Türkçe, küçük harf) ve onu yeni_konular listesine de yaz. Her alt başlık TEK kavramdır; iki kavramı "ve" ile birleştirme (yanlış: "siyaset/adalet ve hukuk", doğru: "siyaset/adalet" ve/veya "siyaset/hukuk").
+2. konular: Bu ana fikri anlatan 1-2 konu seç, YALNIZCA verilen KONU SÖZLÜĞÜNDEN ve "ana/alt" yazımını harfi harfine koruyarak. Yeni başlık UYDURMA; birebir uyan yoksa anlamca en yakın başlığı seç. Emin olduğun tek konu varsa tek konu yaz; ikinci konuyu doldurmak için ekleme.
 3. tur: Sözün türünü verilen TÜR listesinden tam olarak bir tane seç (ayet meali → ayet, hadis → hadis, bir olayın anlatımı → kıssa, bir kavramın tarifi → tanım, öğüt → nasihat, yakarış → dua, gözlem veya hüküm cümlesi → tespit).
 4. kisiler: Alıntıda adı geçen ya da sözü aktarılan gerçek kişiler (peygamberler, sahabe, âlimler, mutasavvıflar, devlet adamları, yazarlar, tarihî şahsiyetler). Yoksa boş liste. Yazım: peygamberler ve sahabe "Hz." ile (Hz. Muhammed, Hz. Ömer, Hz. Âişe); âlimler yaygın adıyla (İmam Gazâlî, Mevlânâ, Said Nursî, Yunus Emre); devlet adamları bilinen adıyla (Kanuni Sultan Süleyman, Fatih Sultan Mehmed). MEVCUT KİŞİLER listesinde aynı kişi varsa o yazımı aynen kullan. Kitabın yazarını yalnızca alıntıda kendisinden söz ediliyorsa ekle; "Allah" kişi değildir.
 5. gerekce: Konuyu neden seçtiğini 10 kelimeyi geçmeyecek şekilde yaz.
@@ -427,12 +427,14 @@ export async function suggestTags({ items, existing = [], taxonomy = DEFAULT_TAX
   if (!raw) throw lastErr;
   const ids = new Set(items.map(i => i.id));
   const clean = t => String(t || '').replace(/^#/, '').replace(/\s+/g, ' ').replace(/\s*\/\s*/g, '/').trim().toLocaleLowerCase('tr').slice(0, 60);
+  const allowed = new Set([...taxonomy, ...existing].map(clean).filter(t => t.includes('/') && !/^(t[üu]r|ki[şs]i)\//.test(t)));
   const out = new Map();
   for (const r of Array.isArray(raw?.sonuclar) ? raw.sonuclar : []) {
     if (!r || !ids.has(r.id)) continue;
-    const konular = [...new Set((Array.isArray(r.konular) ? r.konular : []).map(clean).flatMap(splitTag).filter(t => t && !/^(hayat|insan|kitap|güzel söz|dünya)$/.test(t)))].slice(0, 3);
+    // Derli toplu: yalnızca sözlükteki ya da kullanıcının zaten kullandığı başlıklar; en fazla 2
+    const konular = [...new Set((Array.isArray(r.konular) ? r.konular : []).map(clean).flatMap(splitTag).filter(t => allowed.has(t)))].slice(0, 2);
     const kind = KINDS.includes(clean(r.tur)) ? clean(r.tur) : '';
-    const fresh = (Array.isArray(r.yeni_konular) ? r.yeni_konular : []).map(clean).flatMap(splitTag).filter(t => konular.includes(t));
+    const fresh = [];
     const persons = [...new Set((Array.isArray(r.kisiler) ? r.kisiler : []).map(x => String(x || '').replace(/\s+/g, ' ').replace(/[/#]/g, '').trim().slice(0, 50)).filter(x => x && !/^allah(u teala)?$/i.test(x)))].slice(0, 4);
     const tags = [...konular, ...(kind ? [`tür/${kind}`] : []), ...persons.map(x => `kişi/${x}`)];
     out.set(r.id, { tags, reason: String(r.gerekce || '').slice(0, 120), idea: String(r.ana_fikir || '').slice(0, 200), fresh });
