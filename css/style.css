@@ -893,3 +893,17 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .home-book, .book-row, .icon-btn.view-toggle { border-color: transparent !important; box-shadow: none !important; }
 .icon-btn.view-toggle { background: var(--surface); }
 .home-book { background: var(--surface); }
+/* ---- Sadeleştirme (v3.14): alıntı kartı menüsü, tek satırlık Sefer kutusu ve kütüphane özeti ---- */
+.hl-more { display: flex; flex-wrap: wrap; gap: .4rem; padding: .2rem 0 .7rem; }
+.hl-more[hidden] { display: none; }
+.hl-more-btn { display: inline-flex; align-items: center; gap: .35rem; min-height: 36px; padding: 0 .8rem; border-radius: 999px; border: 0; background: var(--surface-2); color: var(--ink); font: inherit; font-size: var(--t-meta); font-weight: 600; cursor: pointer; }
+.hl-more-btn .icon { width: 16px; height: 16px; }
+.hl-more-btn.danger { color: var(--danger); }
+.hl-card.more-open .hl-actions .icon-btn[aria-label="Diğer işlemler"] { background: var(--surface-2); color: var(--ink); }
+.sefer-line { display: flex !important; align-items: center; gap: .75rem; padding: .7rem .9rem !important; }
+.sefer-line .sl-tx { flex: 1; min-width: 0; font-size: var(--t-meta); line-height: 1.35; }
+.lib-line { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; margin: .1rem 0 .9rem; padding: .7rem .9rem; border-radius: var(--radius-sm); background: var(--surface); color: var(--muted); text-decoration: none; font-size: var(--t-meta); }
+.lib-line b { color: var(--ink); font-size: var(--t-body); }
+.lib-line .icon { margin-left: auto; }
+.lib-line { position: relative; padding-right: 2.2rem; }
+.lib-line .icon { position: absolute; right: .8rem; top: 50%; transform: translateY(-50%); margin: 0; }

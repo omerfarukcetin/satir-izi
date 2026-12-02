@@ -35,8 +35,8 @@ export function reportToMarkdown(r) {
 
 async function generate(book, btn) {
   const hs = highlightsOf(book.id), ns = notesOf(book.id);
-  btn.disabled = true;
-  const label = btn.querySelector('span');
+  if (btn) btn.disabled = true;
+  const label = btn?.querySelector('span');
   const old = label?.textContent;
   if (label) label.textContent = 'Hazırlanıyor… (20–40 sn)';
   try {
@@ -50,9 +50,19 @@ async function generate(book, btn) {
   } catch (e) {
     toast(e.full || e.message || 'Rapor oluşturulamadı.', { type: 'error', duration: 8000 });
   } finally {
-    btn.disabled = false;
+    if (btn) btn.disabled = false;
     if (label) label.textContent = old;
   }
+}
+
+/** "Diğer" menüsünden rapor başlatma: koşul eksikse nedenini söyler */
+export function startReport(book) {
+  const total = highlightsOf(book.id).length + notesOf(book.id).length;
+  if (!hasApiKey()) return toast('Rapor için Ayarlar’da Gemini anahtarı gerekli.');
+  if (!isOnline()) return toast('Rapor için internet bağlantısı gerekli.');
+  if (total < MIN_ITEMS) return toast(`Rapor için en az ${MIN_ITEMS} alıntı veya not gerekli (şu an ${total}).`);
+  toast('Rapor hazırlanıyor, 20–40 saniye sürebilir.');
+  generate(book, null);
 }
 
 // Açılan raporlar oturum boyunca açık kalır (sayfa yenilense de katlanmasın)

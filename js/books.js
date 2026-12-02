@@ -11,7 +11,7 @@ import { extractBookInfo, extractBookFromUrl, hasApiKey, slugHint } from './gemi
 import { openHighlightEditor } from './highlights.js';
 import { exportBook } from './export.js';
 import { pendingCallout } from './review.js';
-import { reportSection } from './report.js';
+import { reportSection, startReport } from './report.js';
 import { tagInput } from './tags.js';
 import { renderRich, backlinksToBook, linkChip, wikiButton, relatedEditor, syncBacklinks } from './links.js';
 import { relatedBlock } from './ui.js';
@@ -427,12 +427,13 @@ function libraryStats() {
   const B = state.books;
   const done = B.filter(b => b.status === 'tamamlandi');
   const pages = B.reduce((t, b) => t + (b.status === 'tamamlandi' ? (b.totalPages || b.readPages || 0) : (b.readPages || 0)), 0);
-  const box = (n, label) => el('div', { class: 'lib-stat' }, el('strong', {}, n.toLocaleString('tr-TR')), el('span', {}, label));
-  return el('div', { class: 'lib-stats' },
-    box(B.length, 'toplam kitap'),
-    box(done.filter(b => (b.endDate || '').startsWith(year)).length, 'bu yıl bitirdiğin'),
-    box(B.filter(b => b.status === 'okunuyor').length, 'şu an okuduğun'),
-    box(pages, 'okunan sayfa'));
+  const item = (n, label) => el('span', {}, el('b', {}, n.toLocaleString('tr-TR')), ' ', label);
+  return el('a', { class: 'lib-line', href: '#/istatistik', title: 'İstatistikler' },
+    item(B.length, 'kitap'),
+    item(B.filter(b => b.status === 'okunuyor').length, 'okuyorum'),
+    item(done.filter(b => (b.endDate || '').startsWith(year)).length, 'bu yıl bitti'),
+    item(pages, 'sayfa'),
+    icon('chevron', { size: 16 }));
 }
 
 /** Toplu kitap ekleme: her satıra bir kitap; "Kitap adı - Yazar" yazılabilir. Eksik bilgiler kataloglardan doldurulur. */
@@ -513,6 +514,7 @@ export function bookDetailView({ parts }) {
       { value: 'batch', label: 'Toplu tara', description: 'Birden çok sayfanın fotoğrafını sırayla işle' },
       { value: 'bulk', label: 'Toplu alıntı gir', description: 'Eski kitaplar için alıntıları elle, topluca yaz' },
       { value: 'note', label: 'Not ekle', description: 'Kitaba bağlı kişisel not' },
+      book.report ? null : { value: 'report', label: 'Kitap raporu oluştur', description: 'Alıntılarından ve notlarından kısa özet (Gemini)' },
       { value: 'export', label: 'Dışa aktar', description: 'Markdown, düz metin veya tablo' },
       { value: 'edit', label: 'Kitabı düzenle' },
       { value: 'delete', label: 'Kitabı sil', description: `${hls.length} alıntı ve ${notes.length} notla birlikte`, danger: true },
@@ -520,6 +522,7 @@ export function bookDetailView({ parts }) {
     if (v === 'batch') location.hash = `#/toplu?kitap=${encodeURIComponent(book.id)}`;
     else if (v === 'bulk') openBulkEntry(book);
     else if (v === 'note') openNoteEditor(book.id);
+    else if (v === 'report') startReport(book);
     else if (v === 'edit') editBook();
     else if (v === 'export') {
       const f = await choiceDialog({ title: 'Dışa aktar', message: `${book.title} için biçim seçin.`, options: [
@@ -578,7 +581,7 @@ export function bookDetailView({ parts }) {
 
   return el('section', {},
     el('a', { class: 'back-link', href: '#/kitaplar' }, icon('back', { size: 18 }), 'Kitaplarım'),
-    info, seferBox, actions, draftBox, reportSection(book), review,
+    info, seferBox, actions, draftBox, book.report ? reportSection(book) : null, review,
     // Asıl içerik önce: alıntılar
     el('section', { class: 'book-sec' },
       el('div', { class: 'section-head' }, el('h2', {}, `Alıntılar (${hls.length})`), hls.length > 1 ? sortSel : null),
@@ -603,12 +606,15 @@ function seferInfo(book) {
   }
   const pending = pendingInbox(book.id);
   const parts = [s.goal ? `günde ${s.goal} sayfa` : null, s.streak ? `${s.streak} günlük seri` : null, s.due ? `hedef ${fmtDay(s.due)}` : null].filter(Boolean);
-  return el('div', { class: 'sefer-box' },
-    el('div', {}, el('strong', {}, 'Sefer’de takip ediliyor'), el('span', { class: 'muted small' }, ` · ${s.task}${parts.length ? ' · ' + parts.join(' · ') : ''}`),
+  const inSefer = document.documentElement.classList.contains('sefer-nav');
+  // Tek satır: Sefer'deki görev ve tek düğme (Sefer içindeyse sayfa girişi Sefer'in kitap ekranında açılır)
+  const go = inSefer
+    ? button('Sayfa gir', { small: true, variant: 'primary', icon: 'plus', onClick: () => { try { window.parent.postMessage({ type: 'si-openbook', id: book.id }, location.origin); } catch { openReadDialog(book); } } })
+    : button('Bugün okudum', { small: true, variant: 'primary', icon: 'plus', onClick: () => openReadDialog(book) });
+  return el('div', { class: 'sefer-box sefer-line' },
+    el('div', { class: 'sl-tx' }, el('strong', {}, 'Sefer’de takipte'), el('span', { class: 'muted small' }, ` · ${s.task}${parts.length ? ' · ' + parts.join(' · ') : ''}`),
       pending ? el('p', { class: 'small warn-text' }, `${pending} sayfa Sefer açıldığında işlenecek.`) : null),
-    el('div', { class: 'row-actions' },
-      button('Bugün okudum', { small: true, variant: 'primary', icon: 'plus', onClick: () => openReadDialog(book) }),
-      button('Sefer’de aç', { small: true, href: '../sefer/#bugun', attrs: { target } })));
+    go);
 }
 
 function openReadDialog(book) {

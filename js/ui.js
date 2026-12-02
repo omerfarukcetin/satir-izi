@@ -84,8 +84,22 @@ export function highlightCard(h, { showBook = false, onEdit } = {}) {
   const book = showBook ? bookById(h.bookId) : null;
   const meta = el('div', { class: 'hl-meta' },
     el('span', { class: 'hl-page' }, h.page ? `Sayfa ${h.page}` : 'Sayfa belirtilmedi'),
-    el('span', { class: 'chip chip-soft' }, markLabel(h.markType)),
+    ['diger', 'manuel', undefined, ''].includes(h.markType) ? null : el('span', { class: 'chip chip-soft' }, markLabel(h.markType)),
     book ? el('a', { class: 'hl-book', href: `#/kitap/${encodeURIComponent(book.id)}` }, book.title) : null);
+  // Seyrek kullanılan işlemler "⋯" altında: paylaş, kopyala, düzenle, sil
+  const moreBtn = (ic, label, fn, cls = '') => el('button', { type: 'button', class: `hl-more-btn ${cls}`, onclick: fn }, icon(ic), label);
+  const more = el('div', { class: 'hl-more', hidden: true },
+    moreBtn('share', 'Paylaş', () => openShareDialog(h)),
+    moreBtn('copy', 'Kopyala', async () => {
+      const src = bookById(h.bookId);
+      const text = `“${h.text}”\n— ${src?.author || ''}, ${src?.title || ''}${h.page ? ', s. ' + h.page : ''}`;
+      toast(await copyText(text) ? 'Alıntı panoya kopyalandı.' : 'Kopyalanamadı.');
+    }),
+    onEdit ? moreBtn('edit', 'Düzenle', () => onEdit(h)) : null,
+    moreBtn('trash', 'Sil', async () => {
+      if (!await confirmDialog({ title: 'Alıntı silinsin mi?', message: 'Bu işlem geri alınamaz.', confirmLabel: 'Sil', danger: true })) return;
+      await deleteHighlight(h.id); toast('Alıntı silindi.'); refresh();
+    }, 'danger'));
   const card = el('article', { class: 'hl-card' + (h.favorite ? ' is-fav' : '') },
     meta,
     el('blockquote', { class: 'hl-text' }, h.text),
@@ -98,17 +112,8 @@ export function highlightCard(h, { showBook = false, onEdit } = {}) {
         iconButton('star', h.favorite ? 'Favorilerden çıkar' : 'Favorilere ekle', async () => {
           await toggleFavorite(h.id); refresh();
         }, { pressed: h.favorite, filled: h.favorite }),
-        iconButton('share', 'Alıntı kartı olarak paylaş', () => openShareDialog(h)),
-        iconButton('copy', 'Panoya kopyala', async () => {
-          const src = bookById(h.bookId);
-          const text = `“${h.text}”\n— ${src?.author || ''}, ${src?.title || ''}${h.page ? ', s. ' + h.page : ''}`;
-          toast(await copyText(text) ? 'Alıntı panoya kopyalandı.' : 'Kopyalanamadı.');
-        }),
-        onEdit ? iconButton('edit', 'Düzenle', () => onEdit(h)) : null,
-        iconButton('trash', 'Sil', async () => {
-          if (!await confirmDialog({ title: 'Alıntı silinsin mi?', message: 'Bu işlem geri alınamaz.', confirmLabel: 'Sil', danger: true })) return;
-          await deleteHighlight(h.id); toast('Alıntı silindi.'); refresh();
-        }))));
+        iconButton('more', 'Diğer işlemler', () => { const open = card.classList.toggle('more-open'); more.hidden = !open; }))),
+    more);
   return card;
 }
 

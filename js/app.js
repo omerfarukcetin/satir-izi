@@ -118,7 +118,8 @@ async function init() {
     toast(`Satır İzi güncellendi. ${migrated.books} kitap ve ${migrated.highlights} alıntın yeni yapıya taşındı.`, { duration: 9000 });
   }
 
-  router.register('', homeView, 'home');
+  // Sefer içinde Özet yok: Kütüphane doğrudan Kitaplarım ile açılır (Özet, Kitaplarım ile aynı bilgileri gösteriyordu)
+  router.register('', SEFER_NAV ? booksView : homeView, SEFER_NAV ? 'books' : 'home');
   router.register('kitaplar', booksView, 'books');
   router.register('kitap', bookDetailView, 'books');
   router.register('tara', scanView, 'scan');
