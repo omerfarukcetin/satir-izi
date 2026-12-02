@@ -10,7 +10,9 @@ import { highlightsView } from './highlights.js';
 import { reviewView } from './review.js';
 import { batchView } from './batch.js';
 import { statsView } from './stats.js';
-import { tagsView, autoTagBacklog } from './tags.js';
+import { tagsView } from './tags.js';
+import { analyzeBacklog } from './classify.js';
+import { archiveView } from './archive.js';
 import { askView } from './ask.js';
 import { graphView } from './graph.js';
 import { digestsView, digestView, autoDigests } from './digest.js';
@@ -127,6 +129,7 @@ async function init() {
   router.register('toplu', batchView, 'scan');
   router.register('istatistik', statsView, 'books');
   router.register('etiketler', tagsView, 'highlights');
+  router.register('arsiv', archiveView, 'highlights');
   router.register('sor', askView, 'highlights');
   router.register('harita', graphView, 'highlights');
   router.register('ozetler', digestsView, 'home');
@@ -155,7 +158,7 @@ async function init() {
   // Hafta/ay bittiyse özeti hazırla (açılıştan biraz sonra; ekranı bekletmez)
   setTimeout(() => autoDigests().catch(e => console.warn('Özet', e)), 6000);
   // Etiketsiz kalmış alıntılar arka planda etiketlenir (açılışı bekletmez)
-  setTimeout(() => { try { autoTagBacklog(); } catch (e) { console.warn(e); } }, 9000);
+  setTimeout(() => { try { analyzeBacklog(); } catch (e) { console.warn(e); } }, 9000);
 
   // Sefer köprüsü veritabanına yazdığında (ör. sayfa ilerlemesi) yeniden yükle ve eşitle
   window.addEventListener('storage', async e => {

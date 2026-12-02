@@ -5,8 +5,9 @@ import { MARK_TYPES } from './database.js';
 import { state, bookById, findDuplicate, saveHighlights } from './store.js';
 import { refresh } from './router.js';
 import { button, pageHeader, emptyState, highlightCard, field, select } from './ui.js';
-import { tagInput, hasTag, suggestForOne } from './tags.js';
-import { getSugg, dropSugg } from './tagsugg.js';
+import { tagInput, hasTag } from './tags.js';
+import { getSugg, setSugg } from './tagsugg.js';
+import { allCategories, vocabulary, analyzeOne, addCategory, textHash, KINDS } from './classify.js';
 import { hasApiKey } from './gemini.js';
 import { wikiButton, relatedEditor, syncBacklinks } from './links.js';
 import { saveNote } from './store.js';
@@ -23,26 +24,43 @@ export function openHighlightEditor(h) {
     const mark = select(MARK_TYPES, h.markType || (isNew ? 'manuel' : 'diger'));
     const comment = el('textarea', { rows: 3, maxlength: 20000, placeholder: 'Bu alıntı sana ne düşündürdü?' });
     comment.value = h.comment || '';
-    const tags = tagInput(h.tags || []);
-    const related = relatedEditor(h.id);
-    const suggOut = el('div', { class: 'chips' });
-    // Hazır öneri varsa doğrudan göster
+    // Sınıflandırma: kayıtlı değerler; yoksa hazır yapay zekâ önerisi
     const sg = h.id ? getSugg(h.id) : null;
-    const ideaBox = el('textarea', { rows: 2, maxlength: 600, placeholder: 'Alıntının ana fikri (1-2 cümle)' });
+    const base = (h.categories?.length || h.topics?.length) ? h : (sg || {});
+    const voc = vocabulary();
+    const tags = tagInput([...(h.tags || []), ...(base === sg ? (sg.tags || []) : [])]);
+    const topics = tagInput(base.topics || [], { pool: voc.topics, listId: 'topic-suggest', placeholder: 'Konu yaz, Enter’a bas', label: 'Konu ekle', max: 4, quick: 6 });
+    const cats = allCategories();
+    const mainCat = el('select', { 'aria-label': 'Ana kategori' }, el('option', { value: '' }, '— seçilmedi —'), cats.map(c => el('option', { value: c }, c)));
+    mainCat.value = base.categories?.[0] || '';
+    const relBox = el('div', { class: 'chips rel-cats' });
+    let rel = new Set((base.categories || []).slice(1));
+    const drawRel = () => relBox.replaceChildren(...cats.filter(c => c !== mainCat.value).map(c => el('button', { type: 'button', class: 'chip-btn chip-sm', 'aria-pressed': String(rel.has(c)), onclick: () => {
+      if (rel.has(c)) rel.delete(c); else if (rel.size < 2) rel.add(c); else { toast('En fazla 2 ilişkili kategori.'); return; } drawRel(); } }, c)));
+    mainCat.onchange = () => { rel.delete(mainCat.value); drawRel(); };
+    drawRel();
+    const kind = el('select', { 'aria-label': 'Alıntı türü' }, el('option', { value: '' }, '— seçilmedi —'), KINDS.map(k => el('option', { value: k }, k)));
+    kind.value = base.kind || '';
+    const ideaBox = el('textarea', { rows: 2, maxlength: 600, placeholder: 'Alıntının temel mesajı (1-2 cümle)' });
     ideaBox.value = h.idea || sg?.idea || '';
-    const ready = (sg?.tags || []).filter(t => !(h.tags || []).includes(t));
-    if (ready.length) suggOut.replaceChildren(...ready.map(t => el('button', { type: 'button', class: 'chip-btn chip-sm', onclick: e => { tags.add(t); dropSugg(h.id, t); e.currentTarget.remove(); } }, '+ #' + t)));
-    const suggBtn = button('Etiket öner', { icon: 'scan', small: true, variant: 'ghost', disabled: !hasApiKey() || navigator.onLine === false,
-      title: hasApiKey() ? 'Yapay zekâ mevcut etiketlerine bakarak öneri yapar' : 'Ayarlar’dan Gemini anahtarı gir', onClick: async () => {
+    const related = relatedEditor(h.id);
+    const suggOut = el('span', { class: 'muted small' });
+    const suggBtn = button('Yapay zekâ ile analiz et', { icon: 'scan', small: true, variant: 'ghost', disabled: !hasApiKey() || navigator.onLine === false,
+      title: hasApiKey() ? 'Kategori, konu, etiket, tür ve ana fikir önerir' : 'Ayarlar’dan Gemini anahtarı gir', onClick: async () => {
         if (!text.value.trim()) { toast('Önce alıntı metnini yaz.'); return; }
-        suggBtn.disabled = true; suggOut.replaceChildren(el('span', { class: 'spinner spinner-sm', 'aria-hidden': 'true' }), el('span', { class: 'muted small' }, ' Düşünülüyor…'));
+        suggBtn.disabled = true; suggOut.textContent = 'Analiz ediliyor…';
         try {
-          const all = await suggestForOne({ text: text.value, comment: comment.value, bookTitle: book?.title, author: book?.author });
-          if (all.idea && !ideaBox.value.trim()) ideaBox.value = all.idea;
-          const list = all.filter(t => !tags.has(t));
-          suggOut.replaceChildren(...(list.length ? list.map(t => el('button', { type: 'button', class: 'chip-btn chip-sm', onclick: e => { tags.add(t); e.currentTarget.remove(); } }, '+ #' + t))
-            : [el('span', { class: 'muted small' }, 'Yeni öneri yok.')]));
-        } catch (e) { suggOut.replaceChildren(el('span', { class: 'form-error' }, e.full || e.message)); }
+          const r = await analyzeOne({ id: h.id, text: text.value, comment: comment.value, bookId: h.bookId });
+          if (!r) { suggOut.textContent = 'Sonuç gelmedi.'; return; }
+          if (r.newCategory && await confirmDialog({ title: "Yeni ana kategori önerisi", message: `Yapay zekâ “${r.newCategory}” adında yeni bir ana kategori öneriyor. Eklensin mi?`, confirmLabel: "Ekle" })) {
+            await addCategory(r.newCategory); mainCat.append(el('option', { value: r.newCategory }, r.newCategory)); mainCat.value = r.newCategory;
+          } else if (r.categories[0]) mainCat.value = r.categories[0];
+          rel = new Set(r.categories.slice(1).filter(c => c !== mainCat.value)); drawRel();
+          r.topics.forEach(t => topics.add(t)); r.tags.forEach(t => tags.add(t));
+          if (r.kind) kind.value = r.kind;
+          if (r.idea) ideaBox.value = r.idea;
+          suggOut.textContent = 'Öneriler alanlara yerleştirildi; istediğini değiştir.';
+        } catch (e) { suggOut.textContent = e.full || e.message; }
         finally { suggBtn.disabled = false; }
       } });
     const suggestRow = el('div', { class: 'suggest-row' }, suggBtn, suggOut);
@@ -62,10 +80,13 @@ export function openHighlightEditor(h) {
       try {
         [result] = await saveHighlights([{
           ...h, text: t, page: page.value.trim(), markType: mark.value,
-          comment: comment.value, idea: ideaBox.value.trim(), tags: tags.get(), favorite: fav.checked, links: related.get(),
+          comment: comment.value, idea: ideaBox.value.trim(), tags: tags.get(), favorite: fav.checked,
+          categories: mainCat.value ? [mainCat.value, ...[...rel].filter(c => c !== mainCat.value)].slice(0, 3) : [], topics: topics.get(), kind: kind.value,
+          ...(mainCat.value || topics.get().length ? { aiv: textHash(t) } : {}), links: related.get(),
           source: h.source || 'manuel',
         }]);
         await syncBacklinks(result.id, related.get(), { highlight: saveHighlights, note: saveNote });
+        if (result.categories?.length && h.id) setSugg(h.id, null);
         dlg.close();
         toast(isNew ? 'Alıntı kaydedildi.' : 'Alıntı güncellendi.');
       } catch (e) { error.textContent = 'Kaydedilemedi: ' + e.message; error.hidden = false; }
@@ -78,8 +99,12 @@ export function openHighlightEditor(h) {
       el('div', { class: 'grid-2' }, field('Sayfa', page), field('İşaret türü', mark)),
       el('div', { class: 'comment-field' }, field('Kişisel not (kendi yorumun)', comment, 'Başka bir kitaba [[Kitap adı]], konuya #etiket ile bağlantı verebilirsin.'),
         el('div', { class: 'row-actions' }, wikiButton(comment))),
-      field('Ana fikir', ideaBox, 'Yapay zekâ önerir; istediğin gibi değiştirebilirsin.'),
-      el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Etiketler'), tags.root, suggestRow),
+      el('fieldset', { class: 'cls-fieldset' }, el('legend', {}, 'Sınıflandırma'), suggestRow,
+        el('div', { class: 'grid-2' }, field('Ana kategori', mainCat), field('Alıntı türü', kind)),
+        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'İlişkili kategoriler (en fazla 2)'), relBox),
+        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Konular'), topics.root),
+        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Etiketler (3-5 kavram)'), tags.root),
+        field('Ana fikir', ideaBox)),
       el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'İlgili alıntılar ve notlar'), related.root),
       el('label', { class: 'check' }, fav, el('span', {}, 'Favorilere ekle')),
       error,
@@ -107,7 +132,7 @@ export function highlightsView({ params } = {}) {
       if (hlState.tag && !hasTag(h, hlState.tag, 'comment')) return false;
       if (!hlState.q) return true;
       const b = bookById(h.bookId);
-      return includesTr(`${h.text} ${h.comment} ${h.idea || ""} ${(h.tags || []).join(' ')} ${h.page} ${b?.title} ${b?.author}`, hlState.q);
+      return includesTr(`${h.text} ${h.comment} ${h.idea || ""} ${(h.topics || []).join(' ')} ${(h.categories || []).join(' ')} ${(h.tags || []).join(' ')} ${h.page} ${b?.title} ${b?.author}`, hlState.q);
     });
     const s = {
       new: (a, b) => b.createdAt.localeCompare(a.createdAt),
@@ -146,7 +171,7 @@ export function highlightsView({ params } = {}) {
   const fBtn = el('button', { type: 'button', class: 'icon-btn f-btn', 'aria-expanded': String(!!hlState.panel), 'aria-label': 'Filtreler ve araçlar', title: 'Filtreler ve araçlar' }, icon('list', { size: 18 }), badge);
   fBtn.onclick = () => { hlState.panel = !hlState.panel; panel.hidden = !hlState.panel; fBtn.setAttribute('aria-expanded', String(hlState.panel)); };
   return el('section', {},
-    pageHeader('Alıntılarım'),
+    pageHeader('Alıntılarım', { actions: [button('Bilgi Arşivim', { small: true, icon: 'graph', href: '#/arsiv' })] }),
     hlState.tag ? el('div', { class: 'active-filter' }, el('span', {}, 'Etiket: ', el('strong', {}, '#' + hlState.tag)),
       button('Filtreyi kaldır', { small: true, variant: 'ghost', icon: 'x', onClick: () => { hlState.tag = ''; location.hash = '#/alintilar'; } })) : null,
     el('div', { class: 'toolbar hl-top' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search), fBtn),

@@ -102,7 +102,10 @@ export function makeHighlight(p = {}, now = nowISO()) {
     comment: str(p.comment, 20000),
     idea: str(p.idea, 600).trim(), // ana fikir (yapay zekâ önerisi, kullanıcı onayıyla)
     tags: strList(p.tags),
-    categories: strList(p.categories),
+    categories: strList(p.categories).slice(0, 3),   // [ana kategori, ...ilişkili (en fazla 2)]
+    topics: strList(p.topics).slice(0, 4),            // konular
+    kind: str(p.kind, 30).trim(),                      // alıntı türü: öğüt, tespit, ...
+    aiv: str(p.aiv, 20),                               // analiz edilen metnin özeti (tekrar analiz olmasın)
     links: strList(p.links).slice(0, 50), // ilgili alıntı/not kimlikleri (Obsidian tarzı bağlantı)
     favorite: p.favorite === true,
     source: ['tarama', 'manuel', 'eski', 'yedek'].includes(p.source) ? p.source : 'manuel',
@@ -262,7 +265,7 @@ export async function getSetting(key, fallback = null) {
   return row === undefined ? fallback : row.value;
 }
 // Hesap eşitlemesine giren ayarlar ve yerel değişiklik bildirimi (sync.js dinler)
-export const SYNCED_SETTINGS = ['model', 'theme', 'fontSize', 'fontScale', 'followSefer', 'scanQuality', 'batchDelaySec', 'autoDigest', 'tagTaxonomy'];
+export const SYNCED_SETTINGS = ['model', 'theme', 'fontSize', 'fontScale', 'followSefer', 'scanQuality', 'batchDelaySec', 'autoDigest', 'tagTaxonomy', 'extraCategories', 'autoTag'];
 const changeListeners = new Set();
 export const onLocalChange = fn => { changeListeners.add(fn); return () => changeListeners.delete(fn); };
 export const notifyLocalChange = () => changeListeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });

@@ -1,0 +1,116 @@
+// Yapay zekâ ile sınıflandırma ("ikinci beyin"): ana kategori, ilişkili kategoriler, konular, etiketler, ana fikir, tür.
+// - Yeni alıntılar kaydedilince arka planda analiz edilir; sonuç ÖNERİ olarak kartta görünür, kullanıcı onaylar/değiştirir.
+// - Analiz hatası kaydı asla engellemez. Aynı metin bir kez analiz edilir (aiv = metin özeti).
+import { toast, isOnline } from './utils.js';
+import { state, bookById, saveHighlights, newHighlightListeners } from './store.js';
+import { refresh } from './router.js';
+import { classifyQuotes, hasApiKey, CATEGORIES, KINDS, foldKey } from './gemini.js';
+import { getSetting, setSetting } from './database.js';
+import { getSugg, setSugg, hasSugg } from './tagsugg.js';
+
+/** Metin özeti (kısa, kararlı): metin değişince yeniden analiz edilir */
+export function textHash(t) {
+  let h = 5381; const s = String(t || '').replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+let extra = [];
+export async function loadCategories() { const v = await getSetting('extraCategories', []); extra = Array.isArray(v) ? v.filter(x => typeof x === 'string') : []; return allCategories(); }
+loadCategories().catch(() => {});
+export const allCategories = () => [...CATEGORIES, ...extra.filter(x => !CATEGORIES.includes(x))];
+export async function addCategory(name) {
+  const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!n || allCategories().some(c => foldKey(c) === foldKey(n))) return;
+  extra = [...extra, n]; await setSetting('extraCategories', extra);
+}
+
+const isMeta = t => /^(t[üu]r|ki[şs]i)\//i.test(t);
+/** Arşivdeki konu/etiket/kişi sözlüğü (sayıya göre sıralı) */
+export function vocabulary() {
+  const count = (get) => {
+    const m = new Map();
+    for (const h of state.highlights) for (const x of get(h)) { const k = foldKey(x); const e = m.get(k) || { name: x, n: 0 }; e.n++; m.set(k, e); }
+    return [...m.values()].sort((a, b) => b.n - a.n).map(e => e.name);
+  };
+  return {
+    categories: allCategories(),
+    topics: count(h => h.topics || []),
+    tags: count(h => (h.tags || []).filter(t => !isMeta(t))),
+    persons: count(h => (h.tags || []).filter(t => /^ki[şs]i\//i.test(t)).map(t => t.replace(/^ki[şs]i\//i, ''))),
+  };
+}
+
+export const autoTagOn = async () => (await getSetting('autoTag', true)) !== false;
+export const isClassified = h => !!(h.categories?.length || h.topics?.length);
+const needs = h => !isClassified(h) && h.aiv !== textHash(h.text) && !(hasSugg(h.id) && getSugg(h.id).hash === textHash(h.text));
+
+const CHUNK = 20;
+const queue = new Set(); let timer = null, busy = false, errShown = false;
+async function run({ manual = false } = {}) {
+  if (busy || !queue.size) return;
+  if (!hasApiKey() || !isOnline() || (!manual && !(await autoTagOn()))) { queue.clear(); return; }
+  busy = true; let done = 0;
+  try {
+    while (queue.size) {
+      const ids = [...queue].slice(0, CHUNK); ids.forEach(id => queue.delete(id));
+      const items = ids.map(id => state.highlights.find(h => h.id === id)).filter(h => h && needs(h));
+      if (!items.length) continue;
+      const res = await classifyQuotes({ items: items.map(h => ({ id: h.id, text: h.text, comment: h.comment, book: bookById(h.bookId)?.title, author: bookById(h.bookId)?.author })), known: vocabulary() });
+      for (const h of items) { const r = res.get(h.id); if (r && (r.categories.length || r.tags.length)) { setSugg(h.id, { ...r, hash: textHash(h.text) }); done++; } }
+    }
+  } catch (e) { console.warn('Sınıflandırma', e); if (!errShown || manual) { errShown = true; toast('Yapay zekâ analizi yapılamadı: ' + (e.message || e)); } }
+  finally { busy = false; }
+  if (done) { toast(done === 1 ? 'Alıntı analiz edildi; öneriyi kartta görebilirsin.' : `${done} alıntı analiz edildi; öneriler kartlarda.`); refresh(); }
+}
+export function queueAnalysis(ids, opts) { ids.forEach(id => queue.add(id)); clearTimeout(timer); timer = setTimeout(() => run(opts), 1200); }
+newHighlightListeners.add(recs => queueAnalysis(recs.map(r => r.id)));
+export const pendingCount = () => state.highlights.filter(needs).length;
+/** Açılışta: analiz edilmemiş alıntılar (her açılışta en fazla 40) */
+export function analyzeBacklog() {
+  migrateKinds().catch(e => console.warn('Tür taşıma', e));
+  const ids = state.highlights.filter(needs).slice(0, 40).map(h => h.id);
+  if (ids.length) queueAnalysis(ids);
+}
+/** Toplu analiz (düğme): analiz edilmemiş hepsi */
+export function analyzeAll() { const ids = state.highlights.filter(needs).map(h => h.id); queueAnalysis(ids, { manual: true }); return ids.length; }
+/** Tek alıntıyı yeniden analiz et (öneri baştan) */
+export async function analyzeOne({ id, text, comment, bookId }) {
+  const res = await classifyQuotes({ items: [{ id: id || 'x', text, comment, book: bookById(bookId)?.title, author: bookById(bookId)?.author }], known: vocabulary() });
+  return res.get(id || 'x') || null;
+}
+
+/** Öneriyi (seçilen parçalarıyla) alıntıya uygular */
+export async function applySuggestion(h, sel) {
+  setSugg(h.id, null);
+  if (sel.newCategory) await addCategory(sel.newCategory);
+  const cats = [...new Set([...(sel.categories || []), ...(sel.newCategory ? [sel.newCategory] : [])])].slice(0, 3);
+  await saveHighlights([{
+    ...h,
+    categories: cats.length ? cats : (h.categories || []),
+    topics: [...new Set([...(h.topics || []), ...(sel.topics || [])])].slice(0, 4),
+    tags: [...new Set([...(h.tags || []), ...(sel.tags || [])])],
+    kind: sel.kind || h.kind || '',
+    idea: h.idea || sel.idea || '',
+    aiv: textHash(h.text),
+  }]);
+}
+/** Öneriyi reddet: bu metin bir daha otomatik analiz edilmez */
+export async function dismissSuggestion(h) { setSugg(h.id, null); await saveHighlights([{ ...h, aiv: textHash(h.text) }]); }
+
+// Eski "tür/…" etiketlerini tür alanına taşır (bir kez)
+const OLD_KIND = { nasihat: 'öğüt', 'öğüt': 'öğüt', kıssa: 'anlatı', 'anlatı': 'anlatı', tespit: 'tespit', tanım: 'tanım', soru: 'sorgulama', sorgulama: 'sorgulama', bilgi: 'bilgi', eleştiri: 'eleştiri', deneyim: 'deneyim' };
+async function migrateKinds() {
+  if (await getSetting('kindMigrated1', false)) return;
+  const ups = [];
+  for (const h of state.highlights) {
+    const kt = (h.tags || []).find(t => /^t[üu]r\//i.test(t));
+    if (!kt) continue;
+    const k = OLD_KIND[kt.split('/')[1]?.toLocaleLowerCase('tr')];
+    if (!k) continue;
+    ups.push({ ...h, kind: h.kind || k, tags: h.tags.filter(t => t !== kt) });
+  }
+  if (ups.length) await saveHighlights(ups);
+  await setSetting('kindMigrated1', true);
+}
+export { KINDS };

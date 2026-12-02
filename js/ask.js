@@ -28,7 +28,7 @@ function corpus() {
   const out = [];
   for (const h of state.highlights) {
     const b = bookById(h.bookId);
-    out.push({ id: h.id, kind: 'highlight', bookId: h.bookId, book: b?.title || '', author: b?.author || '', page: h.page, text: h.text, note: h.comment || '', tags: [...(h.tags || []), ...inlineTags(h.comment)], at: h.createdAt });
+    out.push({ id: h.id, kind: 'highlight', bookId: h.bookId, book: b?.title || '', author: b?.author || '', page: h.page, text: h.text, note: h.comment || '', idea: h.idea || '', tags: [...(h.tags || []), ...(h.topics || []), ...(h.categories || []), ...inlineTags(h.comment)], at: h.createdAt });
   }
   for (const n of state.notes) {
     const b = bookById(n.bookId);
@@ -42,7 +42,7 @@ export function selectItems(question) {
   const toks = tokens(question).map(stem);
   const all = corpus();
   const scored = all.map(it => {
-    const hay = normalizeText(`${it.text} ${it.note}`), meta = normalizeText(`${it.book} ${it.author}`), tags = it.tags.map(t => normalizeText(t));
+    const hay = normalizeText(`${it.text} ${it.note} ${it.idea || ''}`), meta = normalizeText(`${it.book} ${it.author}`), tags = it.tags.map(t => normalizeText(t));
     let s = 0;
     for (const t of toks) {
       if (hay.includes(t)) s += 2;
@@ -71,7 +71,7 @@ function sourceCard(it, n) {
       it.note ? el('span', { class: 'ask-src-note' }, 'Notun: ' + (it.note.length > 160 ? it.note.slice(0, 160) + '…' : it.note)) : null));
 }
 
-function renderAnswer(turn) {
+export function renderAnswer(turn) {
   if (turn.error) return el('div', { class: 'ask-a ask-error' }, turn.error);
   if (turn.pending) return el('div', { class: 'ask-a' }, el('span', { class: 'spinner spinner-sm', 'aria-hidden': 'true' }), ' Arşivin inceleniyor…');
   const { result, items } = turn;
@@ -129,7 +129,7 @@ export function askView({ params } = {}) {
 
   if (!total) return el('section', {}, pageHeader('Arşivine sor'), emptyState('Önce birkaç alıntı veya not ekle; sorularını onlardan yanıtlayayım.'));
   return el('section', { class: 'ask' },
-    pageHeader('Arşivine sor', { back: '#/alintilar', subtitle: 'Yalnızca senin kayıtlarından, kaynak göstererek.' }),
+    pageHeader('Arşivine sor', { back: '#/arsiv', subtitle: 'Yalnızca senin kayıtlarından, kaynak göstererek.' }),
     !canAI ? el('div', { class: 'callout' }, icon('key'), el('div', {}, el('strong', {}, 'İnternet ve Gemini anahtarı gerekli'), el('p', {}, 'Ayarlar’dan anahtarını girdikten sonra arşivine soru sorabilirsin.'), button('Ayarlara git', { small: true, href: '#/ayarlar' }))) : null,
     conv.turns.length ? null : (examplesBox = el('div', { class: 'ask-examples' }, el('span', { class: 'field-label' }, 'Örnek sorular'),
       el('div', { class: 'chips seg' }, examples.map(x => el('button', { type: 'button', class: 'chip-btn chip-sm', disabled: !canAI, onclick: () => ask(x) }, x))))),

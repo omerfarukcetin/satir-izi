@@ -1,0 +1,262 @@
+// Bilgi Arşivim: kitaplardan bağımsız olarak bütün alıntılar — kategori, konu ve etikete göre;
+// ilişkili kavramlar, benzer alıntılar, konu özetleri ve istatistikler.
+import { el, toast, includesTr, compareTr, isOnline, choiceDialog, confirmDialog } from './utils.js';
+import { icon } from './icons.js';
+import { state, bookById, saveHighlights } from './store.js';
+import { refresh } from './router.js';
+import { button, pageHeader, emptyState, highlightCard } from './ui.js';
+import { askArchive, hasApiKey, foldKey } from './gemini.js';
+import { selectItems, renderAnswer } from './ask.js';
+import { allCategories, pendingCount, analyzeAll, autoTagOn, isClassified } from './classify.js';
+import { getSugg } from './tagsugg.js';
+import { setSetting } from './database.js';
+import { openHighlightEditor } from './highlights.js';
+import { askName } from './tags.js';
+
+const TYPES = { kategori: 'Kategori', konu: 'Konu', etiket: 'Etiket', kisi: 'Kişi' };
+const view = { tab: 'kategori', f: null, q: '', summary: null, limit: 40 };   // f: { type, value }
+
+const isMeta = t => /^(t[üu]r|ki[şs]i)\//i.test(t);
+/** Alıntının bir türdeki değerleri */
+function valuesOf(h, type) {
+  if (type === 'kategori') return h.categories || [];
+  if (type === 'konu') return h.topics || [];
+  if (type === 'etiket') return (h.tags || []).filter(t => !isMeta(t));
+  if (type === 'kisi') return (h.tags || []).filter(t => /^ki[şs]i\//i.test(t)).map(t => t.replace(/^ki[şs]i\//i, ''));
+  return [];
+}
+const matches = (h, f) => valuesOf(h, f.type).some(v => foldKey(v) === foldKey(f.value));
+
+/** Sayımlar: [{ name, n }] çoktan aza */
+function counts(type, list = state.highlights) {
+  const m = new Map();
+  for (const h of list) for (const v of valuesOf(h, type)) { const k = foldKey(v); const e = m.get(k) || { name: v, n: 0 }; e.n++; m.set(k, e); }
+  if (type === 'kategori') for (const c of allCategories()) if (!m.has(foldKey(c))) m.set(foldKey(c), { name: c, n: 0 });
+  return [...m.values()].sort((a, b) => b.n - a.n || compareTr(a.name, b.name));
+}
+
+/** Bir filtreyle birlikte en sık geçen konu ve etiketler (ilişkili kavramlar) */
+function relatedOf(f, list) {
+  const out = [];
+  for (const type of ['konu', 'etiket', 'kategori']) for (const c of counts(type, list)) {
+    if (!c.n || (type === f.type && foldKey(c.name) === foldKey(f.value))) continue;
+    out.push({ type, ...c });
+  }
+  return out.sort((a, b) => b.n - a.n).slice(0, 10);
+}
+
+/** Benzer alıntılar: ortak konu, etiket, kategori ve kişiye göre puan; farklı kitaplar öne çıkar */
+export function similarTo(h, n = 5) {
+  const sets = t => new Set(valuesOf(h, t).map(foldKey));
+  const T = sets('konu'), G = sets('etiket'), C = sets('kategori'), P = sets('kisi');
+  if (!T.size && !G.size && !C.size) return [];
+  const score = x => {
+    let s = 0;
+    for (const v of valuesOf(x, 'konu')) if (T.has(foldKey(v))) s += 4;
+    for (const v of valuesOf(x, 'etiket')) if (G.has(foldKey(v))) s += 3;
+    for (const v of valuesOf(x, 'kisi')) if (P.has(foldKey(v))) s += 2;
+    if (x.categories?.[0] && C.has(foldKey(x.categories[0]))) s += 1;
+    if (s && x.bookId !== h.bookId) s += 1;
+    return s;
+  };
+  return state.highlights.filter(x => x.id !== h.id).map(x => ({ x, s: score(x) })).filter(e => e.s >= 4).sort((a, b) => b.s - a.s).slice(0, n).map(e => e.x);
+}
+
+function miniQuote(h) {
+  const b = bookById(h.bookId);
+  return el('a', { class: 'arc-mini', href: `#/kitap/${encodeURIComponent(h.bookId)}` },
+    el('span', { class: 'arc-mini-text' }, h.text.length > 180 ? h.text.slice(0, 180) + '…' : h.text),
+    el('span', { class: 'muted small' }, `${b?.title || ''}${b?.author ? ' · ' + b.author : ''}${h.page ? ' · s. ' + h.page : ''}`));
+}
+
+function card(h) {
+  const sim = similarTo(h);
+  return el('div', { class: 'arc-item' },
+    highlightCard(h, { showBook: true, onEdit: x => openHighlightEditor(x).then(r => r && refresh()) }),
+    sim.length ? el('details', { class: 'arc-sim' }, el('summary', {}, `Benzer alıntılar (${sim.length})`), el('div', { class: 'arc-mini-list' }, sim.map(miniQuote))) : null);
+}
+
+/** Bar listesi (sayılarla) */
+function bars(list, type, { max = 8, onPick } = {}) {
+  const top = list.filter(x => x.n).slice(0, max);
+  if (!top.length) return el('p', { class: 'muted small' }, 'Henüz yok.');
+  const peak = top[0].n;
+  return el('div', { class: 'arc-bars' }, top.map(x => el('button', { type: 'button', class: 'arc-bar', onclick: () => (onPick || pick)(type, x.name) },
+    el('span', { class: 'arc-bar-name' }, type === 'etiket' ? '#' + x.name : x.name),
+    el('span', { class: 'arc-bar-track' }, el('span', { class: 'arc-bar-fill', style: `width:${Math.max(6, Math.round(x.n / peak * 100))}%` })),
+    el('span', { class: 'arc-bar-n' }, String(x.n)))));
+}
+
+function pick(type, value) { view.f = { type, value }; view.summary = null; view.limit = 40; view.q = ''; location.hash = `#/arsiv?${type}=${encodeURIComponent(value)}`; }
+
+/** Zaman içinde ilgi: son 6 ayın en çok kategorileri */
+function timeline() {
+  const months = new Map();
+  for (const h of state.highlights) {
+    const c = h.categories?.[0]; if (!c) continue;
+    const k = String(h.createdAt || '').slice(0, 7); if (!k) continue;
+    const m = months.get(k) || new Map(); m.set(c, (m.get(c) || 0) + 1); months.set(k, m);
+  }
+  const keys = [...months.keys()].sort().slice(-6);
+  if (!keys.length) return el('p', { class: 'muted small' }, 'Sınıflandırılmış alıntılar biriktikçe burada aylara göre ilgi alanların görünür.');
+  const name = k => new Date(k + '-01T12:00:00').toLocaleDateString('tr-TR', { month: 'long', year: '2-digit' });
+  return el('div', { class: 'arc-time' }, keys.map(k => {
+    const top = [...months.get(k)].sort((a, b) => b[1] - a[1]).slice(0, 2);
+    return el('div', { class: 'arc-time-row' }, el('span', { class: 'arc-time-m' }, name(k)),
+      el('span', {}, top.map(([c, n], i) => el('span', { class: i ? 'muted' : '' }, (i ? ' · ' : '') + `${c} (${n})`))));
+  }));
+}
+
+/** En sık birlikte geçen kavram çiftleri */
+function pairs() {
+  const m = new Map();
+  for (const h of state.highlights) {
+    const vs = [...new Set([...valuesOf(h, 'konu'), ...valuesOf(h, 'etiket')].map(v => v.toLocaleLowerCase('tr')))].sort(compareTr);
+    for (let i = 0; i < vs.length; i++) for (let j = i + 1; j < vs.length; j++) { const k = vs[i] + '\u0000' + vs[j]; m.set(k, (m.get(k) || 0) + 1); }
+  }
+  const top = [...m].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  if (!top.length) return el('p', { class: 'muted small' }, 'Aynı alıntılarda birlikte geçen kavramlar burada görünecek.');
+  return el('div', { class: 'chips' }, top.map(([k, n]) => { const [a, b] = k.split('\u0000'); return el('span', { class: 'chip chip-soft' }, `${a} ↔ ${b} · ${n}`); }));
+}
+
+/** Yapay zekâ ile konu özeti / karşılaştırma (yalnızca bu alıntılardan, kaynaklı) */
+function aiBox(f, list, canAI) {
+  const out = el('div', { class: 'arc-ai-out' });
+  const draw = () => out.replaceChildren(view.summary && view.summary.key === f.type + f.value ? renderAnswer(view.summary.turn) : '');
+  const run = async (q) => {
+    if (!canAI) { toast('Bunun için internet ve Gemini anahtarı gerekli.'); return; }
+    const ids = new Set(list.map(h => h.id));
+    const sel = selectItems(q).items.filter(it => ids.has(it.id));
+    const items = (sel.length ? sel : selectItems(q).items).map((it, i) => ({ ...it, key: 'K' + (i + 1) }));
+    const turn = { q, pending: true, items, considered: items.length };
+    view.summary = { key: f.type + f.value, turn }; draw();
+    try { turn.result = await askArchive({ question: q, items }); } catch (e) { turn.error = e.full || e.message; }
+    finally { turn.pending = false; draw(); }
+  };
+  const v = f.value;
+  draw();
+  return el('div', { class: 'arc-ai' },
+    el('div', { class: 'chips' },
+      button('Bütüncül özet', { small: true, variant: 'primary', icon: 'scan', disabled: !canAI, onClick: () => run(`“${v}” hakkındaki alıntılarımdan bütüncül bir özet çıkar: ortak düşünceler, farklı vurgular ve öne çıkan dersler.`) }),
+      button('Yazarları karşılaştır', { small: true, variant: 'ghost', disabled: !canAI, onClick: () => run(`Farklı yazarların “${v}” hakkındaki düşüncelerini alıntılarıma göre karşılaştır; benzerlik ve farkları yazar ve kitap adıyla göster.`) })),
+    out);
+}
+
+function topicMenu(name) {
+  return async () => {
+    const v = await choiceDialog({ title: name, options: [
+      { value: 'rename', label: 'Yeniden adlandır' },
+      { value: 'merge', label: 'Başka konuyla birleştir' },
+      { value: 'delete', label: 'Konuyu kaldır', description: 'Alıntılar silinmez', danger: true },
+    ] });
+    if (!v) return;
+    let to = null;
+    if (v === 'rename' || v === 'merge') {
+      to = await askName(v === 'merge' ? 'Başka konuyla birleştir' : 'Konuyu yeniden adlandır', v === 'merge' ? '' : name, v === 'merge' ? `“${name}” alıntıları hangi konuya geçsin? Mevcut bir konunun adını yaz.` : '');
+      if (!to || !to.trim() || to.trim() === name) return;
+      to = to.trim().toLocaleLowerCase('tr');
+    } else if (!await confirmDialog({ title: `“${name}” kaldırılsın mı?`, message: 'Bu konu bütün alıntılardan kaldırılır.', confirmLabel: 'Kaldır', danger: true })) return;
+    const ups = state.highlights.filter(h => (h.topics || []).some(t => foldKey(t) === foldKey(name))).map(h => ({
+      ...h, topics: [...new Set((h.topics || []).flatMap(t => foldKey(t) === foldKey(name) ? (to ? [to] : []) : [t]))],
+    }));
+    if (ups.length) await saveHighlights(ups);
+    toast(`${ups.length} alıntı güncellendi.`);
+    if (to) pick('konu', to); else { view.f = null; location.hash = '#/arsiv'; }
+  };
+}
+
+export function archiveView({ params } = {}) {
+  for (const t of Object.keys(TYPES)) if (params?.has(t)) { const val = params.get(t); if (!view.f || view.f.type !== t || view.f.value !== val) { view.f = { type: t, value: val }; view.summary = null; view.limit = 40; } }
+  if (params && ![...Object.keys(TYPES)].some(t => params.has(t))) view.f = null;
+  const all = state.highlights;
+  if (!all.length) return el('section', {}, pageHeader('Bilgi Arşivim'), emptyState('Alıntı ekledikçe burada konularına göre düzenlenmiş kişisel arşivin oluşur.'));
+  const canAI = hasApiKey() && isOnline();
+  const classified = all.filter(isClassified).length;
+  const pending = pendingCount();
+  const waiting = all.filter(h => !isClassified(h) && getSugg(h.id)).length;
+
+  // Yapay zekâ durumu (tek satır)
+  const autoBox = el('input', { type: 'checkbox', checked: true });
+  autoTagOn().then(v => { autoBox.checked = v; });
+  autoBox.onchange = async () => { await setSetting('autoTag', autoBox.checked); toast(autoBox.checked ? 'Yeni alıntılar otomatik analiz edilecek.' : 'Otomatik analiz kapalı.'); };
+  const status = el('div', { class: 'arc-status' },
+    el('label', { class: 'check' }, autoBox, el('span', {}, 'Yeni alıntıları otomatik analiz et')),
+    el('span', { class: 'muted small' }, `${classified}/${all.length} alıntı sınıflandırıldı`
+      + (waiting ? ` · ${waiting} öneri onay bekliyor` : '')),
+    pending && canAI ? button(`${pending} alıntıyı analiz et`, { small: true, variant: 'ghost', icon: 'scan', onClick: () => { const n = analyzeAll(); toast(`${n} alıntı analiz ediliyor; öneriler kartlara gelecek.`); } }) : null,
+    waiting ? button('Onay bekleyenler', { small: true, variant: 'ghost', onClick: () => { view.f = { type: 'onay', value: '' }; location.hash = '#/arsiv?onay='; } }) : null);
+
+  // Arama: kelimeyle anında; "Anlamına göre ara" yapay zekâyla
+  const search = el('input', { type: 'search', placeholder: 'Arşivde ara', value: view.q, 'aria-label': 'Arşivde ara' });
+  const semOut = el('div', {});
+  search.addEventListener('input', () => { view.q = search.value; drawList(); });
+  const semBtn = button('Anlamına göre ara', { small: true, variant: 'ghost', icon: 'scan', disabled: !canAI, onClick: async () => {
+    const q = search.value.trim(); if (!q) { toast('Önce ne aradığını yaz.'); return; }
+    const { items } = selectItems(q);
+    const turn = { q, pending: true, items, considered: items.length };
+    semOut.replaceChildren(renderAnswer(turn));
+    try { turn.result = await askArchive({ question: `Şu düşünceyle anlamca ilgili alıntılarımı bul ve kısaca neden ilgili olduklarını söyle: ${q}`, items }); } catch (e) { turn.error = e.full || e.message; }
+    finally { turn.pending = false; semOut.replaceChildren(renderAnswer(turn)); }
+  } });
+
+  const listBox = el('div', { class: 'arc-list' });
+  const f = params?.has('onay') ? { type: 'onay', value: '' } : view.f;
+  const base = f ? (f.type === 'onay' ? all.filter(h => !isClassified(h) && getSugg(h.id)) : all.filter(h => matches(h, f))) : all;
+  function drawList() {
+    const q = view.q.trim();
+    const rows = (q ? base.filter(h => includesTr(`${h.text} ${h.comment} ${h.idea || ''} ${(h.topics || []).join(' ')} ${(h.categories || []).join(' ')} ${(h.tags || []).join(' ')} ${bookById(h.bookId)?.title} ${bookById(h.bookId)?.author}`, q)) : base)
+      .slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    if (!f && !q) { listBox.replaceChildren(); return; }
+    // Farklı kitaplardaki aynı konudaki alıntılar: kitaba göre gruplu
+    const groups = new Map();
+    for (const h of rows.slice(0, view.limit)) { const g = groups.get(h.bookId) || []; g.push(h); groups.set(h.bookId, g); }
+    listBox.replaceChildren(...[
+      el('p', { class: 'muted small' }, `${rows.length} alıntı · ${new Set(rows.map(h => h.bookId)).size} kitap`),
+      ...[...groups].map(([bid, hs]) => { const b = bookById(bid); return el('div', { class: 'arc-group' },
+        el('a', { class: 'arc-group-title', href: `#/kitap/${encodeURIComponent(bid)}` }, b?.title || 'Kitap', b?.author ? el('span', { class: 'muted' }, ' · ' + b.author) : null),
+        hs.map(card)); }),
+      rows.length > view.limit ? button(`Daha fazla göster (${rows.length - view.limit})`, { small: true, variant: 'ghost', onClick: () => { view.limit += 40; drawList(); } }) : null].filter(Boolean));
+  }
+  drawList();
+
+  // Üst kısım: filtre seçiliyse filtre başlığı + ilişkili kavramlar + yapay zekâ; değilse sekmeli dizin ve istatistikler
+  let top;
+  if (f && f.type !== 'onay') {
+    const rel = relatedOf(f, base);
+    top = el('div', { class: 'arc-focus' },
+      el('div', { class: 'arc-focus-head' },
+        el('span', { class: 'muted small' }, TYPES[f.type]),
+        el('h2', {}, f.type === 'etiket' ? '#' + f.value : f.value),
+        el('span', { class: 'muted small' }, `${base.length} alıntı · ${new Set(base.map(h => h.bookId)).size} kitap`),
+        el('div', { class: 'row-actions' },
+          f.type === 'konu' ? button('', { small: true, variant: 'ghost', icon: 'more', title: 'Konuyu düzenle', onClick: topicMenu(f.value) }) : null,
+          button('Tümü', { small: true, variant: 'ghost', icon: 'x', onClick: () => { view.f = null; location.hash = '#/arsiv'; } }))),
+      rel.length ? el('div', { class: 'arc-rel' }, el('span', { class: 'sg-label' }, 'İlişkili'),
+        el('div', { class: 'chips' }, rel.map(r => el('button', { type: 'button', class: 'chip-btn chip-sm', onclick: () => pick(r.type, r.name) }, (r.type === 'etiket' ? '#' : '') + r.name, el('small', {}, ' ' + r.n))))) : null,
+      base.length >= 2 ? aiBox(f, base, canAI) : null);
+  } else if (f?.type === 'onay') {
+    top = el('div', { class: 'arc-focus' }, el('div', { class: 'arc-focus-head' }, el('h2', {}, 'Onay bekleyen öneriler'),
+      button('Tümü', { small: true, variant: 'ghost', icon: 'x', onClick: () => { view.f = null; location.hash = '#/arsiv'; } })));
+  } else {
+    const tabs = el('div', { class: 'chips seg', role: 'tablist' }, Object.entries(TYPES).map(([k, label]) =>
+      el('button', { type: 'button', class: 'chip-btn', role: 'tab', 'aria-pressed': String(view.tab === k), onclick: () => { view.tab = k; refresh(); } }, label + (k === 'kisi' ? 'ler' : k === 'kategori' ? 'ler' : 'lar'))));
+    const list = counts(view.tab);
+    top = el('div', {},
+      el('div', { class: 'arc-dir card' }, tabs, bars(list, view.tab, { max: view.tab === 'kategori' ? 14 : 12 }),
+        view.tab === 'etiket' ? el('a', { class: 'muted small', href: '#/etiketler' }, 'Etiketleri düzenle, birleştir →') : null),
+      el('div', { class: 'arc-stats' },
+        el('div', { class: 'arc-stat card' }, el('h3', {}, 'En çok okuduğun konular'), bars(counts('konu'), 'konu', { max: 5 })),
+        el('div', { class: 'arc-stat card' }, el('h3', {}, 'En sık etiketler'), bars(counts('etiket'), 'etiket', { max: 5 })),
+        el('div', { class: 'arc-stat card' }, el('h3', {}, 'Birlikte geçen kavramlar'), pairs()),
+        el('div', { class: 'arc-stat card' }, el('h3', {}, 'Zaman içinde ilgi alanların'), timeline())));
+  }
+
+  return el('section', { class: 'archive' },
+    pageHeader('Bilgi Arşivim', { back: f ? null : '#/alintilar', subtitle: `${all.length} alıntı · ${new Set(all.map(h => h.bookId)).size} kitap`,
+      actions: [button('Arşive sor', { small: true, icon: 'send', href: '#/sor' })] }),
+    status,
+    el('div', { class: 'arc-search' }, search, semBtn),
+    semOut,
+    top,
+    listBox);
+}

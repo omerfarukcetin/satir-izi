@@ -7,7 +7,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(map)); } cat
 const norm = v => (Array.isArray(v) ? { tags: v, idea: '', fresh: [] } : v);
 export const getSugg = id => { const v = load()[id]; return v ? norm(v) : null; };
 export const hasSugg = id => !!load()[id];
-export function setSugg(id, s) { load(); if (s?.tags?.length) map[id] = s; else delete map[id]; save(); }
+export function setSugg(id, s) { load(); if (s) map[id] = s; else delete map[id]; save(); }
 export function dropSugg(id, tag) {
   load(); const v = map[id] && norm(map[id]); if (!v) return;
   const tags = tag ? v.tags.filter(t => t !== tag) : [];
