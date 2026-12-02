@@ -197,7 +197,7 @@ export function tagsView() {
   return el('section', {},
     pageHeader('Etiketler', { back: '#/alintilar', subtitle: 'Alt etiket için eğik çizgi: ahlak/sabır', actions: [button('Harita', { icon: 'graph', small: true, href: '#/harita' })] }),
     ai,
-    taxonomyEditor(),
+    // taxonomyEditor(),  — konu sözlüğü düzenleyicisi şimdilik gizli (sözlük arka planda kullanılmaya devam eder)
     list.length
       ? el('div', { class: 'tag-list' }, list.map(t => el('div', { class: 'tag-line', 'data-depth': String(Math.min(t.depth, 3)) },
         el('a', { class: 'tag-line-link', href: `#/alintilar?etiket=${encodeURIComponent(t.name)}`, title: t.virtual ? 'Alt etiketlerin toplamı' : null },
