@@ -8,7 +8,7 @@
 //   Sefer → setProgress(...) ile bağlı kitabın "okunan sayfa"sını mutlak değer olarak yazar.
 //   Satır İzi → queuePages(...) ile "bugün N sayfa okudum" kaydını Sefer'in gelen kutusuna bırakır.
 
-export const BRIDGE_VERSION = 3;
+export const BRIDGE_VERSION = 4;
 const DB = 'satir-izi';
 export const INBOX_KEY = 'satir-izi-sefer-inbox';
 export const CHANGE_KEY = 'satir-izi-external-change';
@@ -140,16 +140,53 @@ export const rate = (bookId, p) => withDb(async db => {
 /** Sefer'deki bağlantı kaldırıldığında */
 export const unlink = bookId => setProgress(bookId, { link: null });
 
-/** Günün alıntısı: aynı gün hep aynı alıntı döner. */
-export const quoteOfDay = (day = new Date().toISOString().slice(0, 10)) => withDb(async db => {
+/**
+ * Arşivden hatırlatma ("Günün satırı"): aynı anahtar (gün|vakit) hep aynı alıntıyı döner.
+ * Seçim ağırlıklı: son 30 günde okuduğun konu/etiketlerle bağlantılı, uzun süredir karşına çıkmamış,
+ * favori alıntılar öne çıkar; son 14 günde gösterilenler ve son 5 günde eklenenler mümkünse atlanır.
+ */
+const RS_KEY = 'satir-izi-resurface';
+const fold = t => String(t || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i').trim();
+const conceptsOf = h => [...(h.topics || []), ...(h.tags || []).filter(t => !/^(t[üu]r)\//i.test(t))];
+export const quoteOfDay = (key = new Date().toISOString().slice(0, 10)) => withDb(async db => {
   const hl = await reqP(db.transaction('highlights').objectStore('highlights').getAll());
   if (!hl.length) return null;
-  hl.sort((a, b) => a.id.localeCompare(b.id));
-  let h = 0;
-  for (const c of day) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const q = hl[h % hl.length];
-  const b = await reqP(db.transaction('books').objectStore('books').get(q.bookId));
-  return { id: q.id, text: q.text, page: q.page || '', bookId: q.bookId, title: b?.title || '', author: b?.author || '' };
+  let log = {};
+  try { log = JSON.parse(localStorage.getItem(RS_KEY) || '{}') || {}; } catch { log = {}; }
+  log.seen = log.seen || {}; log.picks = log.picks || {};
+  const book = async id => reqP(db.transaction('books').objectStore('books').get(id));
+  const out = async (q, reason) => { const b = await book(q.bookId);
+    return { id: q.id, text: q.text, page: q.page || '', bookId: q.bookId, title: b?.title || '', author: b?.author || '', idea: q.idea || '', topic: q.topics?.[0] || '', reason }; };
+  // Aynı anahtar için önceki seçim (sayfa yenilense de değişmesin)
+  const prev = log.picks[key] && hl.find(h => h.id === log.picks[key].id);
+  if (prev) return out(prev, log.picks[key].reason || '');
+
+  const now = Date.now(), DAY = 864e5;
+  const recent = new Map();                                     // son 30 günde eklenenlerin kavramları
+  for (const h of hl) if (now - Date.parse(h.createdAt || 0) < 30 * DAY) for (const c of conceptsOf(h)) recent.set(fold(c), { name: c, n: (recent.get(fold(c))?.n || 0) + 1 });
+  let seed = 0; for (const c of key) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const pool0 = hl.filter(h => { const last = log.seen[h.id] ? Date.parse(log.seen[h.id]) : 0; return now - last > 14 * DAY && now - Date.parse(h.createdAt || 0) > 5 * DAY; });
+  const pool = pool0.length ? pool0 : hl;
+  let total = 0;
+  const scored = pool.map(h => {
+    const hits = conceptsOf(h).map(c => recent.get(fold(c))).filter(Boolean);
+    const last = log.seen[h.id] ? Date.parse(log.seen[h.id]) : 0;
+    const days = last ? (now - last) / DAY : 90;
+    const w = 1 + Math.min(hits.length, 3) * 2.5 + (h.favorite ? 1.5 : 0) + Math.min(days, 90) / 30;
+    total += w;
+    return { h, w, hit: hits.sort((a, b) => b.n - a.n)[0], days, last };
+  });
+  let r = rnd() * total, pick = scored[0];
+  for (const x of scored) { r -= x.w; if (r <= 0) { pick = x; break; } }
+  const reason = pick.hit ? `Son okuduklarındaki “${pick.hit.name}” konusuyla bağlantılı`
+    : !pick.last ? 'Kaydettiğinden beri karşına çıkmadı'
+    : pick.days > 45 ? 'Uzun süredir karşına çıkmadı' : '';
+  log.seen[pick.h.id] = new Date().toISOString();
+  log.picks[key] = { id: pick.h.id, reason };
+  const keys = Object.keys(log.picks); if (keys.length > 40) for (const k of keys.slice(0, keys.length - 40)) delete log.picks[k];
+  try { localStorage.setItem(RS_KEY, JSON.stringify(log)); } catch { /* yer yoksa önemsiz */ }
+  return out(pick.h, reason);
 }, null);
 
 // ---- Satır İzi → Sefer gelen kutusu (aynı cihaz) ----

@@ -1052,3 +1052,14 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 .hl-actions { padding-top: .55rem; }
 .hl-rel-link { display: inline-flex; align-items: center; gap: .35rem; color: var(--earth); font-weight: 700; font-size: var(--t-meta); text-decoration: none; padding: .35rem 0; }
 .hl-rel-link svg:last-child { opacity: .8; }
+
+/* Etiket bakımı */
+.tag-maint { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-bottom: 14px; }
+.tag-maint p { margin: 2px 0 0; }
+.merge-list { display: grid; gap: 8px; max-height: 55vh; overflow: auto; margin: 10px 0 14px; }
+.merge-row { display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.merge-row input { margin-top: 3px; }
+.merge-body { display: grid; gap: 4px; min-width: 0; }
+.merge-from { font-weight: 600; overflow-wrap: anywhere; }
+.merge-to { display: flex; align-items: center; gap: 6px; font-size: var(--t-meta); color: var(--muted); }
+.merge-to select { min-width: 0; max-width: 100%; padding: 4px 8px; }

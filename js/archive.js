@@ -7,7 +7,7 @@ import { refresh } from './router.js';
 import { button, pageHeader, emptyState, highlightCard } from './ui.js';
 import { askArchive, hasApiKey, foldKey } from './gemini.js';
 import { selectItems, renderAnswer } from './ask.js';
-import { allCategories, pendingCount, analyzeAll, autoTagOn, isClassified, saveCategories } from './classify.js';
+import { allCategories, pendingCount, analyzeAll, autoTagOn, isClassified, saveCategories, applySuggestion } from './classify.js';
 import { getSugg } from './tagsugg.js';
 import { setSetting } from './database.js';
 import { openHighlightEditor } from './highlights.js';
@@ -271,7 +271,15 @@ export function archiveView({ params } = {}) {
       base.length >= 2 ? aiBox(f, base, canAI) : null);
   } else if (f?.type === 'onay') {
     top = el('div', { class: 'arc-focus' }, el('div', { class: 'arc-focus-head' }, el('h2', {}, 'Onay bekleyen öneriler'),
-      button('Tümü', { small: true, variant: 'ghost', icon: 'x', onClick: () => { view.f = null; location.hash = '#/arsiv'; } })));
+      el('span', { class: 'muted small' }, 'Tek tek inceleyebilir ya da hepsini bir kerede onaylayabilirsin.'),
+      el('div', { class: 'row-actions' },
+        base.length ? button(`Hepsini onayla (${base.length})`, { small: true, variant: 'primary', icon: 'check', onClick: async e => {
+          const b = e.currentTarget; b.disabled = true; let n = 0;
+          for (const h of base) { const sg = getSugg(h.id); if (!sg) continue;
+            await applySuggestion(h, { categories: (sg.categories || []).slice(0, 1), topics: sg.topics || [], tags: sg.tags || [], kind: sg.kind || '', idea: sg.idea || '' }); n++; }
+          toast(`${n} alıntının sınıflandırması kaydedildi.`); view.f = null; location.hash = '#/arsiv';
+        } }) : null,
+        button('Tümü', { small: true, variant: 'ghost', icon: 'x', onClick: () => { view.f = null; location.hash = '#/arsiv'; } }))));
   } else {
     const tabs = el('div', { class: 'chips seg', role: 'tablist' }, Object.entries(TYPES).map(([k, label]) =>
       el('button', { type: 'button', class: 'chip-btn', role: 'tab', 'aria-pressed': String(view.tab === k), onclick: () => { view.tab = k; refresh(); } }, PLURAL[k])));

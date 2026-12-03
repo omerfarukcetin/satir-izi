@@ -5,6 +5,8 @@ import { state, saveHighlights, saveNote } from './store.js';
 import { inlineTags } from './links.js';
 import { pageHeader, emptyState, button, iconButton } from './ui.js';
 import { refresh } from './router.js';
+import { suggestTagMerges, hasApiKey, foldKey } from './gemini.js';
+import { isOnline } from './utils.js';
 
 
 
@@ -139,6 +141,56 @@ async function deleteFlow(t) {
   toast(`#${t.name} ${n} kayıttan kaldırıldı.`); refresh();
 }
 
+// ---- Etiket bakımı: aynı kavramı anlatan etiketleri birleştir ----
+async function findMerges() {
+  const tags = tagCounts().filter(t => !/^ki[şs]i\//i.test(t.name) && !/^t[üu]r\//i.test(t.name)).sort((a, b) => b.count - a.count);
+  const groups = [];
+  // 1) Yazım farkları (ahlâk / ahlak, büyük-küçük harf): yapay zekâsız
+  const byFold = new Map();
+  for (const t of tags) { const k = foldKey(t.name); (byFold.get(k) || byFold.set(k, []).get(k)).push(t); }
+  const used = new Set();
+  for (const list of byFold.values()) if (list.length > 1) { const [target, ...rest] = list; groups.push({ target: target.name, merge: rest.map(r => r.name), reason: 'Yazım farkı' }); list.forEach(x => used.add(x.name)); }
+  // 2) Anlamca aynı olanlar: yapay zekâ
+  if (hasApiKey() && isOnline() && tags.length > 1) {
+    const ai = await suggestTagMerges({ tags: tags.filter(t => !used.has(t.name)).slice(0, 400).map(t => ({ name: t.name, count: t.count })) });
+    groups.push(...ai);
+  }
+  return { groups, counts: new Map(tags.map(t => [t.name, t.count])) };
+}
+async function maintainTags(btn) {
+  btn.disabled = true; const old = btn.lastChild.textContent; btn.lastChild.textContent = 'Etiketler inceleniyor…';
+  let res;
+  try { res = await findMerges(); } catch (e) { toast('İnceleme yapılamadı: ' + (e.full || e.message)); return; }
+  finally { btn.disabled = false; btn.lastChild.textContent = old; }
+  if (!res.groups.length) { toast('Birleştirilecek benzer etiket bulunamadı. Etiketlerin düzenli görünüyor.'); return; }
+  const n = name => res.counts.has(name) ? `${name} (${res.counts.get(name)})` : `${name} (yeni ad)`;
+  const rows = res.groups.map(g => {
+    const box = el('input', { type: 'checkbox', checked: true });
+    const target = el('select', { 'aria-label': 'Kalacak etiket' }, [g.target, ...g.merge].map(x => el('option', { value: x }, n(x))));
+    return { g, box, target, node: el('label', { class: 'merge-row' }, box,
+      el('span', { class: 'merge-body' },
+        el('span', { class: 'merge-from' }, [...g.merge, ...(res.counts.has(g.target) ? [g.target] : [])].map(x => '#' + x).join(', ') + ' → #' + g.target),
+        el('span', { class: 'merge-to' }, 'Kalacak: ', target),
+        g.reason ? el('small', { class: 'muted' }, g.reason) : null)) };
+  });
+  const dlg = el('dialog', { class: 'dialog' },
+    el('h2', {}, 'Benzer etiketler'),
+    el('p', { class: 'muted small' }, 'Her grup tek etikette birleşir; alıntılar silinmez. İstemediğin grubun işaretini kaldır.'),
+    el('div', { class: 'merge-list' }, rows.map(r => r.node)),
+    el('div', { class: 'row-actions end' },
+      button('Vazgeç', { onClick: () => dlg.close() }),
+      button('Seçilenleri birleştir', { variant: 'primary', icon: 'merge', onClick: async () => {
+        let changed = 0, groups = 0;
+        for (const r of rows) if (r.box.checked) {
+          const to = r.target.value; groups++;
+          for (const from of [r.g.target, ...r.g.merge]) if (from !== to) changed += await changeTag(from, to);
+        }
+        dlg.close(); toast(groups ? `${groups} grup birleştirildi; ${changed} kayıt güncellendi.` : 'Hiçbir grup seçilmedi.'); refresh();
+      } })));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg); dlg.showModal();
+}
+
 export function tagsView() {
   // Kademeli sıralama: üst etiket, hemen altında alt etiketleri
   const flat = tagCounts({ withParents: true });
@@ -166,6 +218,9 @@ export function tagsView() {
   };
   return el('section', {},
     pageHeader('Etiketler', { back: '#/arsiv', subtitle: 'Yeniden adlandır, birleştir veya sil', actions: [button('Harita', { icon: 'graph', small: true, href: '#/harita' })] }),
+    list.length > 1 ? el('div', { class: 'card tag-maint' },
+      el('div', {}, el('strong', {}, 'Etiket bakımı'), el('p', { class: 'muted small' }, 'Aynı kavramı anlatan etiketleri (sabretmek, sabırlılık → sabır) bulur; onaylarsan birleştirir.')),
+      button('Benzer etiketleri bul', { small: true, variant: 'primary', icon: 'merge', onClick: e => maintainTags(e.currentTarget) })) : null,
     list.length
       ? el('div', { class: 'tag-list' }, list.map(t => el('div', { class: 'tag-line', 'data-depth': String(Math.min(t.depth, 3)) },
         el('a', { class: 'tag-line-link', href: `#/alintilar?etiket=${encodeURIComponent(t.name)}`, title: t.virtual ? 'Alt etiketlerin toplamı' : null },
