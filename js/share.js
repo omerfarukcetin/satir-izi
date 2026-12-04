@@ -46,10 +46,12 @@ export const FONTS = [
   { id: 'italic', label: 'İtalik', css: (w, s) => SERIF(w, s, true) },
 ];
 export const SIZES = [{ id: 's', label: 'Küçük', k: 0.82 }, { id: 'm', label: 'Orta', k: 1 }, { id: 'l', label: 'Büyük', k: 1.2 }];
+// Kapak köşesi: genişliğe oranla yarıçap
+export const CORNERS = [{ id: 'keskin', label: 'Keskin', k: 0.008 }, { id: 'hafif', label: 'Hafif', k: 0.025 }, { id: 'yuvarlak', label: 'Yuvarlak', k: 0.06 }];
 const PREF_KEY = 'satir-izi-card';
 
 export const DEFAULTS = {
-  format: 'post', layout: 'klasik', theme: 'gece', bg: 'renk', align: 'left', font: 'sans', size: 'm',
+  format: 'post', layout: 'klasik', theme: 'gece', bg: 'renk', align: 'left', font: 'sans', size: 'm', corner: 'hafif',
   custom: null, // { bg: '#rrggbb', ink: '#rrggbb' | null } — seçilirse paletin yerine geçer
   show: { title: true, author: true, page: true, cover: true, brand: true },
 };
@@ -219,31 +221,67 @@ export function prepCover(img) {
   let out;
   const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
   c.getContext('2d').drawImage(img, 0, 0);
-  const cleaned = hasAlpha(c) ? cleanCoverEdges(c, 900) || c : cleanCoverEdges(img, 900);
-  if (cleaned) out = { img: cleaned, free: true, ratio: cleaned.width / cleaned.height };
-  else out = { img, free: false, ratio: img.naturalWidth / img.naturalHeight };
+  if (hasAlpha(c)) { // gerçekten saydam görsel (açılı kitap fotoğrafı gibi): kendi biçimiyle
+    const cl = cleanCoverEdges(c, 900) || c;
+    out = { img: cl, free: true, ratio: cl.width / cl.height };
+  } else {
+    // Düz zeminli görsel (ör. beyaz zeminde gölgeli kitap tanıtım resmi): kitabın kendisini dikdörtgen olarak kırp;
+    // görseldeki eski gölge ve yuvarlak köşe atılır, kapak bizim köşe ve gölgemizle çizilir
+    const rc = rectCrop(c);
+    out = rc ? { img: rc, free: false, ratio: rc.width / rc.height } : { img, free: false, ratio: img.naturalWidth / img.naturalHeight };
+  }
   prepCache.set(img, out);
+  return out;
+}
+/** Düz zeminli görselde kitabın dikdörtgenini bulur ve kırpar; zemin yoksa null */
+function rectCrop(c) {
+  const w = c.width, h = c.height; if (w < 40 || h < 40) return null;
+  let d; try { d = c.getContext('2d').getImageData(0, 0, w, h).data; } catch { return null; }
+  const at = (x, y) => { const i = (y * w + x) * 4; return [d[i], d[i + 1], d[i + 2]]; };
+  const cs = [at(1, 1), at(w - 2, 1), at(1, h - 2), at(w - 2, h - 2)];
+  const bg = [0, 1, 2].map(k => cs.reduce((t, p) => t + p[k], 0) / 4);
+  if (cs.some(p => Math.max(...p.map((v, k) => Math.abs(v - bg[k]))) > 18)) return null; // köşeler aynı zemin değil: düz kapak
+  // Kitabın kenarı keskin bir geçiştir; gölge ise yumuşak. Orta bölgedeki satır/sütunlarda en keskin geçişi bul.
+  const L = (x, y) => { const p = at(x, y); return 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]; };
+  const med = a => { const b = a.filter(v => v >= 0).sort((m, n) => m - n); return b.length ? b[b.length >> 1] : -1; };
+  // dışarıdan içeri: ilk keskin geçiş (gölge her pikselde azar azar değişir, kitabın kenarı birden)
+  const edge = (len, get, from, to) => { const dir = from < to ? 1 : -1, hist = [];
+    for (let t = from + 2 * dir; dir > 0 ? t < to : t > to; t += dir) {
+      const g = Math.abs(get(t + dir) - get(t - dir)), base = hist.length ? hist.reduce((m, n) => m + n, 0) / hist.length : 0;
+      if (g > 6 && g > base * 3 + 2) return t;          // önceki yumuşak değişimden belirgin biçimde keskin
+      hist.push(g); if (hist.length > 8) hist.shift();
+    } return -1; };
+  const rows = [], cols = [];
+  for (let k = 0; k < 24; k++) { rows.push(Math.round(h * (0.25 + 0.5 * k / 23))); cols.push(Math.round(w * (0.25 + 0.5 * k / 23))); }
+  let x0 = med(rows.map(y => edge(w, x => L(x, y), 0, w >> 1))), x1 = med(rows.map(y => edge(w, x => L(x, y), w - 1, w >> 1)));
+  let y0 = med(cols.map(x => edge(h, y => L(x, y), 0, h >> 1))), y1 = med(cols.map(x => edge(h, y => L(x, y), h - 1, h >> 1)));
+  if ([x0, x1, y0, y1].some(v => v < 0) || (x1 - x0) * (y1 - y0) < w * h * 0.2) return null;
+  const ix = Math.round((x1 - x0) * 0.03), iy = Math.round((y1 - y0) * 0.022);   // görseldeki yuvarlak köşe ve kenar çizgisi kalmasın
+  x0 += ix; x1 -= ix; y0 += iy; y1 -= iy;
+  const out = document.createElement('canvas'); out.width = x1 - x0; out.height = y1 - y0;
+  out.getContext('2d').drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
   return out;
 }
 /** Kapak kutusunun en/boy oranı: düz kapaklar 0.6–0.78, serbest görseller kendi oranında (0.5–1.2) */
 const coverRatio = cov => (cov.free ? Math.min(1.2, Math.max(0.5, cov.ratio)) : Math.min(0.78, Math.max(0.6, cov.ratio)));
 
 /** Kapağı gölgeli, köşeleri yuvarlatılmış bir "kitap" olarak çizer */
-function drawBook(x, cov, X, Y, w, h, T) {
+function drawBook(x, cov, X, Y, w, h, T, corner = 0.025) {
   if (cov.free) { // saydam görsel: kırpmadan, kutuya sığdırarak, şekline uyan gölgeyle
     const s = Math.min(w / cov.img.width, h / cov.img.height), iw = cov.img.width * s, ih = cov.img.height * s;
-    x.save(); x.shadowColor = 'rgba(0,0,0,0.35)'; x.shadowBlur = w * 0.18; x.shadowOffsetY = w * 0.06;
+    x.save(); x.shadowColor = 'rgba(0,0,0,0.28)'; x.shadowBlur = w * 0.12; x.shadowOffsetY = w * 0.04;
     x.drawImage(cov.img, X + (w - iw) / 2, Y + (h - ih) / 2, iw, ih); x.restore();
     return;
   }
   const img = cov.img;
-  const r = Math.round(w * 0.05);
-  x.save(); x.shadowColor = 'rgba(0,0,0,0.38)'; x.shadowBlur = w * 0.22; x.shadowOffsetY = w * 0.08;
+  const r = Math.max(1, Math.round(w * corner));
+  // iki katmanlı yumuşak gölge: geniş ve hafif + yakın ve belirgin
+  x.save(); x.shadowColor = 'rgba(0,0,0,0.22)'; x.shadowBlur = w * 0.16; x.shadowOffsetY = w * 0.06;
   roundRect(x, X, Y, w, h, r); x.fillStyle = T.bg2; x.fill(); x.restore();
-  x.save(); roundRect(x, X, Y, w, h, r); x.clip(); drawFit(x, img, X, Y, w, h);
-  const g = x.createLinearGradient(X, 0, X + w * 0.12, 0); g.addColorStop(0, 'rgba(0,0,0,0.28)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-  x.fillStyle = g; x.fillRect(X, Y, w * 0.12, h); x.restore();
-  x.save(); roundRect(x, X + 0.5, Y + 0.5, w - 1, h - 1, r); x.strokeStyle = 'rgba(255,255,255,0.18)'; x.lineWidth = 2; x.stroke(); x.restore();
+  x.save(); x.shadowColor = 'rgba(0,0,0,0.18)'; x.shadowBlur = w * 0.03; x.shadowOffsetY = w * 0.012;
+  roundRect(x, X, Y, w, h, r); x.fillStyle = T.bg2; x.fill(); x.restore();
+  x.save(); roundRect(x, X, Y, w, h, r); x.clip(); drawFit(x, img, X, Y, w, h); x.restore();
+  x.save(); roundRect(x, X + 0.5, Y + 0.5, w - 1, h - 1, r); x.strokeStyle = 'rgba(0,0,0,0.10)'; x.lineWidth = 1.5; x.stroke(); x.restore();
 }
 
 /** Zemin: degrade / düz / desen / bulanık kitap kapağı / kullanıcının fotoğrafı */
@@ -273,7 +311,7 @@ export function normalize(o = {}) {
   const n = { ...DEFAULTS, ...o, show: { ...DEFAULTS.show, ...(o.show || {}) } };
   if (o.cover === false) n.show.cover = false;
   if (o.cover === true) n.show.cover = true;
-  for (const [k, list] of [['format', FORMATS], ['layout', LAYOUTS], ['theme', [...THEMES, ...COVER_THEMES]], ['bg', BACKGROUNDS], ['align', ALIGNS], ['font', FONTS], ['size', SIZES]])
+  for (const [k, list] of [['format', FORMATS], ['layout', LAYOUTS], ['theme', [...THEMES, ...COVER_THEMES]], ['bg', BACKGROUNDS], ['align', ALIGNS], ['font', FONTS], ['size', SIZES], ['corner', CORNERS]])
     if (!list.some(i => i.id === n[k])) n[k] = DEFAULTS[k];
   if (n.custom && !/^#[0-9a-f]{6}$/i.test(n.custom.bg || '')) n.custom = null;
   return n;
@@ -282,6 +320,7 @@ export function normalize(o = {}) {
 /** Kartı çizer ve canvas döner. opts.photo: kullanıcının seçtiği görsel (yalnızca bellekte) */
 export async function drawCard(h, opts = {}) {
   const o = normalize(opts);
+  const CK = (CORNERS.find(c => c.id === o.corner) || CORNERS[1]).k;
   const F = FORMATS.find(f => f.id === o.format);
   const book = bookById(h.bookId) || {};
   const FONT = FONTS.find(f => f.id === o.font).css, SZ = SIZES.find(s => s.id === o.size).k;
@@ -405,7 +444,7 @@ export async function drawCard(h, opts = {}) {
     if (bar) { x.fillStyle = T.accent; x.fillRect(ax === 'right' ? A.x + A.w - bar : A.x, ty + tb.lh * 0.12, bar, tb.h - tb.lh * 0.25); }
     drawText(tb, tx, ty, textW);
     if (cv) {
-      drawBook(x, cov, cv.x, cv.y, cv.w, cv.h, T);
+      drawBook(x, cov, cv.x, cv.y, cv.w, cv.h, T, CK);
       const tx2 = ax === 'right' ? A.x : cv.x + cv.w + U * 0.05, tw = A.w - cv.w - U * 0.05;
       drawCredit(cb, tx2, cv.y + Math.max(0, (cv.h - cb.h) / 2), tw, ax === 'center' ? 'left' : ax);
     } else drawCredit(cb, A.x, footerTop, A.w, ax);
@@ -423,7 +462,7 @@ export async function drawCard(h, opts = {}) {
     const ch = Math.round(U * ({ story: 0.52, square: 0.3, wide: 0.5 }[o.format] || 0.38));
     const cw = Math.round(ch * coverRatio(cov));
     if (o.format === 'wide') { // yatayda kapak solda, metin sağda
-      drawBook(x, cov, A.x, A.y + (A.h - brandH - ch) / 2, cw, ch, T);
+      drawBook(x, cov, A.x, A.y + (A.h - brandH - ch) / 2, cw, ch, T, CK);
       const X = A.x + cw + U * 0.08, W = A.w - cw - U * 0.08;
       const cb = creditBlock(W);
       const tb = fit(W, A.h - brandH - cb.h - gap, 60);
@@ -432,7 +471,7 @@ export async function drawCard(h, opts = {}) {
       drawCredit(cb, X, y, W, ax);
     } else {
       const cb = creditBlock(A.w);
-      drawBook(x, cov, ax === 'right' ? A.x + A.w - cw : ax === 'center' ? A.x + (A.w - cw) / 2 : A.x, A.y, cw, ch, T);
+      drawBook(x, cov, ax === 'right' ? A.x + A.w - cw : ax === 'center' ? A.x + (A.w - cw) / 2 : A.x, A.y, cw, ch, T, CK);
       const top = A.y + ch + U * 0.08, room = A.h - brandH - (top - A.y) - cb.h - gap;
       const tb = fit(A.w, room, 58);
       let y = top + Math.max(0, (room - tb.h) / 2.2);
@@ -564,6 +603,7 @@ export function openShareDialog(h) {
     yazi: el('div', { class: 'share-panel', hidden: true },
       row('Yazı tipi', seg(FONTS, () => st.font, v => { st.font = v; })),
       row('Yazı boyutu', seg(SIZES, () => st.size, v => { st.size = v; })),
+      book.cover ? row('Kapak köşesi', seg(CORNERS, () => st.corner, v => { st.corner = v; })) : null,
       row('Kartta görünsün', el('div', { class: 'share-checks' },
         show('title', 'Kitap adı'), show('author', 'Yazar'), show('page', 'Sayfa'),
         book.cover ? show('cover', 'Küçük kapak') : null, show('brand', 'Satır İzi imzası')))),
