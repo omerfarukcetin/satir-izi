@@ -139,6 +139,8 @@ async function init() {
   router.register('ayarlar', settingsView, 'settings');
   router.setup($('#view'), markNav);
   await router.refresh({ keepScroll: false });
+  // Sefer'e: ilk ekran hazır (iskelet görünüm kalkar)
+  if (SEFER_NAV) requestAnimationFrame(() => { try { window.parent.postMessage({ type: 'si-ready' }, location.origin); } catch { /* yok */ } });
   // İlk ekran çizildikten sonra: yarım kalan tarama işlerini toparla (açılışı bekletmez)
   setTimeout(() => recoverJobs().catch(e => console.warn(e)), 400);
 

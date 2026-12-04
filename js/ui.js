@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { markLabel, statusLabel } from './database.js';
 import { bookById, toggleFavorite, deleteHighlight, saveHighlights } from './store.js';
 import { getSugg } from './tagsugg.js';
-import { applySuggestion, dismissSuggestion, reanalyze } from './classify.js';
+import { applySuggestion, dismissSuggestion, reanalyze, catTone } from './classify.js';
 import { refresh } from './router.js';
 import { renderRich, relatedOf, linkChip } from './links.js';
 import { openShareDialog } from './share.js';
@@ -168,7 +168,7 @@ function classBlock(h) {
   const topicKeys = new Set(topics.map(fk));
   const tags = (h.tags || []).filter(t => !topicKeys.has(fk(t)));
   const cap = t => t.charAt(0).toLocaleUpperCase('tr') + t.slice(1);
-  const rowCat = cat || h.kind ? el('div', { class: 'cls-row' }, icon('folder', { size: 18 }),
+  const rowCat = cat || h.kind ? el('div', { class: 'cls-row' + (cat ? ` cat-${catTone(cat)}` : '') }, icon('folder', { size: 18 }),
     cat ? el('a', { class: 'cls-cat', href: `#/arsiv?kategori=${encodeURIComponent(cat)}` }, cat) : el('span', { class: 'muted' }, 'Kategori yok'),
     h.kind ? el('span', { class: 'cls-kind' }, cap(h.kind)) : null) : null;
   const rowTopic = topics.length ? el('div', { class: 'cls-row' }, icon('layers', { size: 18 }),

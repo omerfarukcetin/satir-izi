@@ -7,7 +7,7 @@ import { refresh } from './router.js';
 import { button, pageHeader, emptyState, highlightCard } from './ui.js';
 import { askArchive, hasApiKey, foldKey } from './gemini.js';
 import { selectItems, renderAnswer } from './ask.js';
-import { allCategories, pendingCount, analyzeAll, autoTagOn, isClassified, saveCategories, applySuggestion } from './classify.js';
+import { allCategories, pendingCount, analyzeAll, autoTagOn, isClassified, saveCategories, applySuggestion, catTone } from './classify.js';
 import { getSugg } from './tagsugg.js';
 import { setSetting } from './database.js';
 import { openHighlightEditor } from './highlights.js';
@@ -75,6 +75,22 @@ function card(h) {
   return el('div', { class: 'arc-item' },
     highlightCard(h, { showBook: true, onEdit: x => openHighlightEditor(x).then(r => r && refresh()) }),
     sim.length ? el('details', { class: 'arc-sim' }, el('summary', {}, `Benzer alıntılar (${sim.length})`), el('div', { class: 'arc-mini-list' }, sim.map(miniQuote))) : null);
+}
+
+/** Kategori kartları: her kategori kendi renginde; alıntı sayısı ve en çok geçen konusu */
+function catCards() {
+  const list = counts('kategori');
+  const empty = list.filter(c => !c.n);
+  return el('div', { class: 'cat-wrap' }, el('div', { class: 'cat-grid' }, list.filter(c => c.n).map(c => {
+    const qs = state.highlights.filter(h => h.categories?.[0] && foldKey(h.categories[0]) === foldKey(c.name));
+    const top = counts('konu', qs)[0];
+    return el('button', { type: 'button', class: `cat-card cat-${catTone(c.name)}${c.n ? '' : ' is-empty'}`, onclick: () => pick('kategori', c.name) },
+      el('span', { class: 'cat-name' }, c.name),
+      el('span', { class: 'cat-n' }, c.n ? `${c.n} alıntı` : 'Henüz yok'),
+      top ? el('span', { class: 'cat-top' }, `En çok: ${top.name}`) : null);
+  })),
+  empty.length ? el('p', { class: 'cat-empty' }, el('span', { class: 'muted' }, 'Henüz alıntısı olmayan: '),
+    empty.map((c, i) => [i ? ', ' : '', el('span', { class: `cat-dot cat-${catTone(c.name)}` }), c.name]).flat()) : null);
 }
 
 /** Bar listesi (sayılarla) */
@@ -261,7 +277,7 @@ export function archiveView({ params } = {}) {
     top = el('div', { class: 'arc-focus' },
       el('div', { class: 'arc-focus-head' },
         el('span', { class: 'muted small' }, TYPES[f.type]),
-        el('h2', {}, f.type === 'etiket' ? '#' + f.value : f.value),
+        el('h2', { class: f.type === 'kategori' ? `cat-title cat-${catTone(f.value)}` : null }, f.type === 'etiket' ? '#' + f.value : f.value),
         el('span', { class: 'muted small' }, `${base.length} alıntı · ${new Set(base.map(h => h.bookId)).size} kitap`),
         el('div', { class: 'row-actions' },
           f.type === 'konu' ? button('', { small: true, variant: 'ghost', icon: 'more', title: 'Konuyu düzenle', onClick: topicMenu(f.value) }) : null,
@@ -281,11 +297,11 @@ export function archiveView({ params } = {}) {
         } }) : null,
         button('Tümü', { small: true, variant: 'ghost', icon: 'x', onClick: () => { view.f = null; location.hash = '#/arsiv'; } }))));
   } else {
-    const tabs = el('div', { class: 'chips seg', role: 'tablist' }, Object.entries(TYPES).map(([k, label]) =>
+    const tabs = el('div', { class: 'arc-tabs', role: 'tablist' }, Object.entries(TYPES).map(([k, label]) =>
       el('button', { type: 'button', class: 'chip-btn', role: 'tab', 'aria-pressed': String(view.tab === k), onclick: () => { view.tab = k; refresh(); } }, PLURAL[k])));
     const list = counts(view.tab);
     top = el('div', {},
-      el('div', { class: 'arc-dir card' }, tabs, bars(list, view.tab, { max: view.tab === 'kategori' ? 14 : 12 }),
+      el('div', { class: 'arc-dir card' }, tabs, view.tab === 'kategori' ? catCards() : bars(list, view.tab, { max: 12 }),
         view.tab === 'etiket' ? el('a', { class: 'muted small', href: '#/etiketler' }, 'Etiketleri düzenle, birleştir →') : null,
         view.tab === 'kategori' ? button('Kategorileri düzenle', { small: true, variant: 'ghost', icon: 'edit', onClick: editCategories }) : null),
       el('div', { class: 'arc-stats' },

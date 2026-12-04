@@ -24,6 +24,12 @@ export async function loadCategories() {
 }
 loadCategories().catch(() => {});
 export const allCategories = () => cats || CATEGORIES;
+/** Kategorinin renk tonu (0-7): listedeki sırasına göre sabit */
+export function catTone(name) {
+  const i = allCategories().findIndex(c => foldKey(c) === foldKey(name));
+  if (i >= 0) return i % 8;
+  let h = 0; for (const c of String(name || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 8;
+}
 const clean = n => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 40);
 export async function addCategory(name) {
   const n = clean(name);
