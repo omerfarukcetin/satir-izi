@@ -331,6 +331,24 @@ function bookRow(b, n) {
       bar),
     n ? el('span', { class: 'book-row-count', title: `${n} alıntı`, 'aria-label': `${n} alıntı` }, icon('quote', { size: 14 }), String(n)) : null);
 }
+/** Okuduğum kitap: büyük kapak, ilerleme ve kaldığın yer */
+function nowCard(b, n) {
+  const p = progressInfo(b);
+  const bar = el('span', { class: 'now-bar' }, el('i')); if (p) bar.firstChild.style.width = p.pct + '%';
+  return el('a', { class: 'now-card', href: `#/kitap/${encodeURIComponent(b.id)}` },
+    cover(b, 'now'),
+    el('span', { class: 'now-body' },
+      el('strong', { class: 'now-title' }, b.title),
+      b.author ? el('span', { class: 'now-author' }, b.author) : null,
+      p ? el('span', { class: 'now-prog' }, bar, el('span', { class: 'now-nums' }, el('b', {}, `%${p.pct}`), ` · ${p.read} / ${p.total} sayfa`)) : el('span', { class: 'muted small' }, 'Sayfa sayısı yok'),
+      n ? el('span', { class: 'now-count' }, icon('quote', { size: 14 }), `${n} alıntı`) : null));
+}
+/** Raf kutucuğu: kapak ve altında ad */
+function shelfTile(b) {
+  const meta = b.status === 'tamamlandi' && b.endDate ? formatDate(b.endDate) : b.author;
+  return el('a', { class: 'shelf-tile', href: `#/kitap/${encodeURIComponent(b.id)}`, title: b.title },
+    cover(b, 'shelf'), el('span', { class: 'shelf-tile-title' }, b.title), meta ? el('span', { class: 'shelf-tile-meta' }, meta) : null);
+}
 function bookTile(b) {
   return el('a', { class: 'book-tile', href: `#/kitap/${encodeURIComponent(b.id)}`, title: b.title }, cover(b, 'tile'), el('span', { class: 'book-tile-title' }, b.title));
 }
@@ -366,14 +384,14 @@ export function booksView() {
       list.replaceChildren(found.length ? items(found) : emptyState('Aramaya uygun kitap bulunamadı.'));
       return;
     }
+    // Raflar: okuduklarım büyük kartlarla, diğerleri yatay kapak raflarında
     list.replaceChildren(...SECTIONS.map(sec => {
       const books = found.filter(b => b.status === sec.value);
       if (!books.length) return null;
-      const d = el('details', { class: 'book-sec-fold', open: !listState.closed.has(sec.value) },
-        el('summary', {}, el('span', {}, sec.label), el('span', { class: 'book-sec-n' }, String(books.length))),
-        items(books));
-      d.addEventListener('toggle', () => { if (d.open) listState.closed.delete(sec.value); else listState.closed.add(sec.value); });
-      return d;
+      const head = el('div', { class: 'shelf-head' }, el('h2', {}, sec.label), el('span', { class: 'shelf-n' }, String(books.length)),
+        sec.value !== 'okunuyor' && books.length > 3 ? el('button', { type: 'button', class: 'shelf-all', onclick: () => { listState.status = sec.value; draw(); } }, 'Tümü', icon('chevron', { size: 14 })) : null);
+      if (sec.value === 'okunuyor') return el('section', { class: 'shelf shelf-now' }, head, el('div', { class: 'now-list' }, books.map(b => nowCard(b, counts.get(b.id) || 0))));
+      return el('section', { class: 'shelf' }, head, el('div', { class: 'shelf-row' }, books.map(shelfTile)));
     }).filter(Boolean));
   };
 

@@ -45,6 +45,12 @@ export function cover(book, size = 'md') {
     return img;
   }
   const initials = (book?.title || '?').trim().slice(0, 1).toLocaleUpperCase('tr');
+  // Büyük boylarda kapaksız kitap: adı ve yazarıyla, kitaba özgü renkte sade bir kapak
+  if (['tile', 'lg', 'shelf', 'now'].includes(size)) {
+    let h = 0; for (const c of book?.title || '') h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return el('div', { class: `cover cover-${size} cover-placeholder cover-titled tone-${h % 6}`, 'aria-hidden': 'true' },
+      el('span', { class: 'ct-title' }, book?.title || ''), book?.author ? el('span', { class: 'ct-author' }, book.author) : null);
+  }
   return el('div', { class: `cover cover-${size} cover-placeholder`, 'aria-hidden': 'true' }, el('span', {}, initials));
 }
 
