@@ -1162,3 +1162,18 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 /* Yana kaymayı önle (Sefer içinde ve paylaşım penceresinde) */
 html.embedded, html.embedded body { overflow-x: hidden; }
 dialog.dialog { max-width: 100vw; overflow-x: hidden; box-sizing: border-box; }
+/* Paylaşım: şablonlar + Özelleştir */
+.share-quick { display: grid; gap: .8rem; margin: .8rem 0 .4rem; }
+.share-presets { display: grid; grid-auto-flow: column; grid-auto-columns: 86px; gap: .6rem; overflow-x: auto; padding: 2px 2px 4px; scrollbar-width: none; }
+.share-presets::-webkit-scrollbar { display: none; }
+.share-preset { display: grid; gap: .35rem; justify-items: center; border: 0; background: none; padding: 0; cursor: pointer; font: inherit; color: var(--ink-soft); }
+.sp-thumb { display: block; width: 86px; aspect-ratio: 4 / 5; border-radius: 10px; overflow: hidden; background: var(--surface-2); outline: 2px solid transparent; outline-offset: 2px; transition: outline-color .15s; }
+.sp-thumb canvas { display: block; width: 100%; height: 100%; }
+.share-preset[aria-pressed="true"] .sp-thumb { outline-color: var(--accent); }
+.share-preset[aria-pressed="true"] .sp-label { color: var(--accent); font-weight: 800; }
+.sp-label { font-size: var(--t-tiny); font-weight: 700; text-align: center; line-height: 1.25; }
+.share-more { margin: .6rem 0 .4rem; border-top: 1px solid var(--line); padding-top: .4rem; }
+.share-more > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: .55rem 0; font-weight: 800; font-size: var(--t-body); color: var(--ink); }
+.share-more > summary::-webkit-details-marker { display: none; }
+.share-more > summary::after { content: "›"; font-size: 1.25rem; color: var(--muted); transition: transform .15s; }
+.share-more[open] > summary::after { transform: rotate(90deg); }

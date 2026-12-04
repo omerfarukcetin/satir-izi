@@ -50,8 +50,19 @@ export const SIZES = [{ id: 's', label: 'Küçük', k: 0.82 }, { id: 'm', label:
 export const CORNERS = [{ id: 'keskin', label: 'Keskin', k: 0.008 }, { id: 'hafif', label: 'Hafif', k: 0.025 }, { id: 'yuvarlak', label: 'Yuvarlak', k: 0.06 }];
 const PREF_KEY = 'satir-izi-card';
 
+// Hazır şablonlar: tek dokunuşla düzen, renk, zemin, yazı tipi ve hizalama
+export const PRESETS = [
+  { id: 'kagit', label: 'Kâğıt', o: { layout: 'kapak', theme: 'kagit', bg: 'desen', font: 'serif', align: 'center' } },
+  { id: 'uyumlu', label: 'Kapakla uyumlu', cover: true, o: { layout: 'kapak', theme: 'kapak-acik', bg: 'renk', font: 'sans', align: 'center' } },
+  { id: 'gece', label: 'Gece', o: { layout: 'klasik', theme: 'gece', bg: 'renk', font: 'sans', align: 'left' } },
+  { id: 'zumrut', label: 'Zümrüt', o: { layout: 'ortali', theme: 'zumrut', bg: 'desen', font: 'serif', align: 'center' } },
+  { id: 'bulanik', label: 'Bulanık kapak', cover: true, o: { layout: 'kart', theme: 'kapak-koyu', bg: 'kapak', font: 'serif', align: 'center' } },
+];
+/** Kapaksız kitapta kapak gerektiren seçenekler uyarlanır */
+const presetFor = (p, hasCover) => ({ ...p.o, ...(hasCover ? {} : { layout: p.o.layout === 'kapak' ? 'ortali' : p.o.layout }) });
+
 export const DEFAULTS = {
-  format: 'post', layout: 'klasik', theme: 'gece', bg: 'renk', align: 'left', font: 'sans', size: 'm', corner: 'hafif',
+  format: 'post', layout: 'kapak', theme: 'kagit', bg: 'desen', align: 'center', font: 'serif', size: 'm', corner: 'hafif',
   custom: null, // { bg: '#rrggbb', ink: '#rrggbb' | null } — seçilirse paletin yerine geçer
   show: { title: true, author: true, page: true, cover: true, brand: true },
 };
@@ -519,6 +530,7 @@ export function openShareDialog(h) {
     if (cv.dataset.palette === 'fallback' && cv.dataset.cover !== 'fail') msgs.push('Kapağın renkleri okunamadı; Gece paleti kullanıldı.');
     note.hidden = !msgs.length; note.textContent = msgs.join(' ');
     savePrefs(st);
+    markPreset?.(); drawThumbs?.();
   };
   const seg = (items, get, set, { iconsOnly = false } = {}) => {
     const wrapEl = el('div', { class: 'chips seg share-seg', role: 'group' });
@@ -528,6 +540,7 @@ export function openShareDialog(h) {
       b.onclick = () => { set(it.id); wrapEl.querySelectorAll('button').forEach(z => z.setAttribute('aria-pressed', String(z === b))); render(); };
       wrapEl.append(b);
     }
+    wrapEl._sync = () => wrapEl.querySelectorAll('button').forEach(z => z.setAttribute('aria-pressed', String(get() === z.dataset.id)));
     return wrapEl;
   };
   const row = (label, control) => el('div', { class: 'share-row' }, el('span', { class: 'field-label' }, label), control);
@@ -596,9 +609,31 @@ export function openShareDialog(h) {
     return el('label', { class: 'check' }, c, label);
   };
 
+  // Şablonlar: küçük önizlemelerle; seçili olan o anki ayarlardan anlaşılır
+  const presets = PRESETS.filter(p => !p.cover || book.cover);
+  const presetBox = el('div', { class: 'share-presets', role: 'group', 'aria-label': 'Şablonlar' });
+  const presetBtns = presets.map(p => {
+    const b = el('button', { type: 'button', class: 'share-preset', 'aria-pressed': 'false' }, el('span', { class: 'sp-thumb' }), el('span', { class: 'sp-label' }, p.label));
+    b.onclick = () => { Object.assign(st, presetFor(p, !!book.cover)); st.custom = null; drawSwatches(); syncControls(); render(); };
+    presetBox.append(b); return b;
+  });
+  const markPreset = () => presets.forEach((p, i) => { const o = presetFor(p, !!book.cover); presetBtns[i].setAttribute('aria-pressed', String(!st.custom && Object.entries(o).every(([k, v]) => st[k] === v))); });
+  let thumbsFor = '';
+  const drawThumbs = async () => {
+    if (thumbsFor === st.format) return; thumbsFor = st.format;
+    for (const [i, p] of presets.entries()) {
+      const cv = await drawCard(h, { ...st, ...presetFor(p, !!book.cover), custom: null, photo: null, size: st.size });
+      const t = presetBtns[i].firstChild; t.style.aspectRatio = `${cv.width} / ${cv.height}`;
+      const sm = document.createElement('canvas'); const k = 160 / cv.width; sm.width = 160; sm.height = Math.round(cv.height * k);
+      sm.getContext('2d').drawImage(cv, 0, 0, sm.width, sm.height); t.replaceChildren(sm);
+    }
+  };
+  // Şablon seçilince açık kontrollerin de güncellenmesi için: seg düğmeleri yeniden işaretlenir
+  const syncControls = () => dlgRef?.querySelectorAll('.share-seg').forEach(g => g._sync?.());
+  let dlgRef = null;
+
   const panels = {
     duzen: el('div', { class: 'share-panel' },
-      row('Biçim', seg(FORMATS, () => st.format, v => { st.format = v; })),
       row('Düzen', seg(LAYOUTS.filter(l => l.id !== 'kapak' || book.cover), () => st.layout, v => { st.layout = v; })),
       row('Hizalama', seg(ALIGNS, () => st.align, v => { st.align = v; }, { iconsOnly: true }))),
     renk: el('div', { class: 'share-panel', hidden: true },
@@ -639,10 +674,13 @@ export function openShareDialog(h) {
   } });
   const dlg = el('dialog', { class: 'dialog dialog-wide share-dialog' },
     el('div', { class: 'share-head' }, el('h2', {}, 'Alıntı kartı'), resetBtn),
-    preview, note, tabs, panels.duzen, panels.renk, panels.yazi,
+    preview, note,
+    el('div', { class: 'share-quick' }, presetBox, row('Biçim', seg(FORMATS, () => st.format, v => { st.format = v; }))),
+    el('details', { class: 'share-more' }, el('summary', {}, 'Özelleştir'), tabs, panels.duzen, panels.renk, panels.yazi),
     el('p', { class: 'muted small' }, canShareFiles ? 'Paylaş menüsünden WhatsApp, Instagram veya başka bir uygulamayı seçebilirsin. Seçimlerin bir sonraki kart için hatırlanır.' : 'Bu tarayıcı doğrudan paylaşımı desteklemiyor; kartı indirip istediğin yerde paylaşabilirsin. Seçimlerin bir sonraki kart için hatırlanır.'),
     el('div', { class: 'row-actions end sticky-actions' }, button('Kapat', { variant: 'ghost', onClick: () => dlg.close() }), dlBtn, shareBtn));
   dlg.addEventListener('close', () => { if (st.photo?.src?.startsWith('blob:')) URL.revokeObjectURL(st.photo.src); dlg.remove(); });
+  dlgRef = dlg;
   document.body.append(dlg);
   dlg.showModal();
   render();
