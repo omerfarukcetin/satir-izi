@@ -241,6 +241,9 @@ function rectCrop(c) {
   const cs = [at(1, 1), at(w - 2, 1), at(1, h - 2), at(w - 2, h - 2)];
   const bg = [0, 1, 2].map(k => cs.reduce((t, p) => t + p[k], 0) / 4);
   if (cs.some(p => Math.max(...p.map((v, k) => Math.abs(v - bg[k]))) > 18)) return null; // köşeler aynı zemin değil: düz kapak
+  // Yalnızca beyaz ya da siyah zemin (tanıtım görseli); krem/renkli kenarlı düz kapaklara dokunma
+  const white = Math.min(...bg) >= 240, black = Math.max(...bg) <= 20;
+  if (!white && !black) return null;
   // Kitabın kenarı keskin bir geçiştir; gölge ise yumuşak. Orta bölgedeki satır/sütunlarda en keskin geçişi bul.
   const L = (x, y) => { const p = at(x, y); return 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]; };
   const med = a => { const b = a.filter(v => v >= 0).sort((m, n) => m - n); return b.length ? b[b.length >> 1] : -1; };
@@ -256,6 +259,9 @@ function rectCrop(c) {
   let x0 = med(rows.map(y => edge(w, x => L(x, y), 0, w >> 1))), x1 = med(rows.map(y => edge(w, x => L(x, y), w - 1, w >> 1)));
   let y0 = med(cols.map(x => edge(h, y => L(x, y), 0, h >> 1))), y1 = med(cols.map(x => edge(h, y => L(x, y), h - 1, h >> 1)));
   if ([x0, x1, y0, y1].some(v => v < 0) || (x1 - x0) * (y1 - y0) < w * h * 0.2) return null;
+  // Kenarlar tutarlı olmalı: kitap zeminin içinde, her yandan belirgin boşlukla durmalı
+  const m = [x0 / w, (w - 1 - x1) / w, y0 / h, (h - 1 - y1) / h];
+  if (m.filter(v => v >= 0.02).length < 3) return null;
   const ix = Math.round((x1 - x0) * 0.03), iy = Math.round((y1 - y0) * 0.022);   // görseldeki yuvarlak köşe ve kenar çizgisi kalmasın
   x0 += ix; x1 -= ix; y0 += iy; y1 -= iy;
   const out = document.createElement('canvas'); out.width = x1 - x0; out.height = y1 - y0;
