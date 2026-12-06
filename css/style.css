@@ -1206,3 +1206,9 @@ dialog.dialog { max-width: 100vw; overflow-x: hidden; box-sizing: border-box; }
 .topic-dir { display: grid; gap: .8rem; }
 .topic-dir-cat { display: inline-flex; align-items: center; gap: .45rem; background: none; border: 0; padding: 0 0 .35rem; font: inherit; font-weight: 650; color: var(--ink); cursor: pointer; }
 .link-btn { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-align: left; }
+
+/* Mobilde yana kaymayı önle: ızgara öğeleri içeriklerinden geniş olmasın; konu çipleri alt satıra geçsin */
+.archive, .archive > *, .arc-dir > *, .arc-focus > *, .topic-dir, .topic-dir-g, .topic-tree > * { min-width: 0; max-width: 100%; }
+.topic-dir .chips, .arc-rel .chips { flex-wrap: wrap; overflow: visible; }
+.arc-search .btn { flex: none; white-space: nowrap; }
+.arc-tabs .chip-btn { flex: 1 1 auto; padding: .3rem .45rem; min-width: 0; }

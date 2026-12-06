@@ -269,6 +269,9 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.27.1
+- Bilgi Arşivim mobilde yana kaymıyor; konu çipleri alt satıra geçiyor, sekmeler sığıyor; listede olmayan konular da dizinde görünüyor.
+
 ### 3.27.0 — konu esaslı arşiv
 - Arşivin temeli konu başlıkları: kategori › ana konu (+ isteğe bağlı yan konu); etiketler isteğe bağlı, en çok 2.
 - Konu listesi (eşitlenir) ve Konular sayfası: ekle, yeniden adlandır, birleştir, taşı, sil.

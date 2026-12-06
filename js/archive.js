@@ -215,7 +215,15 @@ function topicMenu(name) {
 /** Konu dizini: kategoriye göre gruplu, sayılarıyla */
 function topicDir() {
   const kc = new Map(counts('konu').map(c => [foldKey(c.name), c.n]));
-  const groups = topicTree().map(g => ({ g, ts: g.t.map(t => ({ t, n: kc.get(foldKey(t)) || 0 })).filter(x => x.n).sort((a, b) => b.n - a.n) })).filter(x => x.ts.length);
+  const tree = topicTree().map(g => ({ c: g.c, t: [...g.t] }));
+  // Listede olmayan konular da alıntının kategorisi altında görünsün
+  const known = new Set(tree.flatMap(g => g.t.map(foldKey)));
+  for (const h of state.highlights) for (const t of h.topics || []) {
+    if (known.has(foldKey(t))) continue; known.add(foldKey(t));
+    const c = h.categories?.[0] || 'Diğer';
+    (tree.find(g => foldKey(g.c) === foldKey(c)) || (tree.push({ c, t: [] }), tree[tree.length - 1])).t.push(t);
+  }
+  const groups = tree.map(g => ({ g, ts: g.t.map(t => ({ t, n: kc.get(foldKey(t)) || 0 })).filter(x => x.n).sort((a, b) => b.n - a.n) })).filter(x => x.ts.length);
   if (!groups.length) return el('p', { class: 'muted small' }, 'Henüz konusu olan alıntı yok.');
   return el('div', { class: 'topic-dir' }, groups.map(({ g, ts }) => el('div', { class: `topic-dir-g cat-${catTone(g.c)}` },
     el('button', { type: 'button', class: 'topic-dir-cat', onclick: () => pick('kategori', g.c) }, el('span', { class: 'cat-dot' }), g.c),
