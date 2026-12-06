@@ -148,8 +148,21 @@ export const unlink = bookId => setProgress(bookId, { link: null });
 const RS_KEY = 'satir-izi-resurface';
 const fold = t => String(t || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i').trim();
 const conceptsOf = h => [...(h.topics || []), ...(h.tags || []).filter(t => !/^(t[üu]r)\//i.test(t))];
-export const quoteOfDay = (key = new Date().toISOString().slice(0, 10)) => withDb(async db => {
+/** Sefer'in "Günün satırı" konu seçimi için: kategori › konular (alıntı sayılarıyla) */
+export const topicList = () => withDb(async db => {
   const hl = await reqP(db.transaction('highlights').objectStore('highlights').getAll());
+  const g = new Map();
+  for (const h of hl) { const t = h.topics?.[0]; if (!t) continue; const c = h.categories?.[0] || 'Diğer';
+    const m = g.get(c) || g.set(c, new Map()).get(c); m.set(t, (m.get(t) || 0) + 1); }
+  return [...g].map(([c, m]) => ({ c, t: [...m].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n })) })).sort((a, b) => a.c.localeCompare(b.c, 'tr'));
+}, []);
+
+/** topics: seçili konu adları (boşsa tüm arşiv). Seçili konularda alıntı yoksa tüm arşivden seçilir. */
+export const quoteOfDay = (key = new Date().toISOString().slice(0, 10), topics = []) => withDb(async db => {
+  const all = await reqP(db.transaction('highlights').objectStore('highlights').getAll());
+  const want = new Set((Array.isArray(topics) ? topics : []).map(fold));
+  const inTopics = want.size ? all.filter(h => (h.topics || []).some(t => want.has(fold(t)))) : [];
+  const hl = inTopics.length ? inTopics : all;
   if (!hl.length) return null;
   let log = {};
   try { log = JSON.parse(localStorage.getItem(RS_KEY) || '{}') || {}; } catch { log = {}; }

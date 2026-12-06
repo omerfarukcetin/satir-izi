@@ -275,6 +275,11 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.34.0 — özetlerde konular, Günün satırı konuları
+- Haftalık/aylık özette “Konular”: o dönem en çok hangi konularda alıntı kaydettiğin (çubuklu, konu sayfasına bağlı; Markdown’a da girer).
+- Sefer › Ayarlar › Görünüm › Günün satırı › Konular: Günün satırı yalnızca seçtiğin konulardan gelir (boşsa tüm arşiv;
+  seçili konularda alıntı yoksa tüm arşivden).
+
 ### 3.33.0 — Gelişmiş ayarlar, konuya sor
 - Ayarlar: sık kullanılanlar üstte (hesap, görünüm, yapay zekâ, özetler, yedek); tarama, Sefer bağlantısı, depolama,
   gizlilik ve verileri silme “Gelişmiş” altında katlı. Sefer içinde başlık “Satır İzi ayarları”.

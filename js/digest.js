@@ -179,6 +179,13 @@ export async function digestsView() {
     el('p', { class: 'muted small' }, canAI() ? 'Her özet 1 Gemini isteği harcar ve bir kez hazırlanır. Anahtar ya da internet yoksa yalnızca rakamlar ve seçilen alıntılar hazırlanır.' : 'Gemini anahtarı olmadığı için özetlerde yalnızca rakamlar ve cihazın seçtiği alıntılar olur. Değerlendirme için Ayarlar’dan anahtar ekleyebilirsin.'));
 }
 
+/** Dönemin konu dağılımı (cihazda hesaplanır; eski özetlerde de görünür) */
+function topicDist(p) {
+  const m = new Map();
+  for (const h of periodItems(p).highlights) for (const t of (h.topics || []).slice(0, 1)) m.set(t, (m.get(t) || 0) + 1);
+  return [...m].sort((a, b) => b[1] - a[1]).slice(0, 8);
+}
+
 // ---------- Özet ayrıntısı ----------
 export async function digestView({ parts = [] } = {}) {
   const p = periodById(parts[1]);
@@ -209,6 +216,10 @@ export async function digestView({ parts = [] } = {}) {
     el('div', { class: 'chips seg' }, d.ai?.themes?.length
       ? d.ai.themes.map(t => el('span', { class: 'tag' }, t.title, el('span', { class: 'muted' }, ` ${t.refs.length}`)))
       : L.tags.map(([n, c]) => el('a', { class: 'tag', href: `#/alintilar?etiket=${encodeURIComponent(n)}` }, `#${n} ${c}`)))) : null;
+  const dist = topicDist(p), max = dist[0]?.[1] || 1;
+  const topicsBlock = dist.length ? el('div', { class: 'dg-block' }, el('h2', {}, 'Konular'),
+    el('div', { class: 'dg-topics card' }, dist.map(([t, n]) => el('a', { class: 'dg-topic', href: `#/arsiv?konu=${encodeURIComponent(t)}` },
+      el('span', { class: 'dg-topic-name' }, t), el('span', { class: 'dg-topic-bar' }, el('i', { style: `width:${Math.max(8, Math.round(n / max * 100))}%` })), el('span', { class: 'dg-topic-n' }, String(n)))))) : null;
   const books = L.books.length ? el('div', { class: 'dg-block' }, el('h2', {}, 'Kitaplar'),
     L.books.map(b => { const bk = bookById(b.id); if (!bk) return null; const a = aiBook.get(b.id);
       return el('div', { class: 'card dg-book' },
@@ -238,7 +249,7 @@ export async function digestView({ parts = [] } = {}) {
 
   return el('section', { class: 'digest' }, head, tiles, overview,
     finishedOnly.length ? el('p', { class: 'muted small' }, 'Bu dönemde bitirdiğin: ' + finishedOnly.map(bookName).join(', ')) : null,
-    pickBlock, themes, books, remBlock, foot);
+    pickBlock, topicsBlock, themes, books, remBlock, foot);
 }
 function tile(n, label) { return el('div', { class: 'stat' }, el('strong', {}, String(n)), el('span', {}, label)); }
 
@@ -247,6 +258,8 @@ export function toMarkdown(p, d) {
   for (const o of d.ai?.overview || []) out.push(o.text, '');
   const picks = d.pick.map(hlById).filter(Boolean);
   if (picks.length) { out.push('## Bu dönemin satırları', ''); for (const h of picks) out.push(`> ${h.text}`, `> — ${bookById(h.bookId)?.title || ''}${h.page ? `, s. ${h.page}` : ''}`, ''); }
+  const dist = topicDist(p);
+  if (dist.length) out.push('## Konular', '', ...dist.map(([t, n]) => `- ${t}: ${n}`), '');
   if (d.ai?.themes?.length) out.push('## Temalar', '', ...d.ai.themes.map(t => `- ${t.title}`), '');
   if (L.books.length) {
     out.push('## Kitaplar', '');
