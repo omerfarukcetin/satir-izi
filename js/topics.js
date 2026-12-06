@@ -6,7 +6,7 @@ import { state } from './store.js';
 import { refresh } from './router.js';
 import { button, iconButton } from './ui.js';
 import { foldKey } from './gemini.js';
-import { topicTree, hasTree, migrationPlan, runMigration, editTopic, addTopicToTree, saveCategories, allCategories, catTone, titleTopic } from './classify.js';
+import { topicTree, hasTree, migrationPlan, runMigration, editTopic, addTopicToTree, saveCategories, allCategories, catTone, titleTopic, allPersons, setPersonTopics, addPerson, editPerson, cleanPerson } from './classify.js';
 import { downloadBackup } from './backup.js';
 import { askName } from './tags.js';
 
@@ -135,4 +135,61 @@ export function topicsPanel({ onEditCategories } = {}) {
     el('div', { class: 'row-actions' },
       button('Kategori ekle', { small: true, variant: 'ghost', icon: 'plus', onClick: addCat }),
       onEditCategories ? button('Kategorileri düzenle', { small: true, variant: 'ghost', icon: 'edit', onClick: onEditCategories }) : null));
+}
+
+/** Şahsiyetler: bağlı oldukları kategoriye göre gruplu; her birinin bağlı konuları; ⋯ ile düzenle */
+export function personsPanel() {
+  const list = allPersons();
+  const order = topicTree().map(g => g.c);
+  const groups = new Map();
+  for (const p of list) (groups.get(p.c) || groups.set(p.c, []).get(p.c)).push(p);
+  const cats = [...groups.keys()].sort((a, b) => ((order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99)) || compareTr(a, b));
+  const linkTopics = async p => {
+    const cur = new Set(p.topics.filter(x => x.linked).map(x => foldKey(x.t)));
+    const boxes = [];
+    const body = el('div', { class: 'mig-tree' }, topicTree().filter(g => g.t.length).map(g => el('details', { class: 'mig-cat', open: g.t.some(t => cur.has(foldKey(t))) || foldKey(g.c) === foldKey(p.c) },
+      el('summary', {}, el('span', { class: `cat-dot cat-${catTone(g.c)}` }), g.c),
+      el('div', { class: 'person-topics' }, g.t.map(t => { const b = el('input', { type: 'checkbox', checked: cur.has(foldKey(t)) }); boxes.push([t, b]); return el('label', { class: 'check' }, b, el('span', {}, t)); })))));
+    const dlg = el('dialog', { class: 'dialog dialog-wide' }, el('h2', {}, `${p.name}: bağlı konular`),
+      el('p', { class: 'muted small' }, 'Alıntılarında geçen konular kendiliğinden bağlanır; burada bunlara ek olarak bağlamak istediklerini seç.'),
+      body,
+      el('div', { class: 'row-actions end' }, button('Vazgeç', { onClick: () => dlg.close() }),
+        button('Kaydet', { variant: 'primary', icon: 'check', onClick: async () => { await setPersonTopics(p.name, boxes.filter(([, b]) => b.checked).map(([t]) => t)); dlg.close(); toast('Kaydedildi.'); refresh(); } })));
+    dlg.addEventListener('close', () => dlg.remove()); document.body.append(dlg); dlg.showModal();
+  };
+  const menu = p => async () => {
+    const v = await choiceDialog({ title: p.name, message: `${p.n} alıntı`, options: [
+      { value: 'open', label: 'Şahsiyet sayfası', description: 'Alıntıları ve bağlı konuları' },
+      { value: 'link', label: 'Konulara bağla' },
+      { value: 'rename', label: 'Yeniden adlandır' },
+      { value: 'merge', label: 'Başka şahsiyetle birleştir', description: 'Aynı kişinin farklı yazımları için' },
+      { value: 'delete', label: 'Şahsiyeti kaldır', description: 'Alıntılar silinmez', danger: true },
+    ] });
+    if (!v) return;
+    if (v === 'open') { location.hash = `#/arsiv?kisi=${encodeURIComponent(p.name)}`; return; }
+    if (v === 'link') return linkTopics(p);
+    let to = null;
+    if (v === 'rename') { to = await askName('Yeniden adlandır', p.name, ''); if (!to?.trim() || to.trim() === p.name) return; }
+    else if (v === 'merge') { to = await choiceDialog({ title: `“${p.name}” kime katılsın?`, options: list.filter(x => x !== p).map(x => ({ value: x.name, label: x.name, description: `${x.n} alıntı` })) }); if (!to) return; }
+    else if (!await confirmDialog({ title: `“${p.name}” kaldırılsın mı?`, message: 'Şahsiyet alıntılardan ve listeden kaldırılır.', confirmLabel: 'Kaldır', danger: true })) return;
+    const n = await editPerson(p.name, to);
+    toast(n ? `${n} alıntı güncellendi.` : 'Kaydedildi.'); refresh();
+  };
+  const add = async () => {
+    const name = await askName('Şahsiyet ekle', '', 'Ör. II. Abdülhamid, Fatih Sultan Mehmed, İmam Gazâlî');
+    if (!name?.trim()) return;
+    if (!await addPerson(name)) { toast('Bu şahsiyet zaten listede.'); return; }
+    const p = allPersons().find(x => foldKey(x.name) === foldKey(cleanPerson(name)));
+    if (p) linkTopics(p); else refresh();
+  };
+  return el('div', { class: 'topic-tree' },
+    list.length ? cats.map(c => el('details', { class: `topic-cat cat-${catTone(c)}`, open: true },
+      el('summary', {}, el('span', { class: 'cat-dot' }), el('span', { class: 'topic-cat-name' }, c), el('span', { class: 'muted small' }, `${groups.get(c).length} şahsiyet`)),
+      el('div', { class: 'topic-lines' }, groups.get(c).map(p => el('div', { class: 'topic-line person-line' },
+        el('a', { href: `#/arsiv?kisi=${encodeURIComponent(p.name)}` }, el('span', {}, p.name),
+          p.topics.length ? el('small', { class: 'muted person-sub' }, p.topics.slice(0, 3).map(x => x.t).join(' · ')) : null),
+        el('span', { class: 'tag-line-count' }, String(p.n)),
+        iconButton('more', `${p.name} için işlemler`, menu(p)))))))
+      : el('p', { class: 'muted small' }, 'Henüz şahsiyet yok. Alıntı düzenlerken Şahsiyetler alanına yazabilir ya da buradan ekleyebilirsin.'),
+    el('div', { class: 'row-actions' }, button('Şahsiyet ekle', { small: true, variant: 'ghost', icon: 'plus', onClick: add })));
 }

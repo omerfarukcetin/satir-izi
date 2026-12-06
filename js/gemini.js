@@ -357,7 +357,7 @@ Verilen KONU_SOZLUGU kategori → konular listesidir. Her alıntı için:
 5. yeni_konu: Yalnızca sözlükte alıntıya uyan konu YOKSA, sözlüğe eklenmesi için kısa (1-3 kelime), temel ve tekrar kullanılabilir bir konu başlığı öner (ör. "Sabır", "Çocuk Eğitimi", "Osmanlı Devleti"). Sözlükte uygun konu varsa "" bırak. Çok dar ya da tek alıntıya özgü başlık önerme.
 6. etiketler: İSTEĞE BAĞLI, en fazla 2. Yalnızca alıntıda konu başlığının karşılamadığı ayırt edici, özgün bir kavram varsa yaz (ör. "kanaat", "Abdülhamid dönemi", "medeniyet krizi"). Çoğu alıntıda etiket gerekmez; boş liste normaldir. Konuyu ya da kategoriyi etiket olarak tekrarlama. MEVCUT_ETİKETLER'de anlamca uygun olan varsa aynen kullan; eş anlamlı etiket üretme.
 7. tur: öğüt, tespit, bilgi, tanım, eleştiri, sorgulama, deneyim veya anlatı (1 tane).
-8. kisiler: Alıntıda adı geçen ya da sözü aktarılan gerçek kişiler; yoksa boş liste. Peygamberler ve sahabe "Hz." ile (Hz. Ömer); âlimler yaygın adıyla (İmam Gazâlî, Mevlânâ). MEVCUT_KİŞİLER'deki yazımı aynen kullan. "Allah" kişi değildir. Kitabın yazarını yalnızca alıntıda ondan söz ediliyorsa yaz.
+8. kisiler (şahsiyetler): Alıntıda adı geçen, sözü aktarılan ya da alıntının hakkında olduğu gerçek kişiler; yoksa boş liste. Alıntı ondan unvanıyla söz ediyorsa (Hakan, Padişah, Halife, Sultan) ve kim olduğu metinden anlaşılıyorsa onu da yaz. Alıntı bir şahsiyet hakkında olsa bile konuyu yine sözlükten, onun bağlı olduğu konudan seç (ör. II. Abdülhamid hakkındaki alıntı → Tarih ve Medeniyet › Osmanlı Devleti, kisiler: ["II. Abdülhamid"]); şahsiyeti konu, yeni konu ya da etiket yapma. Hükümdarlar sıra numarasıyla (II. Abdülhamid, Fatih Sultan Mehmed). Peygamberler ve sahabe "Hz." ile (Hz. Ömer); âlimler yaygın adıyla (İmam Gazâlî, Mevlânâ). MEVCUT_KİŞİLER'deki yazımı aynen kullan. "Allah" kişi değildir. Kitabın yazarını yalnızca alıntıda ondan söz ediliyorsa yaz.
 
 Kurallar:
 - Alıntıyı kelimelerine göre değil, taşıdığı anlam ve vermek istediği mesaja göre analiz et.
@@ -468,8 +468,12 @@ export async function classifyQuotes({ items, known = {}, signal }) {
     const kind = KINDS.includes(lc(r.tur)) ? lc(r.tur) : '';
     const persons = [...new Set((Array.isArray(r.kisiler) ? r.kisiler : []).map(x => String(x || '').replace(/\s+/g, ' ').replace(/[/#]/g, '').trim().slice(0, 50))
       .filter(x => x && !/^allah(u teala)?$/i.test(x)).map(x => personOf.get(foldKey(x)) || x))].slice(0, 4);
+    // Şahsiyet adı etiket ya da yeni konu olarak da gelmişse at
+    const pk = new Set(persons.map(foldKey));
+    for (let i = tags.length - 1; i >= 0; i--) if (pk.has(foldKey(tags[i]))) tags.splice(i, 1);
+    const nt2 = newTopic && pk.has(foldKey(newTopic.t)) ? null : newTopic;
     out.set(r.id, {
-      categories, topics, newTopic, kind, idea: fixYarat(String(r.ana_fikir || '').trim()).slice(0, 500),
+      categories, topics, newTopic: nt2, kind, idea: fixYarat(String(r.ana_fikir || '').trim()).slice(0, 500),
       tags: [...tags, ...persons.map(x => `kişi/${x}`)],
       fresh: { tags: freshG.filter(t => tags.includes(t)) },
     });

@@ -66,6 +66,12 @@ Canlı adres: https://omerfarukcetin.github.io/satir-izi/
 - **Yapay zekâ ile sınıflandırma:** konuyu yalnızca konu listesinden seçer; uygun konu yoksa “yeni konu” önerir —
   kartta “yeni konu” diye işaretlenir, onaylarsan listeye eklenir. Etiketler isteğe bağlıdır (en çok 2), yalnızca
   konunun karşılamadığı ayırt edici kavramlar için. Öneriler onaylanmadan kaydedilmez.
+- **Şahsiyetler:** alıntıda adı geçen ya da alıntının hakkında olduğu kişiler (II. Abdülhamid, İmam Gazâlî…) ayrı
+  tutulur: düzenleme penceresinde ayrı “Şahsiyetler” alanı, kartta kişi simgeli satır, Konular sayfasında “Şahsiyetler”
+  sekmesi (kategoriye göre gruplu). Şahsiyet konulara bağlanır: alıntılarında geçen konular kendiliğinden, istenenler
+  elle (“Konulara bağla”). Konu sayfasında o konunun şahsiyetleri, şahsiyet sayfasında bağlı konuları görünür.
+  Yeniden adlandırma, aynı kişinin farklı yazımlarını birleştirme ve kaldırma vardır. Yapay zekâ şahsiyeti konu ya da
+  etiket yapmaz; alıntı bir şahsiyet hakkındaysa konuyu onun bağlı olduğu konudan seçer (ör. Osmanlı Devleti).
 - **Konu düzenine geçiş (bir kez):** Bilgi Arşivim’de “Önizle” ile ne değişeceği gösterilir: “Din ve Maneviyat” ve
   “Ahlak ve Değerler” → Din ve Ahlak, “Psikoloji” → Zihin ve Beyin; alıntılardaki konular listeye katılır; etiketler
   silinir (kişiler ve notlardaki #etiketler kalır). Önce yedek indirme düğmesi vardır; onaylamadan hiçbir şey değişmez.
@@ -268,6 +274,11 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 - Köprünün dışa açtığı işlevler değiştirilirken Sefer’deki çağrılar da güncellenmelidir.
 
 ## Sürüm geçmişi
+
+### 3.28.0 — Şahsiyetler
+- Şahsiyetler ayrı bölüm: düzenleyicide ayrı alan, kartta ayrı satır, Konular sayfasında sekme; şahsiyetler konulara bağlanır.
+- Konu sayfasında şahsiyetler, şahsiyet sayfasında bağlı konular; yeniden adlandır / birleştir / kaldır.
+- Yapay zekâ unvanla anılan kişiyi (Hakan, Padişah) tanır; şahsiyet adını konu ya da etiket yapmaz.
 
 ### 3.27.1
 - Bilgi Arşivim mobilde yana kaymıyor; konu çipleri alt satıra geçiyor, sekmeler sığıyor; listede olmayan konular da dizinde görünüyor.

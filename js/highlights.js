@@ -7,7 +7,7 @@ import { refresh } from './router.js';
 import { button, pageHeader, emptyState, highlightCard, field, select } from './ui.js';
 import { tagInput, hasTag } from './tags.js';
 import { getSugg, setSugg } from './tagsugg.js';
-import { allCategories, vocabulary, analyzeOne, textHash, KINDS, findTopic, addTopicToTree, titleTopic, topicTree } from './classify.js';
+import { allCategories, vocabulary, analyzeOne, textHash, KINDS, findTopic, addTopicToTree, titleTopic, topicTree, cleanPerson } from './classify.js';
 import { hasApiKey, foldKey } from './gemini.js';
 import { wikiButton, relatedEditor, syncBacklinks } from './links.js';
 import { saveNote } from './store.js';
@@ -28,7 +28,10 @@ export function openHighlightEditor(h) {
     const sg = h.id ? getSugg(h.id) : null;
     const base = (h.categories?.length || h.topics?.length) ? h : (sg || {});
     const voc = vocabulary();
-    const tags = tagInput([...(h.tags || []), ...(base === sg ? (sg.tags || []) : [])]);
+    const isP = t => /^ki[şs]i\//i.test(t);
+    const allTags = [...(h.tags || []), ...(base === sg ? (sg.tags || []) : [])];
+    const tags = tagInput(allTags.filter(t => !isP(t)));
+    const persons = tagInput(allTags.filter(isP).map(t => t.replace(/^ki[şs]i\//i, '')), { pool: voc.persons, listId: 'person-suggest', placeholder: 'Şahsiyet adı yaz, Enter’a bas', label: 'Şahsiyet ekle', max: 6, quick: 6, mark: '' });
     const topics = tagInput((base.topics || []).slice(0, 2), { pool: voc.topics, listId: 'topic-suggest', placeholder: 'Ana konu (sonra isteğe bağlı yan konu)', label: 'Konu ekle', max: 2, quick: 6 });
     const cats = allCategories();
     const mainCat = el('select', { 'aria-label': 'Ana kategori' }, el('option', { value: '' }, '— seçilmedi —'), cats.map(c => el('option', { value: c }, c)));
@@ -47,7 +50,7 @@ export function openHighlightEditor(h) {
           const r = await analyzeOne({ id: h.id, text: text.value, comment: comment.value, bookId: h.bookId });
           if (!r) { suggOut.textContent = 'Sonuç gelmedi.'; return; }
           if (r.categories[0]) mainCat.value = r.categories[0];
-          r.topics.forEach(t => topics.add(t)); if (!r.topics.length && r.newTopic) topics.add(r.newTopic.t); r.tags.forEach(t => tags.add(t));
+          r.topics.forEach(t => topics.add(t)); if (!r.topics.length && r.newTopic) topics.add(r.newTopic.t); r.tags.forEach(t => (isP(t) ? persons.add(t.replace(/^ki[şs]i\//i, '')) : tags.add(t)));
           if (r.kind) kind.value = r.kind;
           if (r.idea) ideaBox.value = r.idea;
           suggOut.textContent = 'Öneriler alanlara yerleştirildi; istediğini değiştir.';
@@ -79,7 +82,7 @@ export function openHighlightEditor(h) {
       try {
         [result] = await saveHighlights([{
           ...h, text: t, page: page.value.trim(), markType: mark.value,
-          comment: comment.value, idea: ideaBox.value.trim(), tags: tags.get().map(x => /^ki[şs]i\//i.test(x) ? x : x.split('/').pop().trim()).filter(Boolean), favorite: fav.checked,
+          comment: comment.value, idea: ideaBox.value.trim(), tags: [...tags.get().map(x => isP(x) ? x : x.split('/').pop().trim()), ...persons.get().map(cleanPerson).filter(Boolean).map(x => 'kişi/' + x)].filter(Boolean), favorite: fav.checked,
           categories: mainCat.value ? [mainCat.value] : [], topics: [...new Set(tps)].slice(0, 2), kind: kind.value,
           ...(mainCat.value || tps.length ? { aiv: textHash(t) } : {}), links: related.get(),
           source: h.source || 'manuel',
@@ -101,6 +104,7 @@ export function openHighlightEditor(h) {
       el('fieldset', { class: 'cls-fieldset' }, el('legend', {}, 'Sınıflandırma'), suggestRow,
         el('div', { class: 'grid-2' }, field('Ana kategori', mainCat), field('Alıntı türü', kind)),
         el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Konu'), topics.root, el('span', { class: 'field-hint' }, 'İlki ana konu, ikincisi isteğe bağlı yan konu. Listede olmayan konu yazarsan konu listene eklenir.')),
+        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Şahsiyetler'), persons.root, el('span', { class: 'field-hint' }, 'Alıntıda adı geçen ya da alıntının hakkında olduğu kişiler (ör. II. Abdülhamid).')),
         el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Etiketler (isteğe bağlı)'), tags.root),
         field('Ana fikir', ideaBox)),
       el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'İlgili alıntılar ve notlar'), related.root),

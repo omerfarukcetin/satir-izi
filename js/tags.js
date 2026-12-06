@@ -7,7 +7,7 @@ import { pageHeader, emptyState, button, iconButton } from './ui.js';
 import { refresh } from './router.js';
 import { suggestTagMerges, hasApiKey, foldKey } from './gemini.js';
 import { isOnline } from './utils.js';
-import { topicsPanel } from './topics.js';
+import { topicsPanel, personsPanel } from './topics.js';
 const tagTab = { v: 'konu' };
 
 
@@ -48,7 +48,7 @@ export function hasTag(item, tag, textField) {
 }
 
 /** Çipli etiket girişi. { root, get() } */
-export function tagInput(initial = [], { pool = null, listId = 'tag-suggest', placeholder = 'Etiket yaz, Enter’a bas', label = 'Etiket ekle', max = 20, quick = 10 } = {}) {
+export function tagInput(initial = [], { pool = null, listId = 'tag-suggest', placeholder = 'Etiket yaz, Enter’a bas', label = 'Etiket ekle', max = 20, quick = 10, mark = '#' } = {}) {
   let tags = [...new Set(initial.map(cleanTag).filter(Boolean))];
   const chips = el('div', { class: 'tag-chips' });
   const input = el('input', { placeholder, 'aria-label': label, list: listId });
@@ -58,7 +58,7 @@ export function tagInput(initial = [], { pool = null, listId = 'tag-suggest', pl
   const has = t => tags.some(x => tagKey(x) === tagKey(t));
   const add = t => { const c = cleanTag(t); if (c && !has(c) && tags.length < max) tags.push(c); input.value = ''; draw(); };
   const draw = () => {
-    chips.replaceChildren(...tags.map((t, i) => el('span', { class: 'tag tag-edit' }, '#' + t,
+    chips.replaceChildren(...tags.map((t, i) => el('span', { class: 'tag tag-edit' + (mark ? '' : ' tag-person') }, mark + t,
       el('button', { type: 'button', 'aria-label': `${t} etiketini kaldır`, onclick: () => { tags.splice(i, 1); draw(); } }, icon('x', { size: 12 })))), input);
     // Hızlı seçim: en çok kullandığın etiketler (genel hazır liste yerine); yazınca sözlükten tamamlanır
     sugg.replaceChildren(...used.filter(t => !has(t)).slice(0, quick).map(t => el('button', { type: 'button', class: 'chip-btn chip-sm', onclick: () => add(t) }, '+ ' + t)));
@@ -195,9 +195,12 @@ async function maintainTags(btn) {
 
 export function tagsView({ params } = {}) {
   // İki sekme: Konular (esas) ve Etiketler (isteğe bağlı)
-  if (params?.has('sekme')) tagTab.v = params.get('sekme') === 'etiket' ? 'etiket' : 'konu';
-  const tabs = el('div', { class: 'arc-tabs', role: 'tablist' }, [['konu', 'Konular'], ['etiket', 'Etiketler']].map(([k, label]) =>
+  if (params?.has('sekme')) tagTab.v = ['etiket', 'sahsiyet'].includes(params.get('sekme')) ? params.get('sekme') : 'konu';
+  const tabs = el('div', { class: 'arc-tabs', role: 'tablist' }, [['konu', 'Konular'], ['sahsiyet', 'Şahsiyetler'], ['etiket', 'Etiketler']].map(([k, label]) =>
     el('button', { type: 'button', class: 'chip-btn', role: 'tab', 'aria-pressed': String(tagTab.v === k), onclick: () => { tagTab.v = k; refresh(); } }, label)));
+  if (tagTab.v === 'sahsiyet') return el('section', {},
+    pageHeader('Konular', { back: '#/arsiv', subtitle: 'Şahsiyetler ve bağlı oldukları konular' }),
+    tabs, personsPanel());
   if (tagTab.v === 'konu') return el('section', {},
     pageHeader('Konular', { back: '#/arsiv', subtitle: 'Arşivinin temeli: kategori › konu', actions: [button('Harita', { icon: 'graph', small: true, href: '#/harita' })] }),
     tabs,

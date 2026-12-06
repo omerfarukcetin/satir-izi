@@ -7,15 +7,15 @@ import { refresh } from './router.js';
 import { button, pageHeader, emptyState, highlightCard } from './ui.js';
 import { askArchive, hasApiKey, foldKey } from './gemini.js';
 import { selectItems, renderAnswer } from './ask.js';
-import { allCategories, pendingCount, analyzeAll, autoTagOn, isClassified, saveCategories, applySuggestion, catTone, topicTree, findTopic, editTopic } from './classify.js';
+import { allCategories, pendingCount, analyzeAll, autoTagOn, isClassified, saveCategories, applySuggestion, catTone, topicTree, findTopic, editTopic, allPersons, findPerson } from './classify.js';
 import { migrationBanner } from './topics.js';
 import { getSugg } from './tagsugg.js';
 import { setSetting } from './database.js';
 import { openHighlightEditor } from './highlights.js';
 import { askName } from './tags.js';
 
-const TYPES = { kategori: 'Kategori', konu: 'Konu', etiket: 'Etiket', kisi: 'Kişi' };
-const PLURAL = { kategori: 'Kategoriler', konu: 'Konular', etiket: 'Etiketler', kisi: 'Kişiler' };
+const TYPES = { kategori: 'Kategori', konu: 'Konu', kisi: 'Şahsiyet', etiket: 'Etiket' };
+const PLURAL = { kategori: 'Kategoriler', konu: 'Konular', kisi: 'Şahsiyetler', etiket: 'Etiketler' };
 const view = { tab: 'konu', f: null, q: '', summary: null, limit: 40 };   // f: { type, value }
 
 const isMeta = t => /^(t[üu]r|ki[şs]i)\//i.test(t);
@@ -291,9 +291,17 @@ export function archiveView({ params } = {}) {
   // Üst kısım: filtre seçiliyse filtre başlığı + ilişkili kavramlar + yapay zekâ; değilse sekmeli dizin ve istatistikler
   let top;
   if (f && f.type !== 'onay') {
-    const rel = relatedOf(f, base).filter(r => f.type !== 'kategori' || r.type !== 'konu');
+    const rel = relatedOf(f, base).filter(r => !['kategori', 'kisi'].includes(f.type) || r.type !== 'konu');
     const catTopics = f.type === 'kategori' ? counts('konu', base).filter(c => c.n) : [];
     const ft = f.type === 'konu' ? findTopic(f.value) : null;
+    // Konu ve kategori sayfasında: bu alıntılardaki ve konuya elle bağlanmış şahsiyetler; şahsiyet sayfasında: bağlı konular
+    const people = f.type === 'konu' || f.type === 'kategori' ? (() => {
+      const m = new Map();
+      for (const h of base) for (const n of valuesOf(h, 'kisi')) { const e = m.get(foldKey(n)) || { name: n, n: 0 }; e.n++; m.set(foldKey(n), e); }
+      if (f.type === 'konu') for (const p of allPersons()) if (!m.has(foldKey(p.name)) && p.topics.some(x => x.linked && foldKey(x.t) === foldKey(f.value))) m.set(foldKey(p.name), { name: p.name, n: 0 });
+      return [...m.values()].sort((a, b) => b.n - a.n).slice(0, 12);
+    })() : [];
+    const pTopics = f.type === 'kisi' ? (findPerson(f.value)?.topics || []) : [];
     top = el('div', { class: 'arc-focus' },
       el('div', { class: 'arc-focus-head' },
         ft ? el('button', { type: 'button', class: `muted small link-btn cat-${catTone(ft.c)}`, onclick: () => pick('kategori', ft.c) }, ft.c + ' ›') : el('span', { class: 'muted small' }, TYPES[f.type]),
@@ -302,6 +310,10 @@ export function archiveView({ params } = {}) {
         el('div', { class: 'row-actions' },
           f.type === 'konu' ? button('', { small: true, variant: 'ghost', icon: 'more', title: 'Konuyu düzenle', onClick: topicMenu(f.value) }) : null,
           button('Tümü', { small: true, variant: 'ghost', icon: 'x', onClick: () => { view.f = null; location.hash = '#/arsiv'; } }))),
+      people.length ? el('div', { class: 'arc-rel' }, el('span', { class: 'sg-label' }, 'Şahsiyetler'),
+        el('div', { class: 'chips' }, people.map(p => el('button', { type: 'button', class: 'chip-btn chip-sm chip-person', onclick: () => pick('kisi', p.name) }, p.name, p.n ? el('small', {}, ' ' + p.n) : null)))) : null,
+      pTopics.length ? el('div', { class: 'arc-rel' }, el('span', { class: 'sg-label' }, 'Bağlı konular'),
+        el('div', { class: 'chips' }, pTopics.map(x => el('button', { type: 'button', class: 'chip-btn chip-sm', onclick: () => pick('konu', x.t) }, x.t, x.n ? el('small', {}, ' ' + x.n) : null)))) : null,
       catTopics.length ? el('div', { class: 'arc-rel' }, el('span', { class: 'sg-label' }, 'Konular'),
         el('div', { class: 'chips' }, catTopics.map(c => el('button', { type: 'button', class: 'chip-btn chip-sm', onclick: () => pick('konu', c.name) }, c.name, el('small', {}, ' ' + c.n))))) : null,
       rel.length ? el('div', { class: 'arc-rel' }, el('span', { class: 'sg-label' }, 'İlişkili'),
@@ -326,6 +338,7 @@ export function archiveView({ params } = {}) {
       el('div', { class: 'arc-dir card' }, tabs, view.tab === 'kategori' ? catCards() : view.tab === 'konu' ? topicDir() : bars(list, view.tab, { max: 12 }),
         view.tab === 'etiket' ? el('a', { class: 'muted small', href: '#/etiketler?sekme=etiket' }, 'Etiketleri düzenle, birleştir →') : null,
         view.tab === 'konu' ? el('a', { class: 'muted small', href: '#/etiketler' }, 'Konu listesini düzenle →') : null,
+        view.tab === 'kisi' ? el('a', { class: 'muted small', href: '#/etiketler?sekme=sahsiyet' }, 'Şahsiyetleri düzenle, konulara bağla →') : null,
         view.tab === 'kategori' ? button('Kategorileri düzenle', { small: true, variant: 'ghost', icon: 'edit', onClick: editCategories }) : null),
       el('div', { class: 'arc-stats' },
         el('div', { class: 'arc-stat card' }, el('h3', {}, 'En çok okuduğun konular'), bars(counts('konu'), 'konu', { max: 5 })),

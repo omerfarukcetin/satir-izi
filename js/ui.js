@@ -183,11 +183,15 @@ function classBlock(h) {
         el('a', { class: i ? 'cls-side' : 'cls-topic', href: `#/arsiv?konu=${encodeURIComponent(t)}` }, cap(t))]).flat(),
       !cat && !topics.length ? el('span', { class: 'muted' }, 'Konu yok') : null),
     h.kind ? el('span', { class: 'cls-kind' }, cap(h.kind)) : null) : null;
-  const chips = tags.length ? el('div', { class: 'tags' }, tags.map(t => {
-    const person = /^ki[şs]i\//i.test(t);
-    return el('a', { class: 'tag' + (person ? ' tag-person' : ''), href: `#/alintilar?etiket=${encodeURIComponent(t)}` }, (person ? '' : '#') + cap(person ? t.replace(/^ki[şs]i\//i, '') : t));
-  })) : null;
-  return row || chips ? el('div', { class: 'hl-class' }, row, chips) : null;
+  const isP = t => /^ki[şs]i\//i.test(t);
+  const people = tags.filter(isP).map(t => t.replace(/^ki[şs]i\//i, ''));
+  const rowP = people.length ? el('div', { class: 'cls-row cls-people' }, icon('user', { size: 18 }),
+    el('span', { class: 'cls-path' }, people.map((p, i) => [i ? el('span', { class: 'cls-sep', 'aria-hidden': 'true' }, ' · ') : null,
+      el('a', { class: 'cls-person', href: `#/arsiv?kisi=${encodeURIComponent(p)}` }, p)]).flat())) : null;
+  const plain = tags.filter(t => !isP(t));
+  const chips = plain.length ? el('div', { class: 'tags' }, plain.map(t =>
+    el('a', { class: 'tag', href: `#/alintilar?etiket=${encodeURIComponent(t)}` }, '#' + cap(t)))) : null;
+  return row || rowP || chips ? el('div', { class: 'hl-class' }, row, rowP, chips) : null;
 }
 
 export function relatedBlock(id) {

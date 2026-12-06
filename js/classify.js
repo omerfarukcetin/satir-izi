@@ -21,6 +21,7 @@ export async function loadCategories() {
   const v = await getSetting('categories', null);
   cats = Array.isArray(v) && v.length ? v.filter(x => typeof x === 'string' && x.trim()) : [...CATEGORIES];
   await loadTree();   // başka cihazdan gelen konu sözlüğü de
+  await loadPersons();
   return cats;
 }
 loadCategories().catch(() => {});
@@ -182,7 +183,7 @@ export function vocabulary() {
     tree: topicTree(),
     topics: [...new Set([...topicTree().flatMap(g => g.t), ...count(h => h.topics || [])])],
     tags: count(h => (h.tags || []).filter(t => !isMeta(t))),
-    persons: count(h => (h.tags || []).filter(t => /^ki[şs]i\//i.test(t)).map(t => t.replace(/^ki[şs]i\//i, ''))),
+    persons: [...new Set([...count(h => (h.tags || []).filter(t => /^ki[şs]i\//i.test(t)).map(t => t.replace(/^ki[şs]i\//i, ''))), ...plinks.map(p => p.n)])],
   };
 }
 
@@ -312,3 +313,61 @@ async function fixIdeas() {
   await setSetting('ideaYarat1', true);
 }
 export { KINDS };
+
+// ---- Şahsiyetler: alıntılarda "kişi/Ad" olarak durur (geriye uyumlu). Ayrıca bir şahsiyet konulara bağlanabilir.
+// Ayar 'personLinks' (eşitlenir): [{ n: ad, t: [konu, ...] }]. Bağlı konular = elle bağlananlar ∪ alıntılarında geçen konular.
+const P_RE = /^ki[şs]i\//i;
+export const personsOf = h => (h.tags || []).filter(t => P_RE.test(t)).map(t => t.replace(P_RE, '').trim()).filter(Boolean);
+export const cleanPerson = n => String(n || '').replace(/^#/, '').replace(P_RE, '').replace(/[/#]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
+let plinks = [];
+export async function loadPersons() { const v = await getSetting('personLinks', []); plinks = Array.isArray(v) ? v.filter(x => x && typeof x.n === 'string') : []; return plinks; }
+loadPersons().catch(() => {});
+async function savePersonLinks(list) { plinks = list.filter(x => x.n); await setSetting('personLinks', plinks); }
+/** Bütün şahsiyetler: [{ name, n, c, topics: [{ t, n, linked }] }] — çoktan aza */
+export function allPersons() {
+  const m = new Map();
+  const get = name => { const k = foldKey(name); return m.get(k) || m.set(k, { name, n: 0, cats: new Map(), tc: new Map(), linked: [] }).get(k); };
+  for (const p of plinks) get(p.n).linked = [...(p.t || [])];
+  for (const h of state.highlights) for (const name of personsOf(h)) {
+    const e = get(name); e.n++;
+    const c = h.categories?.[0]; if (c) e.cats.set(c, (e.cats.get(c) || 0) + 1);
+    for (const t of h.topics || []) e.tc.set(t, (e.tc.get(t) || 0) + 1);
+  }
+  return [...m.values()].map(e => {
+    const topics = new Map();
+    for (const t of e.linked) topics.set(foldKey(t), { t: findTopic(t)?.t || t, n: 0, linked: true });
+    for (const [t, n] of e.tc) { const k = foldKey(t); const x = topics.get(k) || { t, n: 0, linked: false }; x.n += n; topics.set(k, x); }
+    const ts = [...topics.values()].sort((a, b) => (b.linked - a.linked) || b.n - a.n);
+    const topCat = [...e.cats].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const c = topCat || (ts[0] && findTopic(ts[0].t)?.c) || 'Diğer';
+    return { name: e.name, n: e.n, c, topics: ts };
+  }).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'tr'));
+}
+export const findPerson = name => allPersons().find(p => foldKey(p.name) === foldKey(name)) || null;
+/** Elle bağlı konuları ayarlar (şahsiyet yoksa listeye eklenir) */
+export async function setPersonTopics(name, topics) {
+  const n = cleanPerson(name); if (!n) return;
+  const rest = plinks.filter(p => foldKey(p.n) !== foldKey(n));
+  const prev = plinks.find(p => foldKey(p.n) === foldKey(n));
+  await savePersonLinks([...rest, { n: prev?.n || n, t: [...new Set(topics)] }]);
+}
+export async function addPerson(name, topics = []) {
+  const n = cleanPerson(name); if (!n || findPerson(n)) return false;
+  await savePersonLinks([...plinks, { n, t: topics }]); return true;
+}
+/** Yeniden adlandır / başka şahsiyetle birleştir (to) ya da sil (to = null). Döner: güncellenen alıntı sayısı */
+export async function editPerson(name, to) {
+  const k = foldKey(name), nt = to ? (findPerson(to)?.name || cleanPerson(to)) : null;
+  const ups = state.highlights.filter(h => personsOf(h).some(p => foldKey(p) === k)).map(h => ({
+    ...h, tags: [...new Set((h.tags || []).flatMap(t => (P_RE.test(t) && foldKey(t.replace(P_RE, '')) === k ? (nt ? [`kişi/${nt}`] : []) : [t])))],
+  }));
+  if (ups.length) await saveHighlights(ups);
+  const mine = plinks.find(p => foldKey(p.n) === k);
+  let list = plinks.filter(p => foldKey(p.n) !== k);
+  if (nt && mine) {
+    const tgt = list.find(p => foldKey(p.n) === foldKey(nt));
+    if (tgt) tgt.t = [...new Set([...(tgt.t || []), ...(mine.t || [])])]; else list.push({ n: nt, t: mine.t || [] });
+  }
+  await savePersonLinks(list);
+  return ups.length;
+}

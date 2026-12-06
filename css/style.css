@@ -1212,3 +1212,8 @@ dialog.dialog { max-width: 100vw; overflow-x: hidden; box-sizing: border-box; }
 .topic-dir .chips, .arc-rel .chips { flex-wrap: wrap; overflow: visible; }
 .arc-search .btn { flex: none; white-space: nowrap; }
 .arc-tabs .chip-btn { flex: 1 1 auto; padding: .3rem .45rem; min-width: 0; }
+.cls-row .cls-person { color: var(--ink-soft); font-weight: 600; }
+.tag-edit.tag-person { background: var(--surface-2); color: var(--ink-soft); }
+.person-line a { display: grid; gap: .1rem; }
+.person-sub { font-size: var(--t-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person-topics { display: grid; gap: .3rem; padding: .3rem 0 .5rem 1.4rem; }
