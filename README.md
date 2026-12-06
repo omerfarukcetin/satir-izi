@@ -275,6 +275,9 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.28.3
+- Kitaplarım mobilde yana kaymıyor: kapak rafları ve durum çipleri sayfayı genişletmiyor; raflar başlıklarla hizalı.
+
 ### 3.28.2
 - Eşitleme: takılan bulut isteği eşitlemeyi kilitlemiyor (her isteğe üst süre); gönderilemeyen değişiklik bir sonraki kontrolde yeniden gönderiliyor.
 

@@ -1217,3 +1217,9 @@ dialog.dialog { max-width: 100vw; overflow-x: hidden; box-sizing: border-box; }
 .person-line a { display: grid; gap: .1rem; }
 .person-sub { font-size: var(--t-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person-topics { display: grid; gap: .3rem; padding: .3rem 0 .5rem 1.4rem; }
+
+/* Kitaplarım mobilde yana kaymasın: yatay kaydırılan raflar ve durum çipleri sayfayı genişletmesin */
+#view, #view > section, .book-sections, .book-sections > *, .shelf, .now-list, .now-card, .now-card > * { min-width: 0; max-width: 100%; }
+.shelf-row { max-width: none; }
+.status-chips { max-width: 100%; }
+.shelf-row { margin: 0; padding: .15rem 0 .5rem; }
