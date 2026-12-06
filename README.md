@@ -275,6 +275,12 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.30.0 — PDF’te özet ve ilgili kitaplar
+- Özet: kitap raporu varsa ondan (özet ve temalar); yoksa “Özet oluştur” ile yalnızca bu alıntılardan, tarafsız, kaynakları
+  doğrulanmış kısa özet (Gemini; yalnızca istenince, kapsam başına saklanır, alıntılar değişince uyarır).
+- İlgili kitaplar: kütüphanendeki, ortak konu ya da şahsiyeti olan kitaplar (yapay zekâsız), durumu ve ortak noktasıyla;
+  konu/şahsiyet PDF’inde ilgili konular ve şahsiyetler de. İkisi de açılıp kapatılabilir.
+
 ### 3.29.0 — PDF ve kolay harita
 - PDF olarak al: kitap sayfasında (Diğer › PDF olarak al), Bilgi Arşivim’de konu, şahsiyet, kategori ve etiket sayfalarında
   (PDF düğmesi). Sade, A4’e uygun sayfa; notlar, ana fikir, konu bilgisi ve sıralama seçilebilir. Tarayıcının

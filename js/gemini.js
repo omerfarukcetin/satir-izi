@@ -755,8 +755,8 @@ export async function suggestTagMerges({ tags, signal }) {
 }
 
 // ---- Haftalık / aylık özet (yalnızca dönemin kayıtlarından, tarafsız) ----
-const DIGEST_INSTRUCTION = `Bir okurun belirli bir dönemde (hafta veya ay) kitaplardan kaydettiği alıntılardan ve kendi notlarından,
-okuduklarını unutmaması için tarafsız bir özet hazırlıyorsun.
+const DIGEST_INSTRUCTION = `Bir okurun belirli bir dönemde (hafta veya ay) ya da belirli bir kitap, konu veya şahsiyet hakkında kitaplardan
+kaydettiği alıntılardan ve kendi notlarından, okuduklarını unutmaması için tarafsız bir özet hazırlıyorsun. "Dönem" alanı kapsamı söyler.
 
 Kesin kurallar:
 1. YALNIZCA verilen kayıtları kullan. Kitaplar, yazarlar veya konular hakkında kayıtlarda olmayan hiçbir bilgi ekleme.
@@ -802,7 +802,7 @@ export async function periodDigest({ label, type, items, books, signal }) {
     if (size + len > MAX) { sampled = true; continue; }
     size += len; keyOf.set(k, it); kayitlar.push(rec);
   }
-  const payload = { donem: `${type === 'hafta' ? 'Hafta' : 'Ay'}: ${label}`, kitaplar: books.map(b => ({ anahtar: bookKey.get(b.id), ad: b.title, yazar: b.author || undefined, bu_donem_okunan_sayfa: b.pages || undefined })), kayitlar };
+  const payload = { donem: type === 'hafta' ? `Hafta: ${label}` : type === 'ay' ? `Ay: ${label}` : label, kitaplar: books.map(b => ({ anahtar: bookKey.get(b.id), ad: b.title, yazar: b.author || undefined, bu_donem_okunan_sayfa: b.pages || undefined })), kayitlar };
   const build = withSchema => ({
     systemInstruction: { parts: [{ text: DIGEST_INSTRUCTION + DIL_KURALI }] },
     contents: [{ role: 'user', parts: [{ text: 'Bu dönemin kayıtlarından kurallara göre özet hazırla:\n' + JSON.stringify(payload) }] }],
