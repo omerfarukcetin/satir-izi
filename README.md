@@ -275,6 +275,9 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.32.3
+- Alıntı düzenlerken Etiketler alanının önerilerinde şahsiyetler (kişi/…) artık çıkmıyor; onlar yalnızca Şahsiyetler alanında.
+
 ### 3.32.2
 - Sefer içinde: Satır İzi menüsü Kitaplarım · + Ekle · Alıntılar (simgeli); Ekle, ekleme menüsünü açar, yüzen + düğmesi yok; Satır İzi ayarları Sefer › Ayarlar'da.
 - Kitaplarım liste görünümünde uzun kitap adları satırı taşırmıyor.

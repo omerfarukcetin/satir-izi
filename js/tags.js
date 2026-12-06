@@ -53,7 +53,8 @@ export function tagInput(initial = [], { pool = null, listId = 'tag-suggest', pl
   let tags = [...new Set(initial.map(cleanTag).filter(Boolean))];
   const chips = el('div', { class: 'tag-chips' });
   const input = el('input', { placeholder, 'aria-label': label, list: listId });
-  const used = pool || tagCounts().sort((a, b) => b.count - a.count).map(t => t.name);
+  // Etiket önerilerinde şahsiyetler (kişi/…) yok: onların kendi alanı var
+  const used = pool || tagCounts().sort((a, b) => b.count - a.count).map(t => t.name).filter(t => !/^ki[şs]i\//i.test(t));
   const datalist = el('datalist', { id: listId }, used.map(t => el('option', { value: t })));
   const sugg = el('div', { class: 'tag-suggest' });
   const has = t => tags.some(x => tagKey(x) === tagKey(t));
