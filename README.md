@@ -275,6 +275,9 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.28.2
+- Eşitleme: takılan bulut isteği eşitlemeyi kilitlemiyor (her isteğe üst süre); gönderilemeyen değişiklik bir sonraki kontrolde yeniden gönderiliyor.
+
 ### 3.28.1
 - “Yapay zekâ ile analiz et”: arka planda analiz sürerken karttan istenen analiz atlanıyordu, düzeltildi. Düzenleme penceresindeki düğme anahtar ya da internet yokken sessizce kapalı kalmıyor, nedenini yazıyor; hata olursa tam mesaj görünüyor.
 

@@ -45,8 +45,11 @@ export function authMessage(e) {
       : /fetch|network|Failed to/i.test(m) ? 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.'
         : 'İşlem tamamlanamadı: ' + m);
 }
+// Takılan istek eşitleme sırasını kilitlemesin: her bulut isteğine üst süre (mobilde yavaş bağlantı için cömert)
+const timed = (p, ms = 45000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('Bağlantı zaman aşımına uğradı')), ms))]);
 function dbMessage(e) {
   const m = e?.message || String(e || '');
+  if (/zaman aşımı/i.test(m)) return 'Bağlantı yavaş; değişiklikler cihazda duruyor, yeniden denenecek.';
   if (/satir_izi|relation|schema cache|does not exist|not find/i.test(m)) return 'Bulut tablosu henüz kurulmamış. Supabase SQL Editor’de supabase/satir-izi.sql dosyasını bir kez çalıştırın.';
   if (/JWT|token|401|permission|policy/i.test(m)) return 'Oturum süresi dolmuş olabilir. Çıkış yapıp yeniden giriş yapın.';
   if (/fetch|network|Failed to/i.test(m)) return 'Buluta ulaşılamadı; değişiklikler cihazda duruyor.';
@@ -205,7 +208,7 @@ async function runSync({ authoritative = false } = {}) {
   try {
     // Başka cihaz aynı anda yazarsa (okuma ile yazma arasında) yazma reddedilir; yeniden okunup birleştirilir.
     for (let attempt = 1; ; attempt++) {
-      const r = await sb.from(CONFIG.stateTable).select('data,updated_at').eq('user_id', user.id).maybeSingle();
+      const r = await timed(sb.from(CONFIG.stateTable).select('data,updated_at').eq('user_id', user.id).maybeSingle());
       if (r.error) throw r.error;
       const remoteAt = r.data ? Number(r.data.updated_at) || 0 : null;
       const remote = sanitizeRemote(r.data?.data);
@@ -240,10 +243,10 @@ async function runSync({ authoritative = false } = {}) {
         const at = Math.max(Date.now(), (remoteAt || 0) + 1);
         let w;
         if (remoteAt === null) {
-          w = await sb.from(CONFIG.stateTable).insert({ user_id: user.id, data: merged, updated_at: at }).select('updated_at');
+          w = await timed(sb.from(CONFIG.stateTable).insert({ user_id: user.id, data: merged, updated_at: at }).select('updated_at'));
           if (w.error?.code === '23505') w = { data: [] }; // başka cihaz az önce oluşturdu
         } else {
-          w = await sb.from(CONFIG.stateTable).update({ data: merged, updated_at: at }).eq('user_id', user.id).eq('updated_at', remoteAt).select('updated_at');
+          w = await timed(sb.from(CONFIG.stateTable).update({ data: merged, updated_at: at }).eq('user_id', user.id).eq('updated_at', remoteAt).select('updated_at'));
         }
         if (w.error) throw w.error;
         if (!w.data?.length) {
@@ -265,6 +268,7 @@ async function runSync({ authoritative = false } = {}) {
   } catch (e) {
     console.warn('Eşitleme hatası', e?.message || e);
     diag.lastError = dbMessage(e); diag.lastErrorAt = nowISO();
+    pending = true; // gönderilemeyen değişiklik bir sonraki kontrolde (30 sn) yeniden gönderilir
     setStatus('error', dbMessage(e));
   } finally {
     syncing = false;
@@ -275,7 +279,7 @@ async function runSync({ authoritative = false } = {}) {
 async function checkRemote() {
   if (!sb || !user || syncing || navigator.onLine === false || document.visibilityState === 'hidden') return;
   try {
-    const r = await sb.from(CONFIG.stateTable).select('updated_at').eq('user_id', user.id).maybeSingle();
+    const r = await timed(sb.from(CONFIG.stateTable).select('updated_at').eq('user_id', user.id).maybeSingle(), 20000);
     if (r.error) return;
     const at = r.data ? Number(r.data.updated_at) || 0 : 0;
     if (at !== remoteSeen || pending) syncNow();
