@@ -1282,3 +1282,13 @@ dialog.dialog { max-width: 100vw; overflow-x: hidden; box-sizing: border-box; }
 .q-head .page-header p, .q-head .page-subtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .q-head .q-seg { margin: 0; }
 .graph-stat { margin: -.4rem 0 .6rem; }
+
+/* Konu / şahsiyet sayfası: sade başlık, ilişkili çipler etiketin altında */
+.archive .arc-rel { grid-template-columns: 1fr; gap: .25rem; margin-bottom: .2rem; }
+.archive .arc-rel .sg-label { font-size: var(--t-meta); }
+.arc-search-in { margin: .4rem 0 .8rem; }
+.arc-search-in input { width: 100%; }
+.page-title-row .row-actions .icon-btn { width: 40px; height: 40px; }
+.archive > .page-header { margin-bottom: .2rem; }
+.archive .arc-focus { gap: .5rem; }
+.archive .arc-focus:empty { display: none; }

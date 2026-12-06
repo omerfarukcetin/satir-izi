@@ -275,6 +275,9 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.31.2
+- Konu ve şahsiyet sayfalarının başlığı sadeleşti: ad sayfa başlığı, altında tek satır bilgi; PDF ve Harita sağ üstte simge; “Tümü” kalktı (Geri aynı işi görür); arama listenin üstüne indi; kitap adı kartta tekrar edilmiyor.
+
 ### 3.31.1
 - Alıntılar bölüm çubuğu dört sayfada da aynı yerde (Konular'da fazladan boşluk ve Harita'da iki satıra taşan bilgi düzeltildi).
 

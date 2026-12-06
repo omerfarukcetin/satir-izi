@@ -4,7 +4,7 @@ import { el, toast, includesTr, compareTr, isOnline, choiceDialog, confirmDialog
 import { icon } from './icons.js';
 import { state, bookById, saveHighlights } from './store.js';
 import { refresh } from './router.js';
-import { button, pageHeader, emptyState, highlightCard } from './ui.js';
+import { button, iconButton, pageHeader, emptyState, highlightCard } from './ui.js';
 import { askArchive, hasApiKey, foldKey } from './gemini.js';
 import { selectItems, renderAnswer } from './ask.js';
 import { allCategories, pendingCount, analyzeAll, autoTagOn, isClassified, saveCategories, applySuggestion, catTone, topicTree, findTopic, editTopic, allPersons, findPerson } from './classify.js';
@@ -76,7 +76,8 @@ function miniQuote(h) {
 function card(h) {
   const sim = similarTo(h);
   return el('div', { class: 'arc-item' },
-    highlightCard(h, { showBook: true, onEdit: x => openHighlightEditor(x).then(r => r && refresh()) }),
+    // Kitap adı grup başlığında yazıyor; kartta tekrar edilmez
+    highlightCard(h, { showBook: false, onEdit: x => openHighlightEditor(x).then(r => r && refresh()) }),
     sim.length ? el('details', { class: 'arc-sim' }, el('summary', {}, `Benzer alıntılar (${sim.length})`), el('div', { class: 'arc-mini-list' }, sim.map(miniQuote))) : null);
 }
 
@@ -232,6 +233,18 @@ function topicDir() {
     el('div', { class: 'chips' }, ts.map(x => el('button', { type: 'button', class: 'chip-btn chip-sm', onclick: () => pick('konu', x.t) }, x.t, el('small', {}, ' ' + x.n)))))));
 }
 
+/** Konu / şahsiyet / kategori / etiket sayfasının başlığı: ad, tek satır bilgi, simge düğmeler */
+function focusHeader(f, base, back) {
+  const ft = f.type === 'konu' ? findTopic(f.value) : null;
+  const nb = new Set(base.map(h => h.bookId)).size;
+  const sub = [ft ? `${ft.c} › Konu` : TYPES[f.type], `${base.length} alıntı`, `${nb} kitap`].join(' · ');
+  return pageHeader(f.type === 'etiket' ? '#' + f.value : f.value, { back, subtitle: sub, actions: [
+    iconButton('download', 'PDF olarak al', () => openPrint(`${f.type}=${encodeURIComponent(f.value)}`)),
+    f.type !== 'kategori' ? iconButton('graph', 'Haritada gör', () => { location.hash = '#/harita?odak=' + encodeURIComponent(`${f.type}:${f.value}`); }) : null,
+    f.type === 'konu' ? iconButton('more', 'Konuyu düzenle', topicMenu(f.value)) : null,
+  ].filter(Boolean) });
+}
+
 export function archiveView({ params } = {}) {
   for (const t of Object.keys(TYPES)) if (params?.has(t)) { const val = params.get(t); if (!view.f || view.f.type !== t || view.f.value !== val) { view.f = { type: t, value: val }; view.summary = null; view.limit = 40; } }
   if (params && ![...Object.keys(TYPES)].some(t => params.has(t))) view.f = null;
@@ -258,7 +271,7 @@ export function archiveView({ params } = {}) {
     waiting ? button('Onay bekleyenler', { small: true, variant: 'ghost', onClick: () => { view.f = { type: 'onay', value: '' }; location.hash = '#/arsiv?onay='; } }) : null);
 
   // Arama: kelimeyle anında; "Anlamına göre ara" yapay zekâyla
-  const search = el('input', { type: 'search', placeholder: 'Arşivde ara', value: view.q, 'aria-label': 'Arşivde ara' });
+  const search = el('input', { type: 'search', placeholder: params?.toString() ? 'Bu alıntılarda ara' : 'Arşivde ara', value: view.q, 'aria-label': 'Alıntılarda ara' });
   const semOut = el('div', {});
   search.addEventListener('input', () => { view.q = search.value; drawList(); });
   const semBtn = button('Anlamına göre ara', { small: true, variant: 'ghost', icon: 'scan', disabled: !canAI, onClick: async () => {
@@ -305,15 +318,6 @@ export function archiveView({ params } = {}) {
     })() : [];
     const pTopics = f.type === 'kisi' ? (findPerson(f.value)?.topics || []) : [];
     top = el('div', { class: 'arc-focus' },
-      el('div', { class: 'arc-focus-head' },
-        ft ? el('button', { type: 'button', class: `muted small link-btn cat-${catTone(ft.c)}`, onclick: () => pick('kategori', ft.c) }, ft.c + ' ›') : el('span', { class: 'muted small' }, TYPES[f.type]),
-        el('h2', { class: f.type === 'kategori' ? `cat-title cat-${catTone(f.value)}` : null }, f.type === 'etiket' ? '#' + f.value : f.value),
-        el('span', { class: 'muted small' }, `${base.length} alıntı · ${new Set(base.map(h => h.bookId)).size} kitap`),
-        el('div', { class: 'row-actions' },
-          button('PDF', { small: true, variant: 'ghost', icon: 'download', title: 'Bu alıntıları PDF olarak al', onClick: () => openPrint(`${f.type}=${encodeURIComponent(f.value)}`) }),
-          f.type !== 'kategori' ? button('Haritada', { small: true, variant: 'ghost', icon: 'graph', title: 'Haritada gör', href: '#/harita?odak=' + encodeURIComponent(`${f.type}:${f.value}`) }) : null,
-          f.type === 'konu' ? button('', { small: true, variant: 'ghost', icon: 'more', title: 'Konuyu düzenle', onClick: topicMenu(f.value) }) : null,
-          button('Tümü', { small: true, variant: 'ghost', icon: 'x', onClick: () => { view.f = null; location.hash = '#/konular'; } }))),
       people.length ? el('div', { class: 'arc-rel' }, el('span', { class: 'sg-label' }, 'Şahsiyetler'),
         el('div', { class: 'chips' }, people.map(p => el('button', { type: 'button', class: 'chip-btn chip-sm chip-person', onclick: () => pick('kisi', p.name) }, p.name, p.n ? el('small', {}, ' ' + p.n) : null)))) : null,
       pTopics.length ? el('div', { class: 'arc-rel' }, el('span', { class: 'sg-label' }, 'Bağlı konular'),
@@ -348,12 +352,13 @@ export function archiveView({ params } = {}) {
   }
   const backTo = f?.type === 'kisi' ? '#/sahsiyetler' : '#/konular';
   return el('section', { class: 'archive' },
-    ...(f ? [pageHeader(f.type === 'onay' ? 'Onay bekleyenler' : TYPES[f.type], { back: backTo })] : quotesHeader('konu')),
+    ...(f ? [f.type === 'onay' ? pageHeader('Onay bekleyenler', { back: backTo }) : focusHeader(f, base, backTo)] : quotesHeader('konu')),
     f ? null : migrationBanner(),
     f ? null : status,
-    f && f.type !== 'onay' ? el('div', { class: 'arc-search' }, search, semBtn) : null,
-    semOut,
+    semOut.childNodes.length ? semOut : null,
     top,
+    // Konu/şahsiyet sayfasında arama: yalnızca bu alıntılarda, listenin hemen üstünde (anlamına göre arama "Arşivine sor"da)
+    f && f.type !== 'onay' && base.length > 3 ? el('div', { class: 'arc-search arc-search-in' }, search) : null,
     listBox);
 }
 /** Tek alıntı sayfası (#/alinti/ID): Sefer'deki "Günün satırı" buraya açılır */
