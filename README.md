@@ -275,6 +275,9 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.34.1
+- Kitaplarım görünüm düğmesi her durumda çalışıyor (önce “Tümü”de etkisizdi): Raflar (varsayılan), Liste, Kapaklar; seçim cihazda hatırlanır.
+
 ### 3.34.0 — özetlerde konular, Günün satırı konuları
 - Haftalık/aylık özette “Konular”: o dönem en çok hangi konularda alıntı kaydettiğin (çubuklu, konu sayfasına bağlı; Markdown’a da girer).
 - Sefer › Ayarlar › Görünüm › Günün satırı › Konular: Günün satırı yalnızca seçtiğin konulardan gelir (boşsa tüm arşiv;

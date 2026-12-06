@@ -309,7 +309,8 @@ export function openBookForm(book = null, { past = false } = {}) {
 
 // ---------- Kitaplarım ----------
 const listState = { q: '', sort: 'updated', view: localView(), status: 'all', closed: new Set(['tamamlandi', 'yarim']) };
-function localView() { try { return localStorage.getItem('satir-izi-books-view') === 'grid' ? 'grid' : 'list'; } catch { return 'list'; } }
+// Görünüm: 'shelf' (raflar: okuduklarım büyük kart, diğerleri yatay raf), 'list' (satırlar), 'grid' (kapaklar)
+function localView() { try { const v = localStorage.getItem('satir-izi-books-view2'); return ['shelf', 'list', 'grid'].includes(v) ? v : 'shelf'; } catch { return 'shelf'; } }
 // Bölümler: önce okunanlar; bitenler ve yarım kalanlar başta katlı
 const SECTIONS = [
   { value: 'okunuyor', label: 'Okuyorum' }, { value: 'okunacak', label: 'Okuyacaklarım' },
@@ -364,7 +365,7 @@ export function booksView() {
     author: (a, b) => compareTr(a.author, b.author) || compareTr(a.title, b.title),
     highlights: (a, b) => (counts.get(b.id) || 0) - (counts.get(a.id) || 0),
   };
-  const items = books => listState.view === 'grid'
+  const items = books => listState.view === 'grid'  // raf görünümünde tek liste satırlarla
     ? el('div', { class: 'book-grid' }, books.map(bookTile))
     : el('div', { class: 'home-books' }, books.map(b => bookRow(b, counts.get(b.id) || 0)));
 
@@ -385,12 +386,14 @@ export function booksView() {
       list.replaceChildren(found.length ? items(found) : emptyState('Aramaya uygun kitap bulunamadı.'));
       return;
     }
-    // Raflar: okuduklarım büyük kartlarla, diğerleri yatay kapak raflarında
+    // Bölümler (Okuyorum, Okuyacağım, Okudum…): seçili görünüme göre raf, liste ya da kapak ızgarası
+    const shelf = listState.view === 'shelf';
     list.replaceChildren(...SECTIONS.map(sec => {
       const books = found.filter(b => b.status === sec.value);
       if (!books.length) return null;
       const head = el('div', { class: 'shelf-head' }, el('h2', {}, sec.label), el('span', { class: 'shelf-n' }, String(books.length)),
-        sec.value !== 'okunuyor' && books.length > 3 ? el('button', { type: 'button', class: 'shelf-all', onclick: () => { listState.status = sec.value; draw(); } }, 'Tümü', icon('chevron', { size: 14 })) : null);
+        shelf && sec.value !== 'okunuyor' && books.length > 3 ? el('button', { type: 'button', class: 'shelf-all', onclick: () => { listState.status = sec.value; draw(); } }, 'Tümü', icon('chevron', { size: 14 })) : null);
+      if (!shelf) return el('section', { class: 'shelf' }, head, items(books));
       if (sec.value === 'okunuyor') return el('section', { class: 'shelf shelf-now' }, head, el('div', { class: 'now-list' }, books.map(b => nowCard(b, counts.get(b.id) || 0))));
       return el('section', { class: 'shelf' }, head, el('div', { class: 'shelf-row' }, books.map(shelfTile)));
     }).filter(Boolean));
@@ -403,9 +406,15 @@ export function booksView() {
     { value: 'title', label: 'Ada göre' }, { value: 'author', label: 'Yazara göre' }, { value: 'highlights', label: 'En çok alıntı' },
   ], listState.sort, { 'aria-label': 'Sıralama', class: 'select-pill' });
   sort.onchange = () => { listState.sort = sort.value; draw(); };
-  const viewBtn = el('button', { type: 'button', class: 'icon-btn view-toggle', 'aria-label': listState.view === 'grid' ? 'Liste görünümü' : 'Kapak görünümü', title: listState.view === 'grid' ? 'Liste görünümü' : 'Kapak görünümü' },
-    icon(listState.view === 'grid' ? 'list' : 'grid', { size: 20 }));
-  viewBtn.onclick = () => { listState.view = listState.view === 'grid' ? 'list' : 'grid'; try { localStorage.setItem('satir-izi-books-view', listState.view); } catch { /* */ } refresh(); };
+  // Görünüm seçimi: Raflar / Liste / Kapaklar (her durumda çalışır, cihazda hatırlanır)
+  const VIEWS = { shelf: ['Raflar', 'layers', 'Okuduklarım büyük kartla, diğerleri yatay raflarda'], list: ['Liste', 'list', 'Kapak, ad ve yazar alt alta'], grid: ['Kapaklar', 'grid', 'Kapaklar ızgarada'] };
+  const viewBtn = el('button', { type: 'button', class: 'icon-btn view-toggle', 'aria-label': `Görünüm: ${VIEWS[listState.view][0]}`, title: `Görünüm: ${VIEWS[listState.view][0]}` },
+    icon(VIEWS[listState.view][1], { size: 20 }));
+  viewBtn.onclick = async () => {
+    const v = await choiceDialog({ title: 'Görünüm', options: Object.entries(VIEWS).map(([value, [label, , description]]) => ({ value, label: (value === listState.view ? '✓ ' : '') + label, description })) });
+    if (!v || v === listState.view) return;
+    listState.view = v; try { localStorage.setItem('satir-izi-books-view2', v); } catch { /* */ } refresh();
+  };
 
   const addMenu = async () => {
     const v = await choiceDialog({ title: 'Kitap ekle', options: [
