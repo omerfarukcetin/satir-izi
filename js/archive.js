@@ -9,6 +9,7 @@ import { askArchive, hasApiKey, foldKey } from './gemini.js';
 import { selectItems, renderAnswer } from './ask.js';
 import { allCategories, pendingCount, analyzeAll, autoTagOn, isClassified, saveCategories, applySuggestion, catTone, topicTree, findTopic, editTopic, allPersons, findPerson } from './classify.js';
 import { migrationBanner } from './topics.js';
+import { openPrint } from './print.js';
 import { getSugg } from './tagsugg.js';
 import { setSetting } from './database.js';
 import { openHighlightEditor } from './highlights.js';
@@ -308,6 +309,8 @@ export function archiveView({ params } = {}) {
         el('h2', { class: f.type === 'kategori' ? `cat-title cat-${catTone(f.value)}` : null }, f.type === 'etiket' ? '#' + f.value : f.value),
         el('span', { class: 'muted small' }, `${base.length} alıntı · ${new Set(base.map(h => h.bookId)).size} kitap`),
         el('div', { class: 'row-actions' },
+          button('PDF', { small: true, variant: 'ghost', icon: 'download', title: 'Bu alıntıları PDF olarak al', onClick: () => openPrint(`${f.type}=${encodeURIComponent(f.value)}`) }),
+          f.type !== 'kategori' ? button('Haritada', { small: true, variant: 'ghost', icon: 'graph', title: 'Haritada gör', href: '#/harita?odak=' + encodeURIComponent(`${f.type}:${f.value}`) }) : null,
           f.type === 'konu' ? button('', { small: true, variant: 'ghost', icon: 'more', title: 'Konuyu düzenle', onClick: topicMenu(f.value) }) : null,
           button('Tümü', { small: true, variant: 'ghost', icon: 'x', onClick: () => { view.f = null; location.hash = '#/arsiv'; } }))),
       people.length ? el('div', { class: 'arc-rel' }, el('span', { class: 'sg-label' }, 'Şahsiyetler'),
@@ -349,7 +352,7 @@ export function archiveView({ params } = {}) {
 
   return el('section', { class: 'archive' },
     pageHeader('Bilgi Arşivim', { back: f ? null : '#/alintilar', subtitle: `${all.length} alıntı · ${new Set(all.map(h => h.bookId)).size} kitap`,
-      actions: [button('Arşive sor', { small: true, icon: 'send', href: '#/sor' })] }),
+      actions: [button('Harita', { small: true, icon: 'graph', href: '#/harita' }), button('Arşive sor', { small: true, icon: 'send', href: '#/sor' })] }),
     f ? null : migrationBanner(),
     status,
     el('div', { class: 'arc-search' }, search, semBtn),

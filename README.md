@@ -275,6 +275,13 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.29.0 — PDF ve kolay harita
+- PDF olarak al: kitap sayfasında (Diğer › PDF olarak al), Bilgi Arşivim’de konu, şahsiyet, kategori ve etiket sayfalarında
+  (PDF düğmesi). Sade, A4’e uygun sayfa; notlar, ana fikir, konu bilgisi ve sıralama seçilebilir. Tarayıcının
+  “PDF olarak kaydet” özelliği kullanılır; Sefer içindeyken sayfa yeni sekmede açılır.
+- Harita: Alıntılarım ve Bilgi Arşivim başlıklarında “Harita” düğmesi; konu, şahsiyet ve kitap sayfalarından
+  “Haritada gör” ile harita o konu/kitap seçili ve ortalanmış açılır.
+
 ### 3.28.3
 - Kitaplarım mobilde yana kaymıyor: kapak rafları ve durum çipleri sayfayı genişletmiyor; raflar başlıklarla hizalı.
 

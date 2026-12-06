@@ -10,6 +10,7 @@ import { lookupIsbn, normalizeIsbn, photoForReading, searchByTitle, resolveRemot
 import { extractBookInfo, extractBookFromUrl, hasApiKey, slugHint } from './gemini.js';
 import { openHighlightEditor } from './highlights.js';
 import { exportBook } from './export.js';
+import { openPrint } from './print.js';
 import { pendingCallout } from './review.js';
 import { reportSection, startReport } from './report.js';
 import { tagInput } from './tags.js';
@@ -533,6 +534,8 @@ export function bookDetailView({ parts }) {
       { value: 'bulk', label: 'Toplu alıntı gir', description: 'Eski kitaplar için alıntıları elle, topluca yaz' },
       { value: 'note', label: 'Not ekle', description: 'Kitaba bağlı kişisel not' },
       book.report ? null : { value: 'report', label: 'Kitap raporu oluştur', description: 'Alıntılarından ve notlarından kısa özet (Gemini)' },
+      { value: 'pdf', label: 'PDF olarak al', description: 'Alıntılar sade, yazdırılabilir bir sayfada' },
+      { value: 'map', label: 'Haritada gör', description: 'Bu kitabın konularla bağları' },
       { value: 'export', label: 'Dışa aktar', description: 'Markdown, düz metin veya tablo' },
       { value: 'edit', label: 'Kitabı düzenle' },
       { value: 'delete', label: 'Kitabı sil', description: `${hls.length} alıntı ve ${notes.length} notla birlikte`, danger: true },
@@ -542,13 +545,16 @@ export function bookDetailView({ parts }) {
     else if (v === 'note') openNoteEditor(book.id);
     else if (v === 'report') startReport(book);
     else if (v === 'edit') editBook();
+    else if (v === 'pdf') openPrint('kitap=' + encodeURIComponent(book.id));
+    else if (v === 'map') location.hash = '#/harita?odak=' + encodeURIComponent('kitap:' + book.id);
     else if (v === 'export') {
       const f = await choiceDialog({ title: 'Dışa aktar', message: `${book.title} için biçim seçin.`, options: [
+        { value: 'pdf', label: 'PDF', description: 'Sade, yazdırılabilir sayfa' },
         { value: 'md', label: 'Markdown (.md)', description: 'Obsidian ve not uygulamalarıyla uyumlu' },
         { value: 'txt', label: 'Düz metin (.txt)' },
         { value: 'csv', label: 'Tablo (.csv)', description: 'Excel / Google E-Tablolar' },
       ] });
-      if (f) exportBook(book, f);
+      if (f === 'pdf') openPrint('kitap=' + encodeURIComponent(book.id)); else if (f) exportBook(book, f);
     } else if (v === 'delete') {
       const ok = await confirmDialog({
         title: 'Kitap silinsin mi?',

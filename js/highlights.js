@@ -194,7 +194,7 @@ export function highlightsView({ params } = {}) {
   const fBtn = el('button', { type: 'button', class: 'icon-btn f-btn', 'aria-expanded': String(!!hlState.panel), 'aria-label': 'Filtreler ve araçlar', title: 'Filtreler ve araçlar' }, icon('list', { size: 18 }), badge);
   fBtn.onclick = () => { hlState.panel = !hlState.panel; panel.hidden = !hlState.panel; fBtn.setAttribute('aria-expanded', String(hlState.panel)); };
   return el('section', {},
-    pageHeader('Alıntılarım', { actions: [button('Bilgi Arşivim', { small: true, icon: 'graph', href: '#/arsiv' })] }),
+    pageHeader('Alıntılarım', { actions: [button('Harita', { small: true, icon: 'graph', variant: 'ghost', href: '#/harita' }), button('Bilgi Arşivim', { small: true, icon: 'layers', href: '#/arsiv' })] }),
     hlState.tag ? el('div', { class: 'active-filter' }, el('span', {}, 'Etiket: ', el('strong', {}, '#' + hlState.tag)),
       button('Filtreyi kaldır', { small: true, variant: 'ghost', icon: 'x', onClick: () => { hlState.tag = ''; location.hash = '#/alintilar'; } })) : null,
     el('div', { class: 'toolbar hl-top' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search), fBtn),

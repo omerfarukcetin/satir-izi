@@ -20,6 +20,7 @@ import { recoverJobs } from './batch-runner.js';
 import { scanView } from './scan.js';
 import { settingsView, applyAppearance } from './settings.js';
 import { initSync, onSyncChange, onRemoteApplied } from './sync.js';
+import { printView } from './print.js';
 import { wireSync } from './account.js';
 
 // Sefer içinde (iframe) açıldıysa gömülü düzen
@@ -133,6 +134,7 @@ async function init() {
   router.register('alinti', quoteView, 'highlights');
   router.register('sor', askView, 'highlights');
   router.register('harita', graphView, 'highlights');
+  router.register('yazdir', printView, 'highlights');
   router.register('ozetler', digestsView, 'home');
   router.register('ozet', digestView, 'home');
   router.register('alintilar', highlightsView, 'highlights');

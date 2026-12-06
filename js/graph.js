@@ -1,12 +1,13 @@
 // Bağlantı haritası: etiketler, kitaplar ve aralarındaki bağlar (Obsidian'daki grafik görünümü gibi).
 // Düğümler: alıntıların konuları (esas) + etiketler + kitaplar. Kümeler birlikte kullanımdan çıkarılır.
-import { el, compareTr } from './utils.js';
+import { el, compareTr, toast } from './utils.js';
 import { icon } from './icons.js';
 import { state, bookById } from './store.js';
 import { inlineTags, bookRefs, findItem } from './links.js';
 import { tagKey, tagParents, tagCounts } from './tags.js';
 import { pageHeader, emptyState, button } from './ui.js';
 import { refresh } from './router.js';
+import { foldKey } from './gemini.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svgEl = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined) e.setAttribute(k, v); return e; };
@@ -149,10 +150,13 @@ export function layout(nodes, edges, clusters, aspect = 1) { // aspect = yüksek
 
 const radius = x => x.type === 'book' ? 7 + Math.min(7, Math.sqrt(x.count) * 1.8) : 5 + Math.min(11, Math.sqrt(x.count) * 2.4); // ekran pikseli
 
-export function graphView() {
+export function graphView({ params } = {}) {
+  // Odak: başka sayfadan "Haritada gör" ile gelindiyse o düğüm seçilip ortalanır (konu:Ad, kisi:Ad, etiket:Ad, kitap:id)
+  const odak = params?.get('odak') || '';
+  if (odak.startsWith('kitap:')) { opts.books = true; opts.view = 'map'; }
   const g = buildGraph({ books: opts.books });
   if (!g.nodes.some(n => n.type === 'tag')) {
-    return el('section', {}, pageHeader('Bağlantı haritası', { back: '#/etiketler' }),
+    return el('section', {}, pageHeader('Bağlantı haritası', { back: '#/arsiv' }),
       emptyState('Harita konularından ve etiketlerinden oluşur. Alıntılarına konu verdikçe konuların ve kitapların arasındaki bağlar burada görünür.', button('Konulara git', { href: '#/etiketler', small: true })));
   }
   const stageW = Math.max(280, Math.min(innerWidth >= 1000 ? innerWidth - 300 : innerWidth, 900) - 40), stageH = Math.min(innerHeight * (innerWidth < 600 ? 0.7 : 0.6), 640);
@@ -354,7 +358,15 @@ export function graphView() {
       el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Yakınlaş', onclick: () => zoom(1 / 1.3) }, icon('plus', { size: 18 })),
       el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Uzaklaş', onclick: () => zoom(1.3) }, icon('minus', { size: 18 })),
       el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Tümünü sığdır', onclick: fit }, icon('expand', { size: 18 }))));
-  requestAnimationFrame(() => { fit(); paint(); });
+  requestAnimationFrame(() => {
+    fit(); paint();
+    if (!odak) return;
+    const [t, ...rest] = odak.split(':'), v = rest.join(':');
+    const id = t === 'kitap' ? 'b:' + v : t === 'konu' ? 't:konu:' + tagKey(v) : t === 'kisi' ? 't:' + tagKey('kişi/' + v) : 't:' + tagKey(v);
+    const n = byId.get(id) || (t !== 'kitap' ? g.nodes.find(x => x.type === 'tag' && foldKey(x.name.replace(/^ki[şs]i\//i, '')) === foldKey(v)) : null);
+    if (n) { select({ kind: 'node', id: n.id }); zoom(0.55); centerOn(n); }
+    else toast('Bu kayıt haritada yok (az kullanıldığı için gösterilmiyor olabilir).');
+  });
   if (window.ResizeObserver) new ResizeObserver(() => { lastK = 0; rescale(); }).observe(stage);
   paint();
 
