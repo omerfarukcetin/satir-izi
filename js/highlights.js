@@ -85,7 +85,7 @@ export function openHighlightEditor(h) {
       if (!mainCat.value && tps[0]) mainCat.value = findTopic(tps[0])?.c || '';
       try {
         [result] = await saveHighlights([{
-          ...h, text: t, page: page.value.trim(), markType: mark.value,
+          ...h, autoCls: false, text: t, page: page.value.trim(), markType: mark.value,
           comment: comment.value, idea: ideaBox.value.trim(), tags: [...tags.get().map(x => isP(x) ? x : x.split('/').pop().trim()), ...persons.get().map(cleanPerson).filter(Boolean).map(x => 'kişi/' + x)].filter(Boolean), favorite: fav.checked,
           categories: mainCat.value ? [mainCat.value] : [], topics: [...new Set(tps)].slice(0, 2), kind: kind.value,
           ...(mainCat.value || tps.length ? { aiv: textHash(t) } : {}), links: related.get(),

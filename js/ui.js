@@ -88,7 +88,7 @@ export function bookCard(book, highlightCount) {
  * Alıntı kartı.
  * opts.showBook: kitap adını göster; opts.onEdit: düzenleme
  */
-export function highlightCard(h, { showBook = false, onEdit } = {}) {
+export function highlightCard(h, { showBook = false, onEdit, open = false } = {}) {
   const book = showBook ? bookById(h.bookId) : null;
   const meta = el('div', { class: 'hl-meta' },
     el('span', { class: 'hl-page' }, h.page ? `Sayfa ${h.page}` : 'Sayfa yok'),
@@ -112,20 +112,34 @@ export function highlightCard(h, { showBook = false, onEdit } = {}) {
     iconButton('star', h.favorite ? 'Favorilerden çıkar' : 'Favorilere ekle', async () => { await toggleFavorite(h.id); refresh(); }, { pressed: h.favorite, filled: h.favorite }),
     iconButton('more', 'Diğer işlemler', () => { const open = card.classList.toggle('more-open'); more.hidden = !open; }));
   const linked = h.topics?.length || (h.tags || []).length;
-  const card = el('article', { class: 'hl-card' + (h.favorite ? ' is-fav' : '') },
-    el('div', { class: 'hl-top' }, meta, actions),
-    more,
-    book ? el('a', { class: 'hl-bookline', href: `#/kitap/${encodeURIComponent(book.id)}` }, icon('book', { size: 18 }),
-      el('span', {}, el('b', {}, book.title), book.author ? el('small', {}, book.author) : null)) : null,
-    el('blockquote', { class: 'hl-text' }, h.text),
+  // Kapalıyken: sayfa, kitap, metin (uzunsa kısaltılmış), Kategori › Konu. Dokununca: ana fikir, not, şahsiyet, etiket, tarih
+  const cls = classBlock(h);
+  const detail = el('div', { class: 'hl-detail' },
     h.idea ? el('div', { class: 'hl-idea-box' }, el('span', { class: 'hl-idea-label' }, icon('sparkle', { size: 16 }), 'Ana fikir'), el('p', {}, h.idea)) : null,
     h.comment?.trim() ? el('div', { class: 'hl-comment' }, el('span', { class: 'hl-comment-label' }, 'Kişisel not'), el('p', {}, renderRich(h.comment))) : null,
-    classBlock(h),
-    suggestRow(h, onEdit),
+    cls.rowP || cls.chips ? el('div', { class: 'hl-class' }, cls.rowP, cls.chips) : null,
     relatedBlock(h.id),
     el('div', { class: 'hl-actions' },
       el('span', { class: 'muted small' }, formatDate(h.createdAt)),
       linked ? el('a', { class: 'hl-rel-link', href: `#/alinti/${encodeURIComponent(h.id)}` }, icon('graph', { size: 16 }), 'İlişkili alıntılar', icon('chevron', { size: 16 })) : null));
+  const long = h.text.length > 320;
+  const hasMore = long || detail.children.length > 1 || !!(h.idea || h.comment?.trim() || cls.rowP || cls.chips);
+  const toggle = hasMore ? el('button', { type: 'button', class: 'hl-expand', 'aria-expanded': String(open) }, el('span', {}, open ? 'Kapat' : 'Ayrıntılar'), icon('chevron', { size: 16 })) : null;
+  const setOpen = v => { card.classList.toggle('is-open', v); toggle?.setAttribute('aria-expanded', String(v)); if (toggle) toggle.firstChild.textContent = v ? 'Kapat' : 'Ayrıntılar'; };
+  if (toggle) toggle.onclick = () => setOpen(!card.classList.contains('is-open'));
+  const text = el('blockquote', { class: 'hl-text' + (long ? ' is-long' : '') }, h.text);
+  // Metne dokunmak da açar/kapatır (metin seçimi yapılıyorsa değil)
+  text.addEventListener('click', () => { if (hasMore && !String(getSelection?.() || '')) setOpen(!card.classList.contains('is-open')); });
+  const card = el('article', { class: 'hl-card' + (h.favorite ? ' is-fav' : '') + (open ? ' is-open' : '') },
+    el('div', { class: 'hl-top' }, meta, actions),
+    more,
+    book ? el('a', { class: 'hl-bookline', href: `#/kitap/${encodeURIComponent(book.id)}` }, icon('book', { size: 18 }),
+      el('span', {}, el('b', {}, book.title), book.author ? el('small', {}, book.author) : null)) : null,
+    text,
+    cls.row ? el('div', { class: 'hl-class hl-class-main' }, cls.row) : null,
+    suggestRow(h, onEdit),
+    detail,
+    toggle);
   return card;
 }
 
@@ -191,7 +205,8 @@ function classBlock(h) {
   const plain = tags.filter(t => !isP(t));
   const chips = plain.length ? el('div', { class: 'tags' }, plain.map(t =>
     el('a', { class: 'tag', href: `#/alintilar?etiket=${encodeURIComponent(t)}` }, '#' + cap(t)))) : null;
-  return row || rowP || chips ? el('div', { class: 'hl-class' }, row, rowP, chips) : null;
+  if (row && h.autoCls) row.append(el('span', { class: 'cls-auto', title: 'Yapay zekâ sınıflandırdı; düzenleyerek değiştirebilirsin' }, icon('sparkle', { size: 14 })));
+  return { row, rowP, chips };
 }
 
 export function relatedBlock(id) {

@@ -7,7 +7,7 @@ import { refresh } from './router.js';
 import { button, iconButton, pageHeader, emptyState, highlightCard } from './ui.js';
 import { askArchive, hasApiKey, foldKey } from './gemini.js';
 import { selectItems, renderAnswer } from './ask.js';
-import { allCategories, pendingCount, analyzeAll, autoTagOn, isClassified, saveCategories, applySuggestion, catTone, topicTree, findTopic, editTopic, allPersons, findPerson } from './classify.js';
+import { allCategories, pendingCount, analyzeAll, autoTagOn, isClassified, saveCategories, applySuggestion, catTone, autoApplyOn, topicTree, findTopic, editTopic, allPersons, findPerson } from './classify.js';
 import { migrationBanner, topicsPanel } from './topics.js';
 import { quotesHeader } from './qnav.js';
 import { openPrint } from './print.js';
@@ -259,8 +259,12 @@ export function archiveView({ params } = {}) {
   const autoBox = el('input', { type: 'checkbox', checked: true });
   autoTagOn().then(v => { autoBox.checked = v; });
   autoBox.onchange = async () => { await setSetting('autoTag', autoBox.checked); toast(autoBox.checked ? 'Yeni alıntılar otomatik analiz edilecek.' : 'Otomatik analiz kapalı.'); };
+  const applyBox = el('input', { type: 'checkbox' });
+  autoApplyOn().then(v => { applyBox.checked = v; });
+  applyBox.onchange = async () => { await setSetting('autoApply', applyBox.checked); toast(applyBox.checked ? 'Listedeki konularla gelen öneriler onaysız uygulanacak; yeni konular yine onayını bekler.' : 'Öneriler yine onayını bekleyecek.'); };
   const status = el('div', { class: 'arc-status' },
     el('label', { class: 'check' }, autoBox, el('span', {}, 'Yeni alıntıları otomatik analiz et')),
+    el('label', { class: 'check' }, applyBox, el('span', {}, 'Önerileri onaysız uygula', el('small', { class: 'muted check-hint' }, 'Yeni konu önerileri yine onayını bekler'))),
     el('span', { class: 'muted small' }, `${classified}/${all.length} alıntı sınıflandırıldı`
       + (waiting ? ` · ${waiting} öneri onay bekliyor` : '')),
     pending && canAI ? button(`${pending} alıntıyı analiz et`, { small: true, variant: 'primary', icon: 'scan', onClick: async e => {
@@ -368,7 +372,7 @@ export function quoteView({ parts }) {
   const b = bookById(h.bookId), sim = similarTo(h, 8);
   return el('section', { class: 'archive' },
     pageHeader('Alıntı', { back: '#/alintilar', subtitle: [b?.title, b?.author].filter(Boolean).join(' · ') }),
-    highlightCard(h, { showBook: true, onEdit: x => openHighlightEditor(x).then(r => r && refresh()) }),
+    highlightCard(h, { showBook: true, open: true, onEdit: x => openHighlightEditor(x).then(r => r && refresh()) }),
     el('a', { class: 'btn btn-ghost btn-small', href: `#/kitap/${encodeURIComponent(h.bookId)}` }, 'Kitabın sayfasına git'),
     sim.length ? el('div', { class: 'arc-group' }, el('h3', { class: 'arc-group-title' }, 'Benzer alıntılar'), el('div', { class: 'arc-mini-list' }, sim.map(miniQuote))) : null);
 }

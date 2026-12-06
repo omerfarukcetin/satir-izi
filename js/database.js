@@ -106,6 +106,7 @@ export function makeHighlight(p = {}, now = nowISO()) {
     topics: strList(p.topics).slice(0, 4),            // konular
     kind: str(p.kind, 30).trim(),                      // alıntı türü: öğüt, tespit, ...
     aiv: str(p.aiv, 20),                               // analiz edilen metnin özeti (tekrar analiz olmasın)
+    autoCls: p.autoCls === true,                       // sınıflandırma yapay zekâ tarafından onaysız uygulandı
     links: strList(p.links).slice(0, 50), // ilgili alıntı/not kimlikleri (Obsidian tarzı bağlantı)
     favorite: p.favorite === true,
     source: ['tarama', 'manuel', 'eski', 'yedek'].includes(p.source) ? p.source : 'manuel',
@@ -265,7 +266,7 @@ export async function getSetting(key, fallback = null) {
   return row === undefined ? fallback : row.value;
 }
 // Hesap eşitlemesine giren ayarlar ve yerel değişiklik bildirimi (sync.js dinler)
-export const SYNCED_SETTINGS = ['model', 'theme', 'fontSize', 'fontScale', 'followSefer', 'scanQuality', 'batchDelaySec', 'autoDigest', 'tagTaxonomy', 'categories', 'autoTag', 'topicTree', 'personLinks'];
+export const SYNCED_SETTINGS = ['model', 'theme', 'fontSize', 'fontScale', 'followSefer', 'scanQuality', 'batchDelaySec', 'autoDigest', 'tagTaxonomy', 'categories', 'autoTag', 'topicTree', 'personLinks', 'autoApply'];
 const changeListeners = new Set();
 export const onLocalChange = fn => { changeListeners.add(fn); return () => changeListeners.delete(fn); };
 export const notifyLocalChange = () => changeListeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });

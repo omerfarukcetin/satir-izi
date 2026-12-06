@@ -275,6 +275,13 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.32.0 — daha az onay, sade kart
+- “Önerileri onaysız uygula” (Alıntılar › Konular, varsayılan kapalı, eşitlenir): yapay zekâ konuyu listeden seçtiyse
+  kategori, konu, şahsiyet, ana fikir ve tür onaysız yazılır, kartta küçük ✦ işaretiyle; elle düzenleyince işaret kalkar.
+  Yeni konu önerileri ve kart menüsünden elle istenen analizler yine onayını bekler.
+- Sade alıntı kartı: kapalıyken sayfa, kitap (tek satır), metin (uzunsa 6 satır) ve Kategori › Konu; “Ayrıntılar” ya da
+  metne dokununca ana fikir, not, şahsiyetler, etiketler ve tarih açılır. Tek alıntı sayfasında kart açık gelir.
+
 ### 3.31.2
 - Konu ve şahsiyet sayfalarının başlığı sadeleşti: ad sayfa başlığı, altında tek satır bilgi; PDF ve Harita sağ üstte simge; “Tümü” kalktı (Geri aynı işi görür); arama listenin üstüne indi; kitap adı kartta tekrar edilmiyor.
 

@@ -188,6 +188,8 @@ export function vocabulary() {
 }
 
 export const autoTagOn = async () => (await getSetting('autoTag', true)) !== false;
+/** Önerileri onaysız uygula: listedeki konuyla gelen öneri kendiliğinden yazılır; yeni konu önerisi yine onay bekler */
+export const autoApplyOn = async () => (await getSetting('autoApply', false)) === true;
 export const isClassified = h => !!(h.categories?.length || h.topics?.length);
 const needs = h => !isClassified(h) && h.aiv !== textHash(h.text) && !(hasSugg(h.id) && getSugg(h.id).hash === textHash(h.text));
 
@@ -200,7 +202,8 @@ async function run({ manual = false, onProgress, force = false } = {}) {
   if (!hasApiKey() || !isOnline()) { queue.clear(); if (manual) toast('Analiz için internet ve Ayarlar’da Gemini anahtarı gerekli.'); return { done: 0 }; }
   if (!manual && !(await autoTagOn())) { queue.clear(); return { done: 0 }; }
   let release; busy = new Promise(r => { release = r; });
-  let done = 0, empty = 0, error = null;
+  let done = 0, empty = 0, error = null, applied = 0;
+  const auto = !force && await autoApplyOn(); // elle "analiz et" denince öneri yine gösterilir
   try {
     while (queue.size) {
       const ids = [...queue].slice(0, CHUNK); ids.forEach(id => queue.delete(id));
@@ -211,19 +214,23 @@ async function run({ manual = false, onProgress, force = false } = {}) {
       const res = await classifyQuotes({ items: items.map(h => ({ id: h.id, text: h.text, comment: h.comment, book: bookById(h.bookId)?.title, author: bookById(h.bookId)?.author })), known: vocabulary() });
       for (const h of items) {
         const r = res.get(h.id);
-        if (r && (r.categories.length || r.tags.length || r.topics.length || r.newTopic)) { setSugg(h.id, { ...r, hash: textHash(h.text) }); done++; } else empty++;
+        if (!(r && (r.categories.length || r.tags.length || r.topics.length || r.newTopic))) { empty++; continue; }
+        if (auto && r.topics.length) {
+          const cur = state.highlights.find(x => x.id === h.id) || h;
+          await applySuggestion(cur, { categories: r.categories, topics: r.topics, tags: r.tags, kind: r.kind, idea: r.idea, auto: true }); applied++;
+        } else { setSugg(h.id, { ...r, hash: textHash(h.text) }); done++; }
       }
-      onProgress?.(done);
-      if (done) refresh();
+      onProgress?.(done + applied);
+      if (done || applied) refresh();
     }
   } catch (e) {
     error = e; queue.clear(); console.warn('Sınıflandırma', e);
     if (!errShown || manual) { errShown = true; toast('Yapay zekâ analizi yapılamadı: ' + (e.full || e.message || e)); }
   } finally { busy = null; release(); }
-  if (done) toast(done === 1 ? 'Alıntı analiz edildi; öneriyi kartta onaylayabilirsin.' : `${done} alıntı analiz edildi; öneriler onayını bekliyor.`);
+  if (applied || done) toast([applied ? `${applied} alıntı sınıflandırıldı` : '', done ? (done === 1 ? '1 öneri onayını bekliyor' : `${done} öneri onayını bekliyor`) : ''].filter(Boolean).join('; ') + '.');
   else if (manual && !error) toast(empty ? 'Yapay zekâdan kullanılabilir bir sonuç gelmedi; biraz sonra yeniden dene.' : 'Analiz edilecek alıntı yok.');
-  if (done) refresh();
-  return { done, empty, error };
+  if (done || applied) refresh();
+  return { done: done + applied, applied, empty, error };
 }
 export function queueAnalysis(ids, opts) { ids.forEach(id => queue.add(id)); clearTimeout(timer); timer = setTimeout(() => run(opts), 1200); }
 /** Hemen çalıştır ve sonucu bekle (düğmeler için) */
@@ -279,6 +286,7 @@ export async function applySuggestion(h, sel) {
     tags: [...new Set([...(h.tags || []), ...(sel.tags || [])])],
     kind: sel.kind || h.kind || '',
     idea: h.idea || sel.idea || '',
+    autoCls: !!sel.auto,          // onaysız uygulandıysa kartta küçük işaret; elle düzenleyince kalkar
     aiv: textHash(h.text),
   }]);
 }
