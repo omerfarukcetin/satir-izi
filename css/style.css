@@ -1320,3 +1320,14 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .home-books { min-width: 0; max-width: 100%; }
 .home-books > *, .home-book, .book-row { min-width: 0; max-width: 100%; }
 .status-chips { max-width: 100%; }
+
+/* Ayarlar: Gelişmiş bölümü */
+.settings-adv { margin: .4rem 0 1rem; }
+.settings-adv > summary { display: flex; flex-direction: column; gap: .15rem; cursor: pointer; padding: .8rem .2rem; font-weight: 700; color: var(--ink-soft); list-style: none; }
+.settings-adv > summary::-webkit-details-marker { display: none; }
+.settings-adv[open] > summary { color: var(--ink); }
+.settings-adv-body { display: grid; gap: inherit; }
+.settings-adv-body > * { margin-bottom: .75rem; }
+.ask-scope-field { margin: 0 0 .8rem; }
+.ask-scope { width: 100%; }
+.ask-q-scope { font-weight: 700; color: var(--accent); }

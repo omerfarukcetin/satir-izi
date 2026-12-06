@@ -317,9 +317,16 @@ export async function settingsView() {
       location.hash = '#/';
     } }));
 
-  return el('section', { class: 'settings' },
-    pageHeader('Ayarlar'),
+  const sec = el('section', { class: 'settings' },
+    pageHeader(embedded ? 'Satır İzi ayarları' : 'Ayarlar'),
     await accountCard(),
-    embedded ? null : appearance, gemini, scan, digestCard, sefer, backup, storage, embedded ? null : install, privacy, danger,
+    // Sık kullanılanlar üstte; nadiren dokunulanlar "Gelişmiş" altında katlı
+    embedded ? null : appearance, gemini, digestCard, backup,
+    el('details', { class: 'settings-adv', open: openSecs.has('__adv') },
+      el('summary', {}, el('span', {}, 'Gelişmiş ', icon('chevron', { size: 14 })), el('span', { class: 'muted small' }, 'Tarama, Sefer bağlantısı, depolama, gizlilik, verileri silme')),
+      el('div', { class: 'settings-adv-body' }, scan, sefer, storage, embedded ? null : install, privacy, danger)),
     el('p', { class: 'muted small center' }, `Satır İzi v${APP_VERSION} · Okudukların kaybolmasın.`));
+  const adv = sec.querySelector('.settings-adv');
+  adv.addEventListener('toggle', () => { if (adv.open) openSecs.add('__adv'); else openSecs.delete('__adv'); });
+  return sec;
 }

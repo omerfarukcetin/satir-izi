@@ -275,6 +275,12 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.33.0 — Gelişmiş ayarlar, konuya sor
+- Ayarlar: sık kullanılanlar üstte (hesap, görünüm, yapay zekâ, özetler, yedek); tarama, Sefer bağlantısı, depolama,
+  gizlilik ve verileri silme “Gelişmiş” altında katlı. Sefer içinde başlık “Satır İzi ayarları”.
+- Arşivine sor: “Nereye sorayım?” ile tüm arşiv ya da bir konu / şahsiyet; yalnızca o kapsamdaki alıntılar gönderilir.
+  Konu ve şahsiyet sayfalarında “Bu konuya / şahsiyete sor” simgesi; örnek sorular kapsama göre.
+
 ### 3.32.3
 - Alıntı düzenlerken Etiketler alanının önerilerinde şahsiyetler (kişi/…) artık çıkmıyor; onlar yalnızca Şahsiyetler alanında.
 

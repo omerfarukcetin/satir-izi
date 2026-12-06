@@ -240,6 +240,7 @@ function focusHeader(f, base, back) {
   const sub = [ft ? `${ft.c} › Konu` : TYPES[f.type], `${base.length} alıntı`, `${nb} kitap`].join(' · ');
   return pageHeader(f.type === 'etiket' ? '#' + f.value : f.value, { back, subtitle: sub, actions: [
     iconButton('download', 'PDF olarak al', () => openPrint(`${f.type}=${encodeURIComponent(f.value)}`)),
+    f.type === 'konu' || f.type === 'kisi' ? iconButton('send', f.type === 'konu' ? 'Bu konuya sor' : 'Bu şahsiyete sor', () => { location.hash = `#/sor?${f.type}=${encodeURIComponent(f.value)}`; }) : null,
     f.type !== 'kategori' ? iconButton('graph', 'Haritada gör', () => { location.hash = '#/harita?odak=' + encodeURIComponent(`${f.type}:${f.value}`); }) : null,
     f.type === 'konu' ? iconButton('more', 'Konuyu düzenle', topicMenu(f.value)) : null,
   ].filter(Boolean) });
