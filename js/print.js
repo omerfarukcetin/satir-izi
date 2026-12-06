@@ -186,7 +186,10 @@ export function printView({ params } = {}) {
 
   return el('section', { class: 'print-page' },
     el('div', { class: 'print-tools' },
-      pageHeader('PDF olarak al', { back, subtitle: `${scope.kind}: ${scope.title}` }),
+      // Sefer'den ayrı sekmede açıldıysa: Geri yerine Kapat (sekmeyi kapatır, Sefer'e dönülür)
+      params?.get('oto') === '1' && !embedded
+        ? pageHeader('PDF olarak al', { subtitle: `${scope.kind}: ${scope.title}`, actions: [button('Kapat', { small: true, variant: 'ghost', icon: 'x', onClick: () => { window.close(); setTimeout(() => { location.hash = back; }, 300); } })] })
+        : pageHeader('PDF olarak al', { back, subtitle: `${scope.kind}: ${scope.title}` }),
       el('div', { class: 'card print-opts' },
         el('div', { class: 'print-checks' }, chk('sum', 'Özet'), chk('rel', 'İlgili kitaplar'), chk('notes', 'Notlarım'), chk('idea', 'Ana fikir'), chk('meta', 'Konu ve şahsiyet')),
         sumBox,

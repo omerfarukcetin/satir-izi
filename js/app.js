@@ -42,7 +42,7 @@ if (SEFER_NAV) document.addEventListener('click', e => {
 const NAV = [
   { key: 'home', href: '#/', label: 'Ana Sayfa', short: 'Ana', icon: 'home' },
   { key: 'books', href: '#/kitaplar', label: 'Kitaplarım', short: 'Kitaplar', icon: 'books' },
-  { key: 'highlights', href: '#/alintilar', label: 'Alıntılarım', short: 'Alıntılar', icon: 'quote' },
+  { key: 'highlights', href: '#/alintilar', label: 'Alıntılar', icon: 'quote' },
   { key: 'settings', href: '#/ayarlar', label: 'Ayarlar', icon: 'settings' },
 ];
 

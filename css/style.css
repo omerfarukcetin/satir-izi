@@ -1227,17 +1227,17 @@ dialog.dialog { max-width: 100vw; overflow-x: hidden; box-sizing: border-box; }
 /* ---------- PDF / yazdırma görünümü ---------- */
 .print-opts { display: grid; gap: .7rem; margin-bottom: 1rem; }
 .print-checks { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; }
-.print-doc { background: #fff; color: #1c1c1c; border-radius: 12px; padding: 1.6rem 1.4rem; box-shadow: var(--shadow); font-family: Georgia, 'Times New Roman', serif; max-width: 46rem; margin: 0 auto 2rem; }
+.print-doc { background: #fff; color: #1c1c1c; border-radius: 12px; padding: 1.4rem 1.2rem; box-shadow: var(--shadow); font-family: inherit; max-width: 46rem; margin: 0 auto 2rem; }
 .pd-head { display: flex; gap: 1.1rem; align-items: center; padding-bottom: 1rem; margin-bottom: 1.2rem; border-bottom: 2px solid #1c1c1c; }
 .pd-cover { width: 84px; height: auto; max-height: 130px; object-fit: contain; border-radius: 3px; flex: none; }
 .pd-kind { margin: 0; font: 600 .72rem/1.2 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: #6b6b6b; }
-.pd-head h1 { margin: .25rem 0 .2rem; font-size: 1.55rem; line-height: 1.2; color: #111; }
-.pd-sub { margin: 0; font-style: italic; color: #333; }
+.pd-head h1 { margin: .2rem 0 .15rem; font-size: var(--t-sec); font-weight: 700; line-height: 1.25; color: #111; }
+.pd-sub { margin: 0; font-size: var(--t-body); color: #444; }
 .pd-info { margin: .35rem 0 0; font: .78rem var(--sans); color: #6b6b6b; }
-.pd-book { font-size: 1.05rem; margin: 1.5rem 0 .6rem; padding-bottom: .25rem; border-bottom: 1px solid #ccc; color: #111; break-after: avoid; }
-.pd-book small { font-weight: 400; font-style: italic; color: #555; }
+.pd-book { font-size: var(--t-body); margin: 1.5rem 0 .6rem; padding-bottom: .25rem; border-bottom: 1px solid #ccc; color: #111; break-after: avoid; }
+.pd-book small { font-weight: 400; color: #555; }
 .pq { margin: 0 0 1.05rem; padding-left: .9rem; border-left: 3px solid #c9a227; break-inside: avoid; }
-.pq blockquote { margin: 0; font-size: 1.02rem; line-height: 1.6; white-space: pre-wrap; color: #1c1c1c; }
+.pq blockquote { margin: 0; font-size: var(--t-body); line-height: 1.6; white-space: pre-wrap; color: #1c1c1c; }
 .pq-meta { display: flex; flex-wrap: wrap; gap: .2rem .8rem; margin-top: .3rem; font: .74rem var(--sans); color: #6b6b6b; }
 .pq-idea, .pq-note { margin: .35rem 0 0; font: .86rem/1.5 var(--sans); color: #333; }
 .pd-foot { margin-top: 1.6rem; padding-top: .5rem; border-top: 1px solid #ddd; font: .7rem var(--sans); color: #888; text-align: right; }
@@ -1309,3 +1309,9 @@ dialog.dialog { max-width: 100vw; overflow-x: hidden; box-sizing: border-box; }
 .hl-card .hl-bookline span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .4rem; min-width: 0; }
 .hl-card .hl-bookline small { display: inline; }
 .hl-card .hl-bookline small::before { content: '· '; }
+
+/* PDF sayfası: alt menü ve Ekle düğmesi yok (yalnızca önizleme + kaydet); yazılar uygulamanın standart boyutlarında */
+body.print-mode .nav, body.print-mode .fab { display: none !important; }
+body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important; }
+.print-doc, .print-doc * { font-family: inherit; }
+.pd-sum p, .pd-rel p, .pd-rel ul { font-size: var(--t-body); }

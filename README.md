@@ -275,6 +275,9 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.32.1
+- PDF sayfası: yazılar uygulamanın standart yazı tipi ve boyutlarında; alt menü ve Ekle düğmesi gizli; Sefer'den ayrı sekmede açılınca Geri yerine Kapat. Alt menüde “Alıntılarım” → “Alıntılar”.
+
 ### 3.32.0 — daha az onay, sade kart
 - “Önerileri onaysız uygula” (Alıntılar › Konular, varsayılan kapalı, eşitlenir): yapay zekâ konuyu listeden seçtiyse
   kategori, konu, şahsiyet, ana fikir ve tür onaysız yazılır, kartta küçük ✦ işaretiyle; elle düzenleyince işaret kalkar.
