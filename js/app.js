@@ -1,16 +1,16 @@
 // Uygulama girişi: kabuk, navigasyon, yönlendirme, Service Worker ve başlatma.
-import { $, el, toast } from './utils.js';
+import { $, el, toast, choiceDialog } from './utils.js';
 import { icon } from './icons.js';
 import { openDB, onUpgradeBlocked, requestPersistence, getSetting, setSetting, notifyLocalChange } from './database.js';
 import { loadState, state } from './store.js';
 import * as router from './router.js';
 import { homeView } from './home.js';
-import { booksView, bookDetailView } from './books.js';
-import { highlightsView } from './highlights.js';
+import { booksView, bookDetailView, openBookForm } from './books.js';
+import { highlightsView, openHighlightEditor } from './highlights.js';
 import { reviewView } from './review.js';
 import { batchView } from './batch.js';
 import { statsView } from './stats.js';
-import { tagsView } from './tags.js';
+import { tagsView, personsView } from './tags.js';
 import { analyzeBacklog, loadCategories } from './classify.js';
 import { archiveView, quoteView } from './archive.js';
 import { askView } from './ask.js';
@@ -42,10 +42,43 @@ if (SEFER_NAV) document.addEventListener('click', e => {
 const NAV = [
   { key: 'home', href: '#/', label: 'Ana Sayfa', short: 'Ana', icon: 'home' },
   { key: 'books', href: '#/kitaplar', label: 'Kitaplarım', short: 'Kitaplar', icon: 'books' },
-  { key: 'scan', href: '#/tara', label: 'Tara', icon: 'camera', primary: true },
   { key: 'highlights', href: '#/alintilar', label: 'Alıntılarım', short: 'Alıntılar', icon: 'quote' },
   { key: 'settings', href: '#/ayarlar', label: 'Ayarlar', icon: 'settings' },
 ];
+
+// Tek "Ekle" düğmesi (Tara sekmesinin yerine): fotoğraftan, elle, toplu, yeni kitap
+const FAB_HIDE = new Set(['tara', 'toplu', 'onay', 'yazdir', 'ayarlar', 'sor', 'harita']);
+async function pickBook(title) {
+  const order = { okunuyor: 0, okunacak: 1, yarim: 2, tamamlandi: 3 };
+  const books = [...state.books].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  const v = await choiceDialog({ title, options: [
+    ...books.slice(0, 30).map(b => ({ value: b.id, label: b.title, description: [b.author, b.status === 'okunuyor' ? 'Okuyorum' : ''].filter(Boolean).join(' · ') })),
+    { value: '__new', label: '+ Yeni kitap ekle' },
+  ] });
+  if (v === '__new') { const b = await openBookForm(); return b?.id || null; }
+  return v || null;
+}
+async function addMenu() {
+  const v = await choiceDialog({ title: 'Ekle', options: [
+    { value: 'scan', label: 'Fotoğraftan alıntı', description: 'Altını çizdiğin sayfanın fotoğrafını çek' },
+    { value: 'manual', label: 'Elle alıntı yaz', description: 'Metni kendin yaz' },
+    { value: 'batch', label: 'Toplu tara', description: 'Birden çok sayfanın fotoğrafı' },
+    { value: 'book', label: 'Kitap ekle' },
+  ] });
+  if (!v) return;
+  if (v === 'scan') { location.hash = '#/tara'; return; }
+  if (v === 'book') { const b = await openBookForm(); if (b?.id) location.hash = `#/kitap/${encodeURIComponent(b.id)}`; return; }
+  const id = await pickBook(v === 'batch' ? 'Hangi kitap için toplu tarama?' : 'Hangi kitaptan?');
+  if (!id) return;
+  if (v === 'batch') location.hash = `#/toplu?kitap=${encodeURIComponent(id)}`;
+  else { const r = await openHighlightEditor({ bookId: id }); if (r) router.refresh(); }
+}
+function buildFab() {
+  const b = el('button', { type: 'button', class: 'fab', 'aria-label': 'Ekle', title: 'Ekle', onclick: addMenu }, icon('plus', { size: 26 }));
+  document.body.append(b);
+  const sync = () => { const r = (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]) || ''; b.hidden = FAB_HIDE.has(r) || !!document.querySelector('dialog[open]'); };
+  addEventListener('hashchange', sync); sync();
+}
 
 function buildNav() {
   const links = NAV.map(n => el('a', { class: `nav-link${n.primary ? ' nav-primary' : ''}`, href: n.href, dataset: { key: n.key } },
@@ -96,6 +129,7 @@ function registerSW() {
 
 async function init() {
   buildNav();
+  buildFab();
   updateOnline();
   window.addEventListener('online', () => { updateOnline(); router.refresh(); });
   window.addEventListener('offline', () => { updateOnline(); router.refresh(); });
@@ -125,12 +159,14 @@ async function init() {
   router.register('', SEFER_NAV ? booksView : homeView, SEFER_NAV ? 'books' : 'home');
   router.register('kitaplar', booksView, 'books');
   router.register('kitap', bookDetailView, 'books');
-  router.register('tara', scanView, 'scan');
-  router.register('onay', reviewView, 'scan');
-  router.register('toplu', batchView, 'scan');
+  router.register('tara', scanView, 'books');
+  router.register('onay', reviewView, 'books');
+  router.register('toplu', batchView, 'books');
   router.register('istatistik', statsView, 'books');
   router.register('etiketler', tagsView, 'highlights');
   router.register('arsiv', archiveView, 'highlights');
+  router.register('konular', archiveView, 'highlights');
+  router.register('sahsiyetler', personsView, 'highlights');
   router.register('alinti', quoteView, 'highlights');
   router.register('sor', askView, 'highlights');
   router.register('harita', graphView, 'highlights');

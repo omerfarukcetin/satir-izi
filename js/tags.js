@@ -7,8 +7,9 @@ import { pageHeader, emptyState, button, iconButton } from './ui.js';
 import { refresh } from './router.js';
 import { suggestTagMerges, hasApiKey, foldKey } from './gemini.js';
 import { isOnline } from './utils.js';
-import { topicsPanel, personsPanel } from './topics.js';
-const tagTab = { v: 'konu' };
+import { personsPanel } from './topics.js';
+import { quotesHeader } from './qnav.js';
+
 
 
 
@@ -194,17 +195,10 @@ async function maintainTags(btn) {
 }
 
 export function tagsView({ params } = {}) {
-  // İki sekme: Konular (esas) ve Etiketler (isteğe bağlı)
-  if (params?.has('sekme')) tagTab.v = ['etiket', 'sahsiyet'].includes(params.get('sekme')) ? params.get('sekme') : 'konu';
-  const tabs = el('div', { class: 'arc-tabs', role: 'tablist' }, [['konu', 'Konular'], ['sahsiyet', 'Şahsiyetler'], ['etiket', 'Etiketler']].map(([k, label]) =>
-    el('button', { type: 'button', class: 'chip-btn', role: 'tab', 'aria-pressed': String(tagTab.v === k), onclick: () => { tagTab.v = k; refresh(); } }, label)));
-  if (tagTab.v === 'sahsiyet') return el('section', {},
-    pageHeader('Konular', { back: '#/arsiv', subtitle: 'Şahsiyetler ve bağlı oldukları konular' }),
-    tabs, personsPanel());
-  if (tagTab.v === 'konu') return el('section', {},
-    pageHeader('Konular', { back: '#/arsiv', subtitle: 'Arşivinin temeli: kategori › konu', actions: [button('Harita', { icon: 'graph', small: true, href: '#/harita' })] }),
-    tabs,
-    topicsPanel({ onEditCategories: () => import('./archive.js').then(m => m.editCategories()) }));
+  // Konular ve Şahsiyetler artık Alıntılar bölümünde; bu sayfa yalnızca (isteğe bağlı) etiketler içindir
+  const sk = params?.get('sekme');
+  if (sk === 'konu' || (params && !sk && params.has('konu'))) { location.replace('#/konular'); return el('section'); }
+  if (sk === 'sahsiyet') { location.replace('#/sahsiyetler'); return el('section'); }
 
   // Kademeli sıralama: üst etiket, hemen altında alt etiketleri
   const flat = tagCounts({ withParents: true });
@@ -231,8 +225,7 @@ export function tagsView({ params } = {}) {
     else if (v === 'delete') deleteFlow(t);
   };
   return el('section', {},
-    pageHeader('Konular', { back: '#/arsiv', subtitle: 'Etiketler isteğe bağlıdır; konuların karşılamadığı özel kavramlar için', actions: [button('Harita', { icon: 'graph', small: true, href: '#/harita' })] }),
-    tabs,
+    pageHeader('Etiketler', { back: '#/konular', subtitle: 'İsteğe bağlı; konuların karşılamadığı özel kavramlar için' }),
     list.length > 1 ? el('div', { class: 'card tag-maint' },
       el('div', {}, el('strong', {}, 'Etiket bakımı'), el('p', { class: 'muted small' }, 'Aynı kavramı anlatan etiketleri (sabretmek, sabırlılık → sabır) bulur; onaylarsan birleştirir.')),
       button('Benzer etiketleri bul', { small: true, variant: 'primary', icon: 'merge', onClick: e => maintainTags(e.currentTarget) })) : null,
@@ -244,4 +237,9 @@ export function tagsView({ params } = {}) {
           el('span', { class: 'tag-line-count' }, String(t.count))),
         t.virtual ? el('span', { class: 'tag-line-note' }, 'toplam') : iconButton('more', `#${t.name} için işlemler`, () => menu(t)))))
       : emptyState('Henüz etiket yok. Bir alıntıyı düzenleyip etiket ekleyebilir ya da notuna #etiket yazabilirsin.'));
+}
+
+/** Alıntılar › Şahsiyetler */
+export function personsView() {
+  return el('section', {}, ...quotesHeader('kisi'), personsPanel());
 }

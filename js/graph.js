@@ -8,6 +8,7 @@ import { tagKey, tagParents, tagCounts } from './tags.js';
 import { pageHeader, emptyState, button } from './ui.js';
 import { refresh } from './router.js';
 import { foldKey } from './gemini.js';
+import { quotesHeader } from './qnav.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svgEl = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined) e.setAttribute(k, v); return e; };
@@ -156,8 +157,8 @@ export function graphView({ params } = {}) {
   if (odak.startsWith('kitap:')) { opts.books = true; opts.view = 'map'; }
   const g = buildGraph({ books: opts.books });
   if (!g.nodes.some(n => n.type === 'tag')) {
-    return el('section', {}, pageHeader('Bağlantı haritası', { back: '#/arsiv' }),
-      emptyState('Harita konularından ve etiketlerinden oluşur. Alıntılarına konu verdikçe konuların ve kitapların arasındaki bağlar burada görünür.', button('Konulara git', { href: '#/etiketler', small: true })));
+    return el('section', {}, ...quotesHeader('harita'),
+      emptyState('Harita konularından ve etiketlerinden oluşur. Alıntılarına konu verdikçe konuların ve kitapların arasındaki bağlar burada görünür.', button('Konulara git', { href: '#/konular', small: true })));
   }
   const stageW = Math.max(280, Math.min(innerWidth >= 1000 ? innerWidth - 300 : innerWidth, 900) - 40), stageH = Math.min(innerHeight * (innerWidth < 600 ? 0.7 : 0.6), 640);
   layout(g.nodes, g.edges, g.clusters, Math.min(2.6, Math.max(0.5, stageH / stageW)));
@@ -371,7 +372,7 @@ export function graphView({ params } = {}) {
   paint();
 
   return el('section', { class: 'graph' },
-    pageHeader('Bağlantı haritası', { back: '#/etiketler', subtitle: `${g.nodes.filter(n => n.type === 'tag').length} etiket${opts.books ? `, ${g.nodes.filter(n => n.type === 'book').length} kitap` : ''}, ${g.edges.length} bağ` }),
+    ...quotesHeader('harita', { subtitle: `${g.nodes.filter(n => n.type === 'tag').length} konu ve etiket${opts.books ? `, ${g.nodes.filter(n => n.type === 'book').length} kitap` : ''}, ${g.edges.length} bağ` }),
     filters,
     konular,
     opts.view === 'map' ? [stage, legend, panel] : listView());

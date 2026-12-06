@@ -8,7 +8,8 @@ import { button, pageHeader, emptyState, highlightCard } from './ui.js';
 import { askArchive, hasApiKey, foldKey } from './gemini.js';
 import { selectItems, renderAnswer } from './ask.js';
 import { allCategories, pendingCount, analyzeAll, autoTagOn, isClassified, saveCategories, applySuggestion, catTone, topicTree, findTopic, editTopic, allPersons, findPerson } from './classify.js';
-import { migrationBanner } from './topics.js';
+import { migrationBanner, topicsPanel } from './topics.js';
+import { quotesHeader } from './qnav.js';
 import { openPrint } from './print.js';
 import { getSugg } from './tagsugg.js';
 import { setSetting } from './database.js';
@@ -209,7 +210,7 @@ function topicMenu(name) {
     } else if (!await confirmDialog({ title: `“${name}” kaldırılsın mı?`, message: 'Bu konu bütün alıntılardan ve konu listesinden kaldırılır.', confirmLabel: 'Kaldır', danger: true })) return;
     const n = await editTopic(name, to ? { rename: to } : { remove: true });
     toast(`${n} alıntı güncellendi.`);
-    if (to) pick('konu', findTopic(to)?.t || to); else { view.f = null; location.hash = '#/arsiv'; }
+    if (to) pick('konu', findTopic(to)?.t || to); else { view.f = null; location.hash = '#/konular'; }
   };
 }
 
@@ -235,7 +236,7 @@ export function archiveView({ params } = {}) {
   for (const t of Object.keys(TYPES)) if (params?.has(t)) { const val = params.get(t); if (!view.f || view.f.type !== t || view.f.value !== val) { view.f = { type: t, value: val }; view.summary = null; view.limit = 40; } }
   if (params && ![...Object.keys(TYPES)].some(t => params.has(t))) view.f = null;
   const all = state.highlights;
-  if (!all.length) return el('section', {}, pageHeader('Bilgi Arşivim'), emptyState('Alıntı ekledikçe burada konularına göre düzenlenmiş kişisel arşivin oluşur.'));
+  if (!all.length) return el('section', {}, ...quotesHeader('konu'), emptyState('Alıntı ekledikçe burada konularına göre düzenlenmiş kişisel arşivin oluşur.'));
   const canAI = hasApiKey() && isOnline();
   const classified = all.filter(isClassified).length;
   const pending = pendingCount();
@@ -312,7 +313,7 @@ export function archiveView({ params } = {}) {
           button('PDF', { small: true, variant: 'ghost', icon: 'download', title: 'Bu alıntıları PDF olarak al', onClick: () => openPrint(`${f.type}=${encodeURIComponent(f.value)}`) }),
           f.type !== 'kategori' ? button('Haritada', { small: true, variant: 'ghost', icon: 'graph', title: 'Haritada gör', href: '#/harita?odak=' + encodeURIComponent(`${f.type}:${f.value}`) }) : null,
           f.type === 'konu' ? button('', { small: true, variant: 'ghost', icon: 'more', title: 'Konuyu düzenle', onClick: topicMenu(f.value) }) : null,
-          button('Tümü', { small: true, variant: 'ghost', icon: 'x', onClick: () => { view.f = null; location.hash = '#/arsiv'; } }))),
+          button('Tümü', { small: true, variant: 'ghost', icon: 'x', onClick: () => { view.f = null; location.hash = '#/konular'; } }))),
       people.length ? el('div', { class: 'arc-rel' }, el('span', { class: 'sg-label' }, 'Şahsiyetler'),
         el('div', { class: 'chips' }, people.map(p => el('button', { type: 'button', class: 'chip-btn chip-sm chip-person', onclick: () => pick('kisi', p.name) }, p.name, p.n ? el('small', {}, ' ' + p.n) : null)))) : null,
       pTopics.length ? el('div', { class: 'arc-rel' }, el('span', { class: 'sg-label' }, 'Bağlı konular'),
@@ -330,37 +331,31 @@ export function archiveView({ params } = {}) {
           const b = e.currentTarget; b.disabled = true; let n = 0;
           for (const h of base) { const sg = getSugg(h.id); if (!sg) continue;
             await applySuggestion(h, { categories: (sg.categories || []).slice(0, 1), topics: sg.topics || [], newTopic: sg.topics?.length ? null : sg.newTopic, tags: sg.tags || [], kind: sg.kind || '', idea: sg.idea || '' }); n++; }
-          toast(`${n} alıntının sınıflandırması kaydedildi.`); view.f = null; location.hash = '#/arsiv';
+          toast(`${n} alıntının sınıflandırması kaydedildi.`); view.f = null; location.hash = '#/konular';
         } }) : null,
-        button('Tümü', { small: true, variant: 'ghost', icon: 'x', onClick: () => { view.f = null; location.hash = '#/arsiv'; } }))));
+        button('Tümü', { small: true, variant: 'ghost', icon: 'x', onClick: () => { view.f = null; location.hash = '#/konular'; } }))));
   } else {
-    const tabs = el('div', { class: 'arc-tabs', role: 'tablist' }, Object.entries(TYPES).map(([k, label]) =>
-      el('button', { type: 'button', class: 'chip-btn', role: 'tab', 'aria-pressed': String(view.tab === k), onclick: () => { view.tab = k; refresh(); } }, PLURAL[k])));
-    const list = counts(view.tab);
+    // Konular bölümü: kategori › konu listesi (düzenlenebilir); istatistikler katlanır
     top = el('div', {},
-      el('div', { class: 'arc-dir card' }, tabs, view.tab === 'kategori' ? catCards() : view.tab === 'konu' ? topicDir() : bars(list, view.tab, { max: 12 }),
-        view.tab === 'etiket' ? el('a', { class: 'muted small', href: '#/etiketler?sekme=etiket' }, 'Etiketleri düzenle, birleştir →') : null,
-        view.tab === 'konu' ? el('a', { class: 'muted small', href: '#/etiketler' }, 'Konu listesini düzenle →') : null,
-        view.tab === 'kisi' ? el('a', { class: 'muted small', href: '#/etiketler?sekme=sahsiyet' }, 'Şahsiyetleri düzenle, konulara bağla →') : null,
-        view.tab === 'kategori' ? button('Kategorileri düzenle', { small: true, variant: 'ghost', icon: 'edit', onClick: editCategories }) : null),
-      el('div', { class: 'arc-stats' },
-        el('div', { class: 'arc-stat card' }, el('h3', {}, 'En çok okuduğun konular'), bars(counts('konu'), 'konu', { max: 5 })),
-        el('div', { class: 'arc-stat card' }, el('h3', {}, 'En sık etiketler'), bars(counts('etiket'), 'etiket', { max: 5 })),
-        el('div', { class: 'arc-stat card' }, el('h3', {}, 'Birlikte geçen kavramlar'), pairs()),
-        el('div', { class: 'arc-stat card' }, el('h3', {}, 'Zaman içinde ilgi alanların'), timeline())));
+      topicsPanel({ onEditCategories: editCategories }),
+      el('details', { class: 'arc-more card' }, el('summary', {}, 'İstatistikler ve kategoriler'),
+        el('div', { class: 'arc-dir' }, catCards()),
+        el('div', { class: 'arc-stats' },
+          el('div', { class: 'arc-stat card' }, el('h3', {}, 'En çok okuduğun konular'), bars(counts('konu'), 'konu', { max: 5 })),
+          el('div', { class: 'arc-stat card' }, el('h3', {}, 'Birlikte geçen kavramlar'), pairs()),
+          el('div', { class: 'arc-stat card' }, el('h3', {}, 'Zaman içinde ilgi alanların'), timeline()))),
+      el('a', { class: 'muted small arc-taglink', href: '#/etiketler' }, 'Etiketler (isteğe bağlı) →'));
   }
-
+  const backTo = f?.type === 'kisi' ? '#/sahsiyetler' : '#/konular';
   return el('section', { class: 'archive' },
-    pageHeader('Bilgi Arşivim', { back: f ? null : '#/alintilar', subtitle: `${all.length} alıntı · ${new Set(all.map(h => h.bookId)).size} kitap`,
-      actions: [button('Harita', { small: true, icon: 'graph', href: '#/harita' }), button('Arşive sor', { small: true, icon: 'send', href: '#/sor' })] }),
+    ...(f ? [pageHeader(f.type === 'onay' ? 'Onay bekleyenler' : TYPES[f.type], { back: backTo })] : quotesHeader('konu')),
     f ? null : migrationBanner(),
-    status,
-    el('div', { class: 'arc-search' }, search, semBtn),
+    f ? null : status,
+    f && f.type !== 'onay' ? el('div', { class: 'arc-search' }, search, semBtn) : null,
     semOut,
     top,
     listBox);
 }
-
 /** Tek alıntı sayfası (#/alinti/ID): Sefer'deki "Günün satırı" buraya açılır */
 export function quoteView({ parts }) {
   const h = state.highlights.find(x => x.id === parts[1]);

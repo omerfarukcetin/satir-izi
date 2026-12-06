@@ -82,7 +82,7 @@ export function printView({ params } = {}) {
   document.body.classList.add('print-mode');
   const off = () => { if (!location.hash.startsWith('#/yazdir')) { document.body.classList.remove('print-mode'); removeEventListener('hashchange', off); } };
   addEventListener('hashchange', off);
-  if (!scope) return el('section', {}, pageHeader('PDF', { back: '#/arsiv' }), emptyState('Yazdırılacak kitap ya da konu bulunamadı.'));
+  if (!scope) return el('section', {}, pageHeader('PDF', { back: '#/konular' }), emptyState('Yazdırılacak kitap ya da konu bulunamadı.'));
 
   const o = loadOpts();
   const scopeKey = [...(params || new URLSearchParams())].filter(([k]) => k !== 'oto').map(([k, v]) => k + '=' + v).join('&');
@@ -181,7 +181,7 @@ export function printView({ params } = {}) {
     sumBox.replaceChildren(go, el('p', { class: 'muted small' }, scope.book ? 'Kitabın raporu yok. Yalnızca bu alıntılardan kısa, tarafsız bir özet hazırlanır.' : 'Yalnızca bu alıntılardan kısa, tarafsız bir özet hazırlanır.'));
   };
   drawSumBox();
-  const back = scope.book ? `#/kitap/${encodeURIComponent(scope.book.id)}` : '#/arsiv';
+  const back = scope.book ? `#/kitap/${encodeURIComponent(scope.book.id)}` : '#/konular';
   if (params?.get('oto') === '1' && !embedded) setTimeout(print, 700); // Sefer'den yeni sekmede açıldıysa doğrudan
 
   return el('section', { class: 'print-page' },

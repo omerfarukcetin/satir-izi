@@ -275,6 +275,13 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.31.0 — sade kullanım
+- Alıntılar tek yerde: Alıntılar sekmesinin üstünde Liste · Konular · Şahsiyetler · Harita bölümleri. Ayrı “Bilgi
+  Arşivim” ve “Konular” sayfaları kalktı (eski adresler yeni bölümlere açılır); konu/şahsiyet sayfaları buradan açılır.
+  Konular’da alıntısı olmayan kategoriler en altta tek satırda; istatistikler katlanır; etiketler isteğe bağlı bağlantıda.
+- Tek “Ekle” düğmesi (+): Tara sekmesinin yerine her ekranın sağ altında — fotoğraftan alıntı, elle alıntı yaz
+  (kitap seçilir, okunan kitap önde), toplu tara, kitap ekle. Alt menü 4 sekmeye indi (Sefer içinde 3).
+
 ### 3.30.0 — PDF’te özet ve ilgili kitaplar
 - Özet: kitap raporu varsa ondan (özet ve temalar); yoksa “Özet oluştur” ile yalnızca bu alıntılardan, tarafsız, kaynakları
   doğrulanmış kısa özet (Gemini; yalnızca istenince, kapsam başına saklanır, alıntılar değişince uyarır).

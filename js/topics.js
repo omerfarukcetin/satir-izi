@@ -40,7 +40,7 @@ export async function migrationDialog() {
     go.disabled = true;
     try {
       const n = await runMigration(p);
-      dlg.close(); toast(`Konu düzeni kuruldu; ${n} alıntı güncellendi.`); location.hash = '#/etiketler'; refresh();
+      dlg.close(); toast(`Konu düzeni kuruldu; ${n} alıntı güncellendi.`); location.hash = '#/konular'; refresh();
     } catch (e) { go.disabled = false; toast('Dönüştürülemedi: ' + e.message); }
   } });
   const li = (n, text) => el('li', {}, el('strong', {}, String(n)), ' ' + text);
@@ -107,11 +107,9 @@ export function topicsPanel({ onEditCategories } = {}) {
     await saveCategories([...allCategories(), name.trim()]); refresh();
   };
 
-  return el('div', { class: 'topic-tree' },
-    migrationBanner(),
-    tree.map(g => {
+  const catBox = g => {
       const n = catCount(g.c);
-      return el('details', { class: `topic-cat cat-${catTone(g.c)}`, open: tree.length <= 3 },
+      return el('details', { class: `topic-cat cat-${catTone(g.c)}`, open: false },
         el('summary', {}, el('span', { class: 'cat-dot' }), el('span', { class: 'topic-cat-name' }, g.c),
           el('span', { class: 'muted small' }, `${g.t.length} konu · ${n} alıntı`)),
         el('div', { class: 'topic-lines' },
@@ -120,7 +118,15 @@ export function topicsPanel({ onEditCategories } = {}) {
             el('span', { class: 'tag-line-count' }, String(kc.get(foldKey(t)) || 0)),
             iconButton('more', `${t} için işlemler`, topicMenu(g, t)))),
           el('button', { type: 'button', class: 'topic-add', onclick: addTopic(g) }, icon('plus', { size: 16 }), 'Konu ekle')));
-    }),
+  };
+  // Alıntısı olan kategoriler önce; boş kategoriler en altta tek satırda toplanır
+  const full = tree.filter(g => catCount(g.c) || g.t.some(t => kc.get(foldKey(t)))), empty = tree.filter(g => !full.includes(g));
+  return el('div', { class: 'topic-tree' },
+    migrationBanner(),
+    full.map(catBox),
+    empty.length ? el('details', { class: 'topic-cat topic-empty' },
+      el('summary', {}, el('span', { class: 'topic-cat-name muted' }, 'Henüz alıntısı olmayan kategoriler'), el('span', { class: 'muted small' }, String(empty.length))),
+      el('div', { class: 'topic-sub' }, empty.map(catBox))) : null,
     orphan.size ? el('details', { class: 'topic-cat' }, el('summary', {}, el('span', { class: 'topic-cat-name' }, 'Listede olmayan konular'), el('span', { class: 'muted small' }, `${orphan.size}`)),
       el('div', { class: 'topic-lines' }, [...orphan.values()].map(o => el('div', { class: 'topic-line' },
         el('a', { href: `#/arsiv?konu=${encodeURIComponent(o.t)}` }, o.t),

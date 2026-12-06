@@ -9,6 +9,7 @@ import { tagInput, hasTag } from './tags.js';
 import { getSugg, setSugg } from './tagsugg.js';
 import { allCategories, vocabulary, analyzeOne, textHash, KINDS, findTopic, addTopicToTree, titleTopic, topicTree, cleanPerson } from './classify.js';
 import { hasApiKey, foldKey } from './gemini.js';
+import { quotesHeader } from './qnav.js';
 import { wikiButton, relatedEditor, syncBacklinks } from './links.js';
 import { saveNote } from './store.js';
 
@@ -189,12 +190,12 @@ export function highlightsView({ params } = {}) {
     el('div', { class: 'toolbar' }, bookSel, sortSel, favBtn),
     el('div', { class: 'hl-tools' },
       button('Arşivine sor', { icon: 'chat', small: true, variant: 'ghost', href: '#/sor' }),
-      button('Konular', { icon: 'note', small: true, variant: 'ghost', href: '#/etiketler' }),
+      button('Etiketler', { icon: 'note', small: true, variant: 'ghost', href: '#/etiketler' }),
       button('Harita', { icon: 'graph', small: true, variant: 'ghost', href: '#/harita' })));
   const fBtn = el('button', { type: 'button', class: 'icon-btn f-btn', 'aria-expanded': String(!!hlState.panel), 'aria-label': 'Filtreler ve araçlar', title: 'Filtreler ve araçlar' }, icon('list', { size: 18 }), badge);
   fBtn.onclick = () => { hlState.panel = !hlState.panel; panel.hidden = !hlState.panel; fBtn.setAttribute('aria-expanded', String(hlState.panel)); };
   return el('section', {},
-    pageHeader('Alıntılarım', { actions: [button('Harita', { small: true, icon: 'graph', variant: 'ghost', href: '#/harita' }), button('Bilgi Arşivim', { small: true, icon: 'layers', href: '#/arsiv' })] }),
+    ...quotesHeader('liste'),
     hlState.tag ? el('div', { class: 'active-filter' }, el('span', {}, 'Etiket: ', el('strong', {}, '#' + hlState.tag)),
       button('Filtreyi kaldır', { small: true, variant: 'ghost', icon: 'x', onClick: () => { hlState.tag = ''; location.hash = '#/alintilar'; } })) : null,
     el('div', { class: 'toolbar hl-top' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search), fBtn),
