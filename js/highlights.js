@@ -42,19 +42,22 @@ export function openHighlightEditor(h) {
     ideaBox.value = h.idea || sg?.idea || '';
     const related = relatedEditor(h.id);
     const suggOut = el('span', { class: 'muted small' });
-    const suggBtn = button('Yapay zekâ ile analiz et', { icon: 'scan', small: true, variant: 'ghost', disabled: !hasApiKey() || navigator.onLine === false,
-      title: hasApiKey() ? 'Kategori, konu, etiket, tür ve ana fikir önerir' : 'Ayarlar’dan Gemini anahtarı gir', onClick: async () => {
+    const suggBtn = button('Yapay zekâ ile analiz et', { icon: 'scan', small: true, variant: 'ghost',
+      title: 'Kategori, konu, şahsiyet, tür ve ana fikir önerir', onClick: async () => {
+        // Düğme hiç sessizce kapalı kalmaz: neden çalışmadığı yanında yazar
+        if (!hasApiKey()) { suggOut.replaceChildren('Gemini anahtarı girilmemiş. ', el('a', { href: '#/ayarlar', onclick: () => dlg.close() }, 'Ayarlar’dan gir')); return; }
+        if (navigator.onLine === false) { suggOut.textContent = 'İnternet bağlantısı yok.'; return; }
         if (!text.value.trim()) { toast('Önce alıntı metnini yaz.'); return; }
         suggBtn.disabled = true; suggOut.textContent = 'Analiz ediliyor…';
         try {
           const r = await analyzeOne({ id: h.id, text: text.value, comment: comment.value, bookId: h.bookId });
-          if (!r) { suggOut.textContent = 'Sonuç gelmedi.'; return; }
+          if (!r) { suggOut.textContent = 'Yapay zekâdan sonuç gelmedi; biraz sonra yeniden dene.'; return; }
           if (r.categories[0]) mainCat.value = r.categories[0];
           r.topics.forEach(t => topics.add(t)); if (!r.topics.length && r.newTopic) topics.add(r.newTopic.t); r.tags.forEach(t => (isP(t) ? persons.add(t.replace(/^ki[şs]i\//i, '')) : tags.add(t)));
           if (r.kind) kind.value = r.kind;
           if (r.idea) ideaBox.value = r.idea;
           suggOut.textContent = 'Öneriler alanlara yerleştirildi; istediğini değiştir.';
-        } catch (e) { suggOut.textContent = e.full || e.message; }
+        } catch (e) { suggOut.textContent = 'Analiz yapılamadı: ' + (e.full || e.message || e); console.warn('Analiz', e); }
         finally { suggBtn.disabled = false; }
       } });
     const suggestRow = el('div', { class: 'suggest-row' }, suggBtn, suggOut);

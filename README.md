@@ -275,6 +275,9 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.28.1
+- “Yapay zekâ ile analiz et”: arka planda analiz sürerken karttan istenen analiz atlanıyordu, düzeltildi. Düzenleme penceresindeki düğme anahtar ya da internet yokken sessizce kapalı kalmıyor, nedenini yazıyor; hata olursa tam mesaj görünüyor.
+
 ### 3.28.0 — Şahsiyetler
 - Şahsiyetler ayrı bölüm: düzenleyicide ayrı alan, kartta ayrı satır, Konular sayfasında sekme; şahsiyetler konulara bağlanır.
 - Konu sayfasında şahsiyetler, şahsiyet sayfasında bağlı konular; yeniden adlandır / birleştir / kaldır.
