@@ -275,6 +275,10 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.32.2
+- Sefer içinde: Satır İzi menüsü Kitaplarım · + Ekle · Alıntılar (simgeli); Ekle, ekleme menüsünü açar, yüzen + düğmesi yok; Satır İzi ayarları Sefer › Ayarlar'da.
+- Kitaplarım liste görünümünde uzun kitap adları satırı taşırmıyor.
+
 ### 3.32.1
 - PDF sayfası: yazılar uygulamanın standart yazı tipi ve boyutlarında; alt menü ve Ekle düğmesi gizli; Sefer'den ayrı sekmede açılınca Geri yerine Kapat. Alt menüde “Alıntılarım” → “Alıntılar”.
 

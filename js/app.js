@@ -73,7 +73,10 @@ async function addMenu() {
   if (v === 'batch') location.hash = `#/toplu?kitap=${encodeURIComponent(id)}`;
   else { const r = await openHighlightEditor({ bookId: id }); if (r) router.refresh(); }
 }
+// Sefer menüsündeki "Ekle" bu menüyü açar (Sefer içindeyken yüzen + düğmesi yok)
+addEventListener('message', e => { if (e.origin === location.origin && e.data?.type === 'si-add') addMenu(); });
 function buildFab() {
+  if (SEFER_NAV) return;
   const b = el('button', { type: 'button', class: 'fab', 'aria-label': 'Ekle', title: 'Ekle', onclick: addMenu }, icon('plus', { size: 26 }));
   document.body.append(b);
   const sync = () => { const r = (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]) || ''; b.hidden = FAB_HIDE.has(r) || !!document.querySelector('dialog[open]'); };
