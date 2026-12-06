@@ -7,6 +7,8 @@ import { pageHeader, emptyState, button, iconButton } from './ui.js';
 import { refresh } from './router.js';
 import { suggestTagMerges, hasApiKey, foldKey } from './gemini.js';
 import { isOnline } from './utils.js';
+import { topicsPanel } from './topics.js';
+const tagTab = { v: 'konu' };
 
 
 
@@ -191,7 +193,16 @@ async function maintainTags(btn) {
   document.body.append(dlg); dlg.showModal();
 }
 
-export function tagsView() {
+export function tagsView({ params } = {}) {
+  // İki sekme: Konular (esas) ve Etiketler (isteğe bağlı)
+  if (params?.has('sekme')) tagTab.v = params.get('sekme') === 'etiket' ? 'etiket' : 'konu';
+  const tabs = el('div', { class: 'arc-tabs', role: 'tablist' }, [['konu', 'Konular'], ['etiket', 'Etiketler']].map(([k, label]) =>
+    el('button', { type: 'button', class: 'chip-btn', role: 'tab', 'aria-pressed': String(tagTab.v === k), onclick: () => { tagTab.v = k; refresh(); } }, label)));
+  if (tagTab.v === 'konu') return el('section', {},
+    pageHeader('Konular', { back: '#/arsiv', subtitle: 'Arşivinin temeli: kategori › konu', actions: [button('Harita', { icon: 'graph', small: true, href: '#/harita' })] }),
+    tabs,
+    topicsPanel({ onEditCategories: () => import('./archive.js').then(m => m.editCategories()) }));
+
   // Kademeli sıralama: üst etiket, hemen altında alt etiketleri
   const flat = tagCounts({ withParents: true });
   const roots = flat.filter(t => !tagParents(t.name).length);
@@ -217,7 +228,8 @@ export function tagsView() {
     else if (v === 'delete') deleteFlow(t);
   };
   return el('section', {},
-    pageHeader('Etiketler', { back: '#/arsiv', subtitle: 'Yeniden adlandır, birleştir veya sil', actions: [button('Harita', { icon: 'graph', small: true, href: '#/harita' })] }),
+    pageHeader('Konular', { back: '#/arsiv', subtitle: 'Etiketler isteğe bağlıdır; konuların karşılamadığı özel kavramlar için', actions: [button('Harita', { icon: 'graph', small: true, href: '#/harita' })] }),
+    tabs,
     list.length > 1 ? el('div', { class: 'card tag-maint' },
       el('div', {}, el('strong', {}, 'Etiket bakımı'), el('p', { class: 'muted small' }, 'Aynı kavramı anlatan etiketleri (sabretmek, sabırlılık → sabır) bulur; onaylarsan birleştirir.')),
       button('Benzer etiketleri bul', { small: true, variant: 'primary', icon: 'merge', onClick: e => maintainTags(e.currentTarget) })) : null,

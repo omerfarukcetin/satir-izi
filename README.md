@@ -58,13 +58,20 @@ Canlı adres: https://omerfarukcetin.github.io/satir-izi/
   sayfa işaretleri ayrılır. Eklenme tarihi varsayılan olarak kitabın bitirme tarihidir (istatistikler doğru aya düşer).
 - **İstatistik:** yıl ve ay seçimi; bitirilen kitap, okunan sayfa, alıntı ve not sayıları; aylara göre grafikler;
   en çok okunan yazarlar, kategoriler, etiketler; yıllar tablosu. Ana sayfada yılın özeti.
-- **Etiketler ve bağlantılar (Obsidian tarzı):** alıntılara ve notlara etiket; notlarda `#etiket` ve `[[Kitap adı]]`;
-  alıntılar/notlar arası iki yönlü “ilgili” bağlantısı; kitapta “Bu kitaba bağlantı verenler”; Etiketler sayfası;
-  Markdown dışa aktarımında `[[...]]` ve `#etiket` korunur.
-- **Etiket yönetimi:** Etiketler sayfasında yeniden adlandırma, birleştirme ve silme (metin içindeki #etiketler de güncellenir;
-  büyük/küçük harf, tire ve boşluk farkı aynı etiket sayılır).
-- **Yapay zekâ ile etiket önerisi:** alıntı düzenlerken “Etiket öner”; Etiketler sayfasında etiketsiz alıntılar 20’şerli
-  tek istekte incelenir. Mevcut etiketler önceliklidir; öneriler onaylanmadan kaydedilmez.
+- **Konular (arşivin temeli):** her alıntı bir **kategori › ana konu** başlığı altında durur; yan konu (en çok 1)
+  isteğe bağlıdır. Konular bir **konu listesinden** seçilir (Alıntılarım → Konular): kategoriler açılır, konular alıntı
+  sayılarıyla görünür; konu ekleme, yeniden adlandırma, başka konuyla birleştirme, başka kategoriye taşıma ve silme
+  (alıntılar silinmez) buradan yapılır. Liste eşitlenir. Başlangıç listesi eski konu listesinden (Dijital Yaşam ve
+  Davranış, Dil ve Kültür, Din ve Ahlak, Tarih ve Medeniyet, Zihin ve Beyin…) ve mevcut kategorilerden oluşur.
+- **Yapay zekâ ile sınıflandırma:** konuyu yalnızca konu listesinden seçer; uygun konu yoksa “yeni konu” önerir —
+  kartta “yeni konu” diye işaretlenir, onaylarsan listeye eklenir. Etiketler isteğe bağlıdır (en çok 2), yalnızca
+  konunun karşılamadığı ayırt edici kavramlar için. Öneriler onaylanmadan kaydedilmez.
+- **Konu düzenine geçiş (bir kez):** Bilgi Arşivim’de “Önizle” ile ne değişeceği gösterilir: “Din ve Maneviyat” ve
+  “Ahlak ve Değerler” → Din ve Ahlak, “Psikoloji” → Zihin ve Beyin; alıntılardaki konular listeye katılır; etiketler
+  silinir (kişiler ve notlardaki #etiketler kalır). Önce yedek indirme düğmesi vardır; onaylamadan hiçbir şey değişmez.
+- **Etiketler ve bağlantılar (Obsidian tarzı):** alıntılara ve notlara isteğe bağlı etiket; notlarda `#etiket` ve
+  `[[Kitap adı]]`; alıntılar/notlar arası iki yönlü “ilgili” bağlantısı; kitapta “Bu kitaba bağlantı verenler”.
+  Etiketler, Konular sayfasının “Etiketler” sekmesinde yeniden adlandırılır, birleştirilir, silinir.
 - **Kitap raporu:** kitap sayfasında “Rapor oluştur”: yalnızca o kitaptaki alıntılarından, notlarından ve değerlendirmenden
   özet, temalar (sayfalarıyla), öne çıkan alıntılar, düşüncelerin ve düşünmek için sorular. Dışarıdan bilgi eklenmez;
   öne çıkan alıntılar kayıtlı alıntılarla harfiyen eşleşmeyen her şey atılır, olmayan sayfa numaraları silinir.
@@ -261,6 +268,14 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 - Köprünün dışa açtığı işlevler değiştirilirken Sefer’deki çağrılar da güncellenmelidir.
 
 ## Sürüm geçmişi
+
+### 3.27.0 — konu esaslı arşiv
+- Arşivin temeli konu başlıkları: kategori › ana konu (+ isteğe bağlı yan konu); etiketler isteğe bağlı, en çok 2.
+- Konu listesi (eşitlenir) ve Konular sayfası: ekle, yeniden adlandır, birleştir, taşı, sil.
+- Yapay zekâ konuyu listeden seçer; uymazsa onaylanacak “yeni konu” önerir.
+- Bir kerelik, önizlemeli konu düzenine geçiş (kategoriler birleşir, eski etiketler silinir, kişiler kalır).
+- Kartta “Kategori › Konu” öne çıktı; Alıntılarım’da konu filtresi; Bilgi Arşivim’de kategoriye göre konu dizini;
+  haritada konular da düğüm.
 
 ### 3.10.0 — mevcut ekranlar sadeleşti
 - **Kitaplarım:** bölümlere ayrılmış ince satırlar (Okuyorum, Okuyacaklarım, katlı Bitirdiklerim ve Yarım bıraktıklarım),

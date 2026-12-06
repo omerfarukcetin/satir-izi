@@ -1,0 +1,138 @@
+// Konular: arşivin temeli. Konu sözlüğü düzenleyicisi (kategori → konular) ve
+// eski etiket düzeninden konu düzenine bir kerelik geçiş (önizlemeli, onaylı).
+import { el, toast, choiceDialog, confirmDialog, compareTr } from './utils.js';
+import { icon } from './icons.js';
+import { state } from './store.js';
+import { refresh } from './router.js';
+import { button, iconButton } from './ui.js';
+import { foldKey } from './gemini.js';
+import { topicTree, hasTree, migrationPlan, runMigration, editTopic, addTopicToTree, saveCategories, allCategories, catTone, titleTopic } from './classify.js';
+import { downloadBackup } from './backup.js';
+import { askName } from './tags.js';
+
+const countMap = () => {
+  const m = new Map();
+  for (const h of state.highlights) for (const t of h.topics || []) m.set(foldKey(t), (m.get(foldKey(t)) || 0) + 1);
+  return m;
+};
+const catCount = c => state.highlights.filter(h => foldKey(h.categories?.[0]) === foldKey(c)).length;
+
+/** Geçiş yapılmamışsa ve alıntı varsa: üstte bilgi kartı */
+export function migrationBanner() {
+  if (hasTree() || !state.highlights.length) return null;
+  return el('div', { class: 'card topic-mig' },
+    el('div', {}, el('strong', {}, 'Konu düzenine geç'),
+      el('p', { class: 'muted small' }, 'Alıntıların kategori › konu başlıklarıyla düzenlenir; etiketler isteğe bağlı kalır. Önce ne değişeceğini gösteririm, onaylarsan uygularım.')),
+    button('Önizle', { small: true, variant: 'primary', icon: 'scan', onClick: migrationDialog }));
+}
+
+/** Önizleme + yedek + onay */
+export async function migrationDialog() {
+  const p = migrationPlan();
+  const kc = countMap();
+  const treeBox = el('div', { class: 'mig-tree' }, p.tree.map(g => el('details', { class: 'mig-cat' },
+    el('summary', {}, el('span', { class: `cat-dot cat-${catTone(g.c)}` }), g.c, el('small', { class: 'muted' }, ` · ${g.t.length} konu`)),
+    g.t.length ? el('ul', {}, g.t.map(t => el('li', {}, t, kc.get(foldKey(t)) ? el('small', { class: 'muted' }, ` (${kc.get(foldKey(t))})`) : null))) : el('p', { class: 'muted small' }, 'Henüz konu yok.'))));
+  let backed = false;
+  const backupBtn = button('Önce yedek indir', { small: true, icon: 'download', onClick: async () => { await downloadBackup('satir-izi-konu-oncesi'); backed = true; toast('Yedek indirildi.'); } });
+  const go = button('Dönüştür', { variant: 'primary', icon: 'check', onClick: async () => {
+    if (!backed && !await confirmDialog({ title: 'Yedek almadan devam edilsin mi?', message: 'Etiketler silinecek. Geri dönmek istersen yedek gerekir.', confirmLabel: 'Devam et' })) return;
+    go.disabled = true;
+    try {
+      const n = await runMigration(p);
+      dlg.close(); toast(`Konu düzeni kuruldu; ${n} alıntı güncellendi.`); location.hash = '#/etiketler'; refresh();
+    } catch (e) { go.disabled = false; toast('Dönüştürülemedi: ' + e.message); }
+  } });
+  const li = (n, text) => el('li', {}, el('strong', {}, String(n)), ' ' + text);
+  const dlg = el('dialog', { class: 'dialog dialog-wide' },
+    el('h2', {}, 'Konu düzenine geçiş'),
+    el('ul', { class: 'mig-sum' },
+      li(p.tree.length, 'kategori; “Din ve Maneviyat” ile “Ahlak ve Değerler” → Din ve Ahlak, “Psikoloji” → Zihin ve Beyin'),
+      li(p.tree.reduce((a, g) => a + g.t.length, 0), 'konu başlığı' + (p.fromQuotes ? ` (${p.fromQuotes} tanesi alıntılarındaki mevcut konulardan)` : '')),
+      li(p.catN, 'alıntının kategorisi birleşik ada geçer'),
+      li(p.tagN, `etiket ${p.tagQ} alıntıdan silinir (kişiler ve notlarındaki #etiketler kalır)`),
+      p.noTopic ? li(p.noTopic, 'alıntının konusu yok; geçişten sonra yapay zekâ sözlükten konu önerebilir') : null),
+    el('p', { class: 'muted small' }, 'Konu listesi (dokunarak aç). Geçişten sonra Konular sayfasından ekleyip düzenleyebilirsin.'),
+    treeBox,
+    el('div', { class: 'row-actions end' }, button('Vazgeç', { onClick: () => dlg.close() }), backupBtn, go));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg); dlg.showModal();
+}
+
+/** Konu sözlüğü düzenleyicisi: kategoriler açılır, konular sayılarıyla; ⋯ ile düzenle */
+export function topicsPanel({ onEditCategories } = {}) {
+  const tree = topicTree(), kc = countMap();
+  const known = new Set(tree.flatMap(g => g.t.map(foldKey)));
+  // Alıntılarda olup sözlükte olmayan konular (ör. başka cihazdan / elle yazılmış)
+  const orphan = new Map();
+  for (const h of state.highlights) for (const t of h.topics || []) if (!known.has(foldKey(t))) orphan.set(foldKey(t), { t, c: h.categories?.[0] });
+
+  const topicMenu = (g, t) => async () => {
+    const n = kc.get(foldKey(t)) || 0;
+    const v = await choiceDialog({ title: t, message: `${g.c} · ${n} alıntı`, options: [
+      { value: 'open', label: 'Alıntıları gör' },
+      { value: 'rename', label: 'Yeniden adlandır' },
+      { value: 'merge', label: 'Başka konuyla birleştir', description: 'Alıntılar seçtiğin konuya geçer' },
+      { value: 'move', label: 'Başka kategoriye taşı' },
+      { value: 'delete', label: 'Konuyu sil', description: 'Alıntılar silinmez, yalnızca bu konu kaldırılır', danger: true },
+    ] });
+    if (!v) return;
+    if (v === 'open') { location.hash = `#/arsiv?konu=${encodeURIComponent(t)}`; return; }
+    let r = 0;
+    if (v === 'rename') {
+      const to = await askName('Konuyu yeniden adlandır', t, ''); if (!to?.trim() || to.trim() === t) return;
+      r = await editTopic(t, { rename: to });
+    } else if (v === 'merge') {
+      const others = tree.flatMap(x => x.t.filter(y => y !== t).map(y => ({ value: y, label: y, description: x.c })));
+      const to = await choiceDialog({ title: `“${t}” hangi konuya katılsın?`, options: others.sort((a, b) => compareTr(a.label, b.label)) });
+      if (!to) return; r = await editTopic(t, { rename: to });
+    } else if (v === 'move') {
+      const to = await choiceDialog({ title: `“${t}” hangi kategoriye taşınsın?`, options: tree.filter(x => x.c !== g.c).map(x => ({ value: x.c, label: x.c })) });
+      if (!to) return; await editTopic(t, { moveTo: to });
+    } else if (v === 'delete') {
+      if (!await confirmDialog({ title: `“${t}” silinsin mi?`, message: n ? `${n} alıntıdan bu konu kaldırılır.` : 'Konu listeden kaldırılır.', confirmLabel: 'Sil', danger: true })) return;
+      r = await editTopic(t, { remove: true });
+    }
+    toast(r ? `Kaydedildi; ${r} alıntı güncellendi.` : 'Kaydedildi.'); refresh();
+  };
+  const addTopic = g => async () => {
+    const name = await askName(`${g.c}: yeni konu`, '', 'Kısa ve tekrar kullanılabilir bir başlık yaz (ör. Sabır, Osmanlı Devleti).');
+    if (!name?.trim()) return;
+    if (!await addTopicToTree(g.c, name)) { toast('Bu konu zaten listede.'); return; }
+    toast(`“${titleTopic(name)}” eklendi.`); refresh();
+  };
+  const addCat = async () => {
+    const name = await askName('Yeni kategori', '', ''); if (!name?.trim()) return;
+    if (allCategories().some(c => foldKey(c) === foldKey(name))) { toast('Bu kategori zaten var.'); return; }
+    await saveCategories([...allCategories(), name.trim()]); refresh();
+  };
+
+  return el('div', { class: 'topic-tree' },
+    migrationBanner(),
+    tree.map(g => {
+      const n = catCount(g.c);
+      return el('details', { class: `topic-cat cat-${catTone(g.c)}`, open: tree.length <= 3 },
+        el('summary', {}, el('span', { class: 'cat-dot' }), el('span', { class: 'topic-cat-name' }, g.c),
+          el('span', { class: 'muted small' }, `${g.t.length} konu · ${n} alıntı`)),
+        el('div', { class: 'topic-lines' },
+          g.t.map(t => el('div', { class: 'topic-line' },
+            el('a', { href: `#/arsiv?konu=${encodeURIComponent(t)}` }, t),
+            el('span', { class: 'tag-line-count' }, String(kc.get(foldKey(t)) || 0)),
+            iconButton('more', `${t} için işlemler`, topicMenu(g, t)))),
+          el('button', { type: 'button', class: 'topic-add', onclick: addTopic(g) }, icon('plus', { size: 16 }), 'Konu ekle')));
+    }),
+    orphan.size ? el('details', { class: 'topic-cat' }, el('summary', {}, el('span', { class: 'topic-cat-name' }, 'Listede olmayan konular'), el('span', { class: 'muted small' }, `${orphan.size}`)),
+      el('div', { class: 'topic-lines' }, [...orphan.values()].map(o => el('div', { class: 'topic-line' },
+        el('a', { href: `#/arsiv?konu=${encodeURIComponent(o.t)}` }, o.t),
+        el('span', { class: 'tag-line-count' }, String(kc.get(foldKey(o.t)) || 0)),
+        button('Listeye ekle', { small: true, variant: 'ghost', onClick: async () => {
+          const c = o.c && allCategories().some(x => foldKey(x) === foldKey(o.c)) ? o.c
+            : await choiceDialog({ title: `“${o.t}” hangi kategoriye?`, options: tree.map(x => ({ value: x.c, label: x.c })) });
+          if (!c) return; await addTopicToTree(c, o.t);
+          if (titleTopic(o.t) !== o.t) await editTopic(titleTopic(o.t), { rename: titleTopic(o.t) }).catch(() => {});
+          refresh();
+        } }))))) : null,
+    el('div', { class: 'row-actions' },
+      button('Kategori ekle', { small: true, variant: 'ghost', icon: 'plus', onClick: addCat }),
+      onEditCategories ? button('Kategorileri düzenle', { small: true, variant: 'ghost', icon: 'edit', onClick: onEditCategories }) : null));
+}

@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { markLabel, statusLabel } from './database.js';
 import { bookById, toggleFavorite, deleteHighlight, saveHighlights } from './store.js';
 import { getSugg } from './tagsugg.js';
-import { applySuggestion, dismissSuggestion, reanalyze, catTone } from './classify.js';
+import { applySuggestion, dismissSuggestion, reanalyze, catTone, findTopic } from './classify.js';
 import { refresh } from './router.js';
 import { renderRich, relatedOf, linkChip } from './links.js';
 import { openShareDialog } from './share.js';
@@ -132,9 +132,12 @@ export function highlightCard(h, { showBook = false, onEdit } = {}) {
 /** Kartın altında: yapay zekânın önerisi. Parçalar seçili gelir; dokununca seçim kalkar/gelir. Onayla → uygulanır. */
 function suggestRow(h, onEdit) {
   const sg = getSugg(h.id);
-  if (!sg || !(sg.categories?.length || sg.tags?.length || sg.topics?.length)) return null;
+  if (!sg || !(sg.categories?.length || sg.tags?.length || sg.topics?.length || sg.newTopic)) return null;
   const on = new Set();                                                   // seçili parçalar: "c:..", "t:..", "g:..", "k:..", "n:.."
-  const freshT = new Set(sg.fresh?.topics || []), freshG = new Set(sg.fresh?.tags || []);
+  const freshG = new Set(sg.fresh?.tags || []);
+  // Konular: sözlükte olanlar doğrudan; sözlükte olmayan (yeni konu önerisi) onaylanırsa sözlüğe eklenir
+  const known = (sg.topics || []).map(t => findTopic(t)?.t).filter(Boolean);
+  const fresh = [sg.newTopic?.t, ...(sg.topics || []).filter(t => !findTopic(t))].filter(Boolean).slice(0, 1);
   const chip = (key, label, extra = '', note = null, preset = true) => {
     if (preset) on.add(key);
     const b = el('button', { type: 'button', class: 'chip-btn chip-sm sg-chip ' + extra, 'aria-pressed': String(preset), onclick: () => {
@@ -149,12 +152,15 @@ function suggestRow(h, onEdit) {
     el('div', { class: 'sg-head' }, el('strong', {}, 'Yapay zekâ önerisi'), el('span', { class: 'muted small' }, 'İstemediğine dokun, sonra onayla')),
     sg.idea ? el('p', { class: 'tag-sugg-idea' }, sg.idea) : null,
     group('Kategori', cats.slice(0, 1).map(c => chip('c:' + c, c, 'is-main'))),
-    group('Konu', (sg.topics || []).map(t => chip('t:' + t, t, freshT.has(t) ? 'is-new' : '', freshT.has(t) ? 'yeni' : null))),
+    group('Konu', [...known.slice(0, 2).map((t, i) => chip('t:' + t, t, i ? '' : 'is-main', i ? 'yan' : null)),
+      ...fresh.map(t => chip('n:' + t, t, 'is-new', 'yeni konu', !known.length))]),
     group('Etiketler', (sg.tags || []).filter(t => !(h.tags || []).includes(t)).map(t => chip('g:' + t, '#' + t, freshG.has(t) ? 'is-new' : '', freshG.has(t) ? 'yeni' : null))),
     group('Tür', sg.kind ? [chip('k:' + sg.kind, sg.kind)] : []),
     el('div', { class: 'tag-sugg-actions' },
       el('button', { type: 'button', class: 'btn btn-primary btn-small', onclick: async () => {
-        await applySuggestion(h, { categories: pick('c:'), topics: pick('t:'), tags: pick('g:'), kind: pick('k:')[0] || '', idea: sg.idea });
+        const nt = pick('n:')[0];
+        await applySuggestion(h, { categories: pick('c:'), topics: pick('t:'), tags: pick('g:'), kind: pick('k:')[0] || '', idea: sg.idea,
+          newTopic: nt ? { c: pick('c:')[0] || sg.newTopic?.c || sg.categories?.[0], t: nt } : null });
         toast('Sınıflandırma kaydedildi.'); refresh();
       } }, 'Onayla'),
       onEdit ? el('button', { type: 'button', class: 'tag-sugg-x', onclick: () => onEdit(h) }, 'Düzenle') : null,
@@ -168,17 +174,20 @@ function classBlock(h) {
   const topicKeys = new Set(topics.map(fk));
   const tags = (h.tags || []).filter(t => !topicKeys.has(fk(t)));
   const cap = t => t.charAt(0).toLocaleUpperCase('tr') + t.slice(1);
-  const rowCat = cat || h.kind ? el('div', { class: 'cls-row' + (cat ? ` cat-${catTone(cat)}` : '') }, icon('folder', { size: 18 }),
-    cat ? el('a', { class: 'cls-cat', href: `#/arsiv?kategori=${encodeURIComponent(cat)}` }, cat) : el('span', { class: 'muted' }, 'Kategori yok'),
+  // Tek satır: Kategori › Ana konu · yan konu (konu esas); tür sağda küçük
+  const row = cat || topics.length || h.kind ? el('div', { class: 'cls-row' + (cat ? ` cat-${catTone(cat)}` : '') }, icon('folder', { size: 18 }),
+    el('span', { class: 'cls-path' },
+      cat ? el('a', { class: 'cls-cat', href: `#/arsiv?kategori=${encodeURIComponent(cat)}` }, cat) : null,
+      cat && topics.length ? el('span', { class: 'cls-sep', 'aria-hidden': 'true' }, ' › ') : null,
+      topics.map((t, i) => [i ? el('span', { class: 'cls-sep', 'aria-hidden': 'true' }, ' · ') : null,
+        el('a', { class: i ? 'cls-side' : 'cls-topic', href: `#/arsiv?konu=${encodeURIComponent(t)}` }, cap(t))]).flat(),
+      !cat && !topics.length ? el('span', { class: 'muted' }, 'Konu yok') : null),
     h.kind ? el('span', { class: 'cls-kind' }, cap(h.kind)) : null) : null;
-  const rowTopic = topics.length ? el('div', { class: 'cls-row' }, icon('layers', { size: 18 }),
-    el('span', { class: 'cls-topics' }, topics.map((t, i) => [i ? el('span', { class: 'cls-sep', 'aria-hidden': 'true' }, ' · ') : null,
-      el('a', { href: `#/arsiv?konu=${encodeURIComponent(t)}` }, cap(t))]).flat())) : null;
   const chips = tags.length ? el('div', { class: 'tags' }, tags.map(t => {
     const person = /^ki[şs]i\//i.test(t);
-    return el('a', { class: 'tag' + (person ? ' tag-person' : ''), href: `#/alintilar?etiket=${encodeURIComponent(t)}` }, cap(person ? t.replace(/^ki[şs]i\//i, '') : t));
+    return el('a', { class: 'tag' + (person ? ' tag-person' : ''), href: `#/alintilar?etiket=${encodeURIComponent(t)}` }, (person ? '' : '#') + cap(person ? t.replace(/^ki[şs]i\//i, '') : t));
   })) : null;
-  return rowCat || rowTopic || chips ? el('div', { class: 'hl-class' }, rowCat, rowTopic, chips) : null;
+  return row || chips ? el('div', { class: 'hl-class' }, row, chips) : null;
 }
 
 export function relatedBlock(id) {

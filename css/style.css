@@ -1177,3 +1177,32 @@ dialog.dialog { max-width: 100vw; overflow-x: hidden; box-sizing: border-box; }
 .share-more > summary::-webkit-details-marker { display: none; }
 .share-more > summary::after { content: "›"; font-size: 1.25rem; color: var(--muted); transition: transform .15s; }
 .share-more[open] > summary::after { transform: rotate(90deg); }
+
+/* Konu esaslı sınıflandırma satırı: Kategori › Ana konu · yan konu */
+.cls-path { min-width: 0; line-height: 1.45; }
+.cls-row .cls-topic { font-weight: 650; color: var(--ink); }
+.cls-row .cls-side { color: var(--ink-soft); }
+.hl-class .tags { gap: .35rem; }
+.hl-class .tag { padding: .2rem .55rem; font-size: var(--t-meta); opacity: .9; }
+.sg-chip.is-main { font-weight: 650; }
+.topic-filter { width: 100%; margin: .1rem 0 .6rem; }
+
+/* Konular sayfası: kategori › konu sözlüğü */
+.topic-tree { display: grid; gap: .6rem; margin-top: .8rem; }
+.topic-cat { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: .1rem .2rem; }
+.topic-cat > summary { display: flex; align-items: center; gap: .55rem; padding: .7rem .8rem; cursor: pointer; list-style: none; }
+.topic-cat > summary::-webkit-details-marker { display: none; }
+.topic-cat-name { font-weight: 650; flex: 1; min-width: 0; }
+.topic-cat .cat-dot, .topic-dir-g .cat-dot { width: .7rem; height: .7rem; border-radius: 50%; background: var(--cat, var(--muted)); display: inline-block; flex: none; }
+.topic-lines { display: grid; padding: 0 .6rem .6rem; }
+.topic-line { display: flex; align-items: center; gap: .5rem; padding: .35rem .3rem; border-top: 1px solid var(--line); }
+.topic-line a { flex: 1; min-width: 0; color: var(--ink); text-decoration: none; }
+.topic-add { display: inline-flex; align-items: center; gap: .35rem; margin-top: .4rem; padding: .4rem .3rem; background: none; border: 0; color: var(--accent); font: inherit; font-size: var(--t-meta); cursor: pointer; justify-self: start; }
+.topic-mig { display: flex; gap: .8rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.mig-sum { margin: .2rem 0 .8rem; padding-left: 1.1rem; display: grid; gap: .3rem; }
+.mig-tree { display: grid; gap: .3rem; max-height: 40vh; overflow: auto; margin-bottom: .8rem; }
+.mig-cat summary { cursor: pointer; display: flex; align-items: center; gap: .45rem; }
+.mig-cat ul { margin: .3rem 0 .4rem; padding-left: 1.6rem; columns: 2; font-size: var(--t-meta); }
+.topic-dir { display: grid; gap: .8rem; }
+.topic-dir-cat { display: inline-flex; align-items: center; gap: .45rem; background: none; border: 0; padding: 0 0 .35rem; font: inherit; font-weight: 650; color: var(--ink); cursor: pointer; }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-align: left; }

@@ -20,10 +20,121 @@ let cats = null;
 export async function loadCategories() {
   const v = await getSetting('categories', null);
   cats = Array.isArray(v) && v.length ? v.filter(x => typeof x === 'string' && x.trim()) : [...CATEGORIES];
+  await loadTree();   // başka cihazdan gelen konu sözlüğü de
   return cats;
 }
 loadCategories().catch(() => {});
-export const allCategories = () => cats || CATEGORIES;
+export const allCategories = () => (tree ? tree.map(g => g.c) : cats || CATEGORIES);
+
+// ---- Konu sözlüğü (arşivin temeli): kategori → konular. Ayar 'topicTree' (eşitlenir): [{ c, t: [...] }]
+// Yapay zekâ konuyu yalnızca buradan seçer; uymuyorsa "yeni konu" önerir, kullanıcı onaylarsa sözlüğe eklenir.
+// Başlangıç: kullanıcının eski konu listesi + mevcut kategoriler (çakışanlar birleştirilmiş) + alıntılarda geçen konular.
+export const SEED_GROUPS = [
+  { c: 'Din ve Ahlak', t: ['Cihad', 'İslam Hukuku', 'Nefs Terbiyesi'] },
+  { c: 'Zihin ve Beyin', t: ['Bilinç ve Bilinçdışı'] },
+  { c: 'Dijital Yaşam ve Davranış', t: ['Dijital Minimalizm', 'Dikkat Ekonomisi', 'Dopamin ve Bağımlılık', 'Stres ve Kortizol'] },
+  { c: 'Dil ve Kültür', t: ['Dil Reformu', 'Türkçe'] },
+  { c: 'Tarih ve Medeniyet', t: ['Bosna ve Boşnaklar', 'İttihat ve Terakki', 'Malazgirt Zaferi', 'Osmanlı Devleti', 'Türk Cihan Hakimiyeti', 'Türk Dünyası', 'Türk Kimliği', 'Türk Tarihi', 'Türk-İslam Tarihi'] },
+];
+// Eski kategoriler → birleşik ad
+const CAT_MERGE = new Map([['din ve maneviyat', 'Din ve Ahlak'], ['ahlak ve degerler', 'Din ve Ahlak'], ['psikoloji', 'Zihin ve Beyin']]);
+export const mapCategory = c => CAT_MERGE.get(foldKey(c)) || c;
+/** Konu adını sözlükteki gibi yazar: "nefs terbiyesi" → "Nefs Terbiyesi" (ve, ile, ya da küçük kalır) */
+export const titleTopic = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 50).split(' ')
+  .map((w, i) => (i && /^(ve|ile|veya|ya|da|de|ki)$/i.test(w) ? w.toLocaleLowerCase('tr') : w.charAt(0).toLocaleUpperCase('tr') + w.slice(1))).join(' ');
+
+let tree = null;
+const validTree = v => Array.isArray(v) && v.length && v.every(g => g && typeof g.c === 'string' && Array.isArray(g.t));
+export async function loadTree() { const v = await getSetting('topicTree', null); tree = validTree(v) ? v : null; return tree; }
+loadTree().catch(() => {});
+export const hasTree = () => !!tree;
+/** Kayıtlı sözlük; yoksa (dönüşüm öncesi) önerilen başlangıç sözlüğü */
+export const topicTree = () => tree || seedTree();
+export function seedTree() {
+  const groups = new Map();
+  const add = (c, ts = []) => {
+    const k = foldKey(c); if (!k) return;
+    const g = groups.get(k) || groups.set(k, { c, t: [] }).get(k);
+    for (const t of ts) { const n = titleTopic(t); if (n && !g.t.some(x => foldKey(x) === foldKey(n))) g.t.push(n); }
+  };
+  for (const g of SEED_GROUPS) add(g.c, g.t);
+  for (const c of (cats || CATEGORIES)) add(mapCategory(c));
+  // Alıntılarda geçen konular, alıntının (birleşik) kategorisi altına; zaten sözlükte olanlar tekrar eklenmez
+  const known = new Set([...groups.values()].flatMap(g => g.t.map(foldKey)));
+  for (const h of state.highlights) {
+    const c = h.categories?.[0] ? mapCategory(h.categories[0]) : null;
+    for (const t of h.topics || []) { const n = titleTopic(t); if (!n || known.has(foldKey(n)) || !c) continue; known.add(foldKey(n)); add(c, [n]); }
+  }
+  return [...groups.values()].map(g => ({ c: g.c, t: [...g.t].sort((a, b) => a.localeCompare(b, 'tr')) }));
+}
+/** Sözlükteki konu → { c, t } (yazım farkı yok sayılır) */
+export function findTopic(name) {
+  const k = foldKey(name);
+  for (const g of topicTree()) for (const t of g.t) if (foldKey(t) === k) return { c: g.c, t };
+  return null;
+}
+export async function saveTree(next) {
+  tree = next.map(g => ({ c: clean(g.c), t: [...new Set(g.t.map(titleTopic).filter(Boolean))] })).filter(g => g.c);
+  cats = tree.map(g => g.c);
+  await setSetting('topicTree', tree);
+  await setSetting('categories', cats);
+}
+/** Sözlüğe konu ekler (kategori yoksa oluşturur) */
+export async function addTopicToTree(cat, name) {
+  const t = titleTopic(name); if (!t || findTopic(t)) return false;
+  const base = topicTree().map(g => ({ ...g, t: [...g.t] }));
+  const g = base.find(x => foldKey(x.c) === foldKey(cat)) || (base.push({ c: clean(cat) || 'Diğer', t: [] }), base[base.length - 1]);
+  g.t.push(t); g.t.sort((a, b) => a.localeCompare(b, 'tr'));
+  await saveTree(base); return true;
+}
+/** Konuyu yeniden adlandırır, başka konuyla birleştirir (rename = mevcut konu), taşır ya da siler; alıntılar da güncellenir.
+ *  Döner: güncellenen alıntı sayısı */
+export async function editTopic(name, { rename, moveTo, remove } = {}) {
+  const k = foldKey(name), cur = findTopic(name);
+  const exist = rename ? findTopic(rename) : null;
+  const to = rename ? (exist?.t || titleTopic(rename)) : null;
+  const base = topicTree().map(g => ({ ...g, t: g.t.filter(t => foldKey(t) !== k) }));
+  if (!remove && !(exist && foldKey(exist.t) !== k)) {
+    const g = base.find(x => foldKey(x.c) === foldKey(moveTo || cur?.c || ''));
+    if (g) { g.t.push(to || cur?.t || titleTopic(name)); g.t.sort((a, b) => a.localeCompare(b, 'tr')); }
+  }
+  await saveTree(base);
+  if (!remove && !to) return 0;
+  const ups = state.highlights.filter(h => (h.topics || []).some(t => foldKey(t) === k)).map(h => ({
+    ...h, topics: [...new Set((h.topics || []).flatMap(t => (foldKey(t) === k ? (to ? [to] : []) : [t])))].slice(0, 2),
+  }));
+  if (ups.length) await saveHighlights(ups);
+  return ups.length;
+}
+
+// ---- Yeni konu düzenine geçiş (bir kez, önizlemeli): kategoriler birleşir, konular sözlük yazımına gelir,
+// konuyla çakışan ve diğer etiketler silinir (kişiler kalır)
+const isPerson = t => /^ki[şs]i\//i.test(t);
+export function migrationPlan() {
+  const tr = seedTree();
+  const ups = []; let catN = 0, tagN = 0, tagQ = 0, noTopic = 0;
+  for (const h of state.highlights) {
+    const categories = [...new Set((h.categories || []).map(mapCategory))].slice(0, 1);
+    const topics = [...new Set((h.topics || []).map(t => findTopicIn(tr, t) || titleTopic(t)))].slice(0, 2);
+    const tags = (h.tags || []).filter(isPerson);
+    const drop = (h.tags || []).length - tags.length;
+    if (JSON.stringify(categories) !== JSON.stringify((h.categories || []).slice(0, 1))) catN++;
+    if (drop) { tagN += drop; tagQ++; }
+    if (!topics.length) noTopic++;
+    if (JSON.stringify([categories, topics, tags]) !== JSON.stringify([h.categories || [], h.topics || [], h.tags || []])) ups.push({ ...h, categories, topics, tags });
+  }
+  const seedKeys = new Set(SEED_GROUPS.flatMap(g => g.t.map(foldKey)));
+  return { tree: tr, ups, catN, tagN, tagQ, noTopic, fromQuotes: tr.flatMap(g => g.t.filter(t => !seedKeys.has(foldKey(t)))).length };
+}
+function findTopicIn(tr, name) { const k = foldKey(name); for (const g of tr) for (const t of g.t) if (foldKey(t) === k) return t; return null; }
+export async function runMigration(plan = migrationPlan()) {
+  await saveTree(plan.tree);
+  if (plan.ups.length) await saveHighlights(plan.ups);
+  await setSetting('topicMigrated1', true);
+  return plan.ups.length;
+}
+/** Konusu olmayan alıntılar (dönüşümden sonra sözlüğe göre analiz edilebilir) */
+export const withoutTopic = () => state.highlights.filter(h => !(h.topics || []).length);
 /** Kategorinin renk tonu (0-7): listedeki sırasına göre sabit */
 export function catTone(name) {
   const i = allCategories().findIndex(c => foldKey(c) === foldKey(name));
@@ -42,6 +153,11 @@ export async function saveCategories(list, renames = [], removed = []) {
   await setSetting('categories', cats);
   const rn = new Map(renames.filter(([a, b]) => a && b && a !== b).map(([a, b]) => [foldKey(a), b]));
   const rm = new Set(removed.map(foldKey));
+  if (tree) { // konu sözlüğü de: sıra, ad değişikliği; silinen kategorinin konuları sözlükten çıkar (alıntılarda kalır)
+    const old = new Map(tree.map(g => [foldKey(g.c), g.t]));
+    const back = new Map([...rn].map(([a, b]) => [foldKey(b), a]));
+    await saveTree(cats.map(c => ({ c, t: old.get(back.get(foldKey(c)) || foldKey(c)) || [] })));
+  }
   if (!rn.size && !rm.size) return 0;
   const ups = [];
   for (const h of state.highlights) {
@@ -63,7 +179,8 @@ export function vocabulary() {
   };
   return {
     categories: allCategories(),
-    topics: count(h => h.topics || []),
+    tree: topicTree(),
+    topics: [...new Set([...topicTree().flatMap(g => g.t), ...count(h => h.topics || [])])],
     tags: count(h => (h.tags || []).filter(t => !isMeta(t))),
     persons: count(h => (h.tags || []).filter(t => /^ki[şs]i\//i.test(t)).map(t => t.replace(/^ki[şs]i\//i, ''))),
   };
@@ -91,7 +208,7 @@ async function run({ manual = false, onProgress, force = false } = {}) {
       const res = await classifyQuotes({ items: items.map(h => ({ id: h.id, text: h.text, comment: h.comment, book: bookById(h.bookId)?.title, author: bookById(h.bookId)?.author })), known: vocabulary() });
       for (const h of items) {
         const r = res.get(h.id);
-        if (r && (r.categories.length || r.tags.length || r.topics.length)) { setSugg(h.id, { ...r, hash: textHash(h.text) }); done++; } else empty++;
+        if (r && (r.categories.length || r.tags.length || r.topics.length || r.newTopic)) { setSugg(h.id, { ...r, hash: textHash(h.text) }); done++; } else empty++;
       }
       onProgress?.(done);
       if (done) refresh();
@@ -131,14 +248,23 @@ export async function analyzeOne({ id, text, comment, bookId }) {
   return res.get(id || 'x') || null;
 }
 
-/** Öneriyi (seçilen parçalarıyla) alıntıya uygular */
+/** Öneriyi (seçilen parçalarıyla) alıntıya uygular. sel.newTopic: { c, t } onaylanırsa sözlüğe eklenir */
 export async function applySuggestion(h, sel) {
   setSugg(h.id, null);
   const chosen = (sel.categories || []).slice(0, 1);
+  let picked = [...(sel.topics || [])];
+  if (sel.newTopic?.t) {
+    const ex = findTopic(sel.newTopic.t);
+    if (!ex) await addTopicToTree(sel.newTopic.c || chosen[0] || h.categories?.[0] || 'Diğer', sel.newTopic.t);
+    picked = [ex?.t || titleTopic(sel.newTopic.t), ...picked];
+  }
+  // Sözlükte olmayan konu (eski öneriler) onayla birlikte sözlüğe girer; yazım sözlüktekine uyar
+  const cat = chosen[0] || h.categories?.[0] || 'Diğer';
+  for (const [i, t] of picked.entries()) { const f = findTopic(t); if (!f) await addTopicToTree(cat, t); picked[i] = f?.t || titleTopic(t); }
   await saveHighlights([{
     ...h,
     categories: chosen.length ? chosen : (h.categories || []),
-    topics: [...new Set([...(h.topics || []), ...(sel.topics || [])])].slice(0, 4),
+    topics: [...new Set(picked.length ? picked : (h.topics || []))].slice(0, 2),
     tags: [...new Set([...(h.tags || []), ...(sel.tags || [])])],
     kind: sel.kind || h.kind || '',
     idea: h.idea || sel.idea || '',

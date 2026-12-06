@@ -1,5 +1,5 @@
 // Bağlantı haritası: etiketler, kitaplar ve aralarındaki bağlar (Obsidian'daki grafik görünümü gibi).
-// Konu kümeleri etiketlerin birlikte kullanımından kendiliğinden çıkarılır; ayrı bir "konu" alanı yoktur.
+// Düğümler: alıntıların konuları (esas) + etiketler + kitaplar. Kümeler birlikte kullanımdan çıkarılır.
 import { el, compareTr } from './utils.js';
 import { icon } from './icons.js';
 import { state, bookById } from './store.js';
@@ -27,6 +27,12 @@ export function buildGraph({ books: withBooks = true } = {}) {
 
   const nodes = new Map();
   for (const [k, t] of keep) nodes.set('t:' + k, { id: 't:' + k, type: 'tag', key: k, name: t.name, label: '#' + t.name, count: t.count, virtual: t.virtual });
+  // Konular: etiketlerle aynı düğüm türü (kümelenme için), ama "#" olmadan ve konu sayfasına bağlı
+  const tc = new Map();
+  for (const h of state.highlights) for (const t of h.topics || []) { const k = 'konu:' + tagKey(t); const e = tc.get(k) || { name: t, count: 0 }; e.count++; tc.set(k, e); }
+  for (const [k, t] of [...tc].sort((a, b) => b[1].count - a[1].count).slice(0, MAX_TAGS)) {
+    keep.set(k, t); nodes.set('t:' + k, { id: 't:' + k, type: 'tag', topic: true, key: k, name: t.name, label: t.name, count: t.count });
+  }
   const edges = new Map();
   const addEdge = (a, b, w, kind) => {
     if (a === b || !nodes.has(a) || !nodes.has(b)) return;
@@ -36,12 +42,12 @@ export function buildGraph({ books: withBooks = true } = {}) {
   };
   const bookItems = new Map(); // bookId → kayıt sayısı (etiketli/bağlantılı)
   const items = [
-    ...state.highlights.map(h => ({ id: h.id, bookId: h.bookId, tags: [...(h.tags || []), ...inlineTags(h.comment)], text: h.comment, links: h.links || [] })),
+    ...state.highlights.map(h => ({ id: h.id, bookId: h.bookId, tags: [...(h.tags || []), ...inlineTags(h.comment)], topics: h.topics || [], text: h.comment, links: h.links || [] })),
     ...state.notes.map(n => ({ id: n.id, bookId: n.bookId, tags: [...(n.tags || []), ...inlineTags(n.text)], text: n.text, links: n.links || [] })),
   ];
   const pend = []; // kitap kenarları, kitap düğümleri oluşunca eklenir
   for (const it of items) {
-    const leaf = [...new Set(it.tags.map(tagKey).filter(k => keep.has(k)))];
+    const leaf = [...new Set([...it.tags.map(tagKey), ...(it.topics || []).map(t => 'konu:' + tagKey(t))].filter(k => keep.has(k)))];
     for (let i = 0; i < leaf.length; i++) for (let j = i + 1; j < leaf.length; j++) addEdge('t:' + leaf[i], 't:' + leaf[j], 1, 'birlikte');
     if (withBooks && it.bookId) {
       for (const k of leaf) pend.push(['b:' + it.bookId, 't:' + k, 1, 'kitap']);
@@ -54,7 +60,7 @@ export function buildGraph({ books: withBooks = true } = {}) {
     }
   }
   // Üst-alt etiket bağı
-  for (const [k, t] of keep) { const p = tagParents(t.name).slice(-1)[0]; if (p) addEdge('t:' + k, 't:' + tagKey(p), 2, 'alt etiket'); }
+  for (const [k, t] of keep) { if (k.startsWith('konu:')) continue; const p = tagParents(t.name).slice(-1)[0]; if (p) addEdge('t:' + k, 't:' + tagKey(p), 2, 'alt etiket'); }
   if (withBooks) {
     const top = [...bookItems.entries()].sort((a, b) => b[1] - a[1]).slice(0, MAX_BOOKS);
     for (const [id, c] of top) { const b = bookById(id); if (b) nodes.set('b:' + id, { id: 'b:' + id, type: 'book', bookId: id, name: b.title, label: b.title, sub: b.author || '', count: c }); }
@@ -147,7 +153,7 @@ export function graphView() {
   const g = buildGraph({ books: opts.books });
   if (!g.nodes.some(n => n.type === 'tag')) {
     return el('section', {}, pageHeader('Bağlantı haritası', { back: '#/etiketler' }),
-      emptyState('Harita etiketlerinden oluşur. Birkaç alıntıya etiket ekleyince konuların ve kitapların arasındaki bağlar burada görünür.', button('Etiketlere git', { href: '#/etiketler', small: true })));
+      emptyState('Harita konularından ve etiketlerinden oluşur. Alıntılarına konu verdikçe konuların ve kitapların arasındaki bağlar burada görünür.', button('Konulara git', { href: '#/etiketler', small: true })));
   }
   const stageW = Math.max(280, Math.min(innerWidth >= 1000 ? innerWidth - 300 : innerWidth, 900) - 40), stageH = Math.min(innerHeight * (innerWidth < 600 ? 0.7 : 0.6), 640);
   layout(g.nodes, g.edges, g.clusters, Math.min(2.6, Math.max(0.5, stageH / stageW)));
@@ -194,7 +200,7 @@ export function graphView() {
       : svgEl('circle', { cx: n.x, cy: n.y, r, 'vector-effect': 'non-scaling-stroke', class: 'g-node g-tag' + (n.virtual ? ' g-virtual' : '') });
     shape.setAttribute('tabindex', '0');
     shape.setAttribute('role', 'button');
-    shape.setAttribute('aria-label', n.type === 'book' ? `Kitap: ${n.name}` : `Etiket ${n.label}, ${n.count} kayıt`);
+    shape.setAttribute('aria-label', n.type === 'book' ? `Kitap: ${n.name}` : `${n.topic ? 'Konu' : 'Etiket'} ${n.label}, ${n.count} kayıt`);
     shape.dataset.id = n.id;
     gNodes.append(shape); nodeEls.set(n.id, shape);
     const t = svgEl('text', { x: n.x + r + 4, y: n.y + 4, class: 'g-label' + (n.type === 'book' ? ' g-label-book' : '') });
@@ -247,7 +253,7 @@ export function graphView() {
       el('div', { class: 'row-actions' },
         n.type === 'book'
           ? button('Kitabı aç', { small: true, variant: 'primary', icon: 'books', href: `#/kitap/${encodeURIComponent(n.bookId)}` })
-          : button('Alıntıları gör', { small: true, variant: 'primary', icon: 'quote', href: `#/alintilar?etiket=${encodeURIComponent(n.name)}` }),
+          : button('Alıntıları gör', { small: true, variant: 'primary', icon: 'quote', href: n.topic ? `#/arsiv?konu=${encodeURIComponent(n.name)}` : `#/alintilar?etiket=${encodeURIComponent(n.name)}` }),
         n.type === 'tag' ? button('Arşivine sor', { small: true, icon: 'chat', href: `#/sor?q=${encodeURIComponent(n.name + ' hakkında hangi kitaplarda ne not almıştım?')}` }) : null,
         button('Seçimi kaldır', { small: true, variant: 'ghost', onClick: () => select(null) })));
   }
@@ -338,10 +344,10 @@ export function graphView() {
       const books = new Map();
       for (const t of c.tags) for (const [nb, e] of nbr.get(t.id)) if (nb.startsWith('b:')) books.set(nb, (books.get(nb) || 0) + e.w);
       return el('section', { class: 'card graph-list-card', id: 'konu-' + c.id }, el('h2', {}, c.name),
-        el('div', { class: 'chips seg' }, c.tags.map(t => el('a', { class: 'tag', href: `#/alintilar?etiket=${encodeURIComponent(t.name)}` }, `${t.label} ${t.count}`))),
+        el('div', { class: 'chips seg' }, c.tags.map(t => el('a', { class: 'tag', href: t.topic ? `#/arsiv?konu=${encodeURIComponent(t.name)}` : `#/alintilar?etiket=${encodeURIComponent(t.name)}` }, `${t.label} ${t.count}`))),
         books.size ? el('p', { class: 'muted small' }, 'Kitaplar: ', [...books.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id], i) => [i ? ', ' : '', el('a', { href: `#/kitap/${encodeURIComponent(byId.get(id).bookId)}` }, byId.get(id).name)])) : null);
     }),
-    (() => { const alone = g.nodes.filter(n => n.type === 'tag' && !clusterOf.has(n.id)); return alone.length ? el('section', { class: 'card graph-list-card' }, el('h2', {}, 'Tek başına kalan etiketler'), el('div', { class: 'chips seg' }, alone.map(t => el('a', { class: 'tag', href: `#/alintilar?etiket=${encodeURIComponent(t.name)}` }, `${t.label} ${t.count}`)))) : null; })());
+    (() => { const alone = g.nodes.filter(n => n.type === 'tag' && !clusterOf.has(n.id)); return alone.length ? el('section', { class: 'card graph-list-card' }, el('h2', {}, 'Tek başına kalanlar'), el('div', { class: 'chips seg' }, alone.map(t => el('a', { class: 'tag', href: t.topic ? `#/arsiv?konu=${encodeURIComponent(t.name)}` : `#/alintilar?etiket=${encodeURIComponent(t.name)}` }, `${t.label} ${t.count}`)))) : null; })());
 
   const stage = el('div', { class: 'graph-stage' }, svg, tip,
     el('div', { class: 'graph-zoom' },

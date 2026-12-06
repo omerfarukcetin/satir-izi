@@ -7,8 +7,8 @@ import { refresh } from './router.js';
 import { button, pageHeader, emptyState, highlightCard, field, select } from './ui.js';
 import { tagInput, hasTag } from './tags.js';
 import { getSugg, setSugg } from './tagsugg.js';
-import { allCategories, vocabulary, analyzeOne, textHash, KINDS } from './classify.js';
-import { hasApiKey } from './gemini.js';
+import { allCategories, vocabulary, analyzeOne, textHash, KINDS, findTopic, addTopicToTree, titleTopic, topicTree } from './classify.js';
+import { hasApiKey, foldKey } from './gemini.js';
 import { wikiButton, relatedEditor, syncBacklinks } from './links.js';
 import { saveNote } from './store.js';
 
@@ -29,7 +29,7 @@ export function openHighlightEditor(h) {
     const base = (h.categories?.length || h.topics?.length) ? h : (sg || {});
     const voc = vocabulary();
     const tags = tagInput([...(h.tags || []), ...(base === sg ? (sg.tags || []) : [])]);
-    const topics = tagInput((base.topics || []).slice(0, 2), { pool: voc.topics, listId: 'topic-suggest', placeholder: 'Konu yaz, Enter’a bas', label: 'Konu ekle', max: 2, quick: 6 });
+    const topics = tagInput((base.topics || []).slice(0, 2), { pool: voc.topics, listId: 'topic-suggest', placeholder: 'Ana konu (sonra isteğe bağlı yan konu)', label: 'Konu ekle', max: 2, quick: 6 });
     const cats = allCategories();
     const mainCat = el('select', { 'aria-label': 'Ana kategori' }, el('option', { value: '' }, '— seçilmedi —'), cats.map(c => el('option', { value: c }, c)));
     mainCat.value = base.categories?.[0] || '';
@@ -47,7 +47,7 @@ export function openHighlightEditor(h) {
           const r = await analyzeOne({ id: h.id, text: text.value, comment: comment.value, bookId: h.bookId });
           if (!r) { suggOut.textContent = 'Sonuç gelmedi.'; return; }
           if (r.categories[0]) mainCat.value = r.categories[0];
-          r.topics.forEach(t => topics.add(t)); r.tags.forEach(t => tags.add(t));
+          r.topics.forEach(t => topics.add(t)); if (!r.topics.length && r.newTopic) topics.add(r.newTopic.t); r.tags.forEach(t => tags.add(t));
           if (r.kind) kind.value = r.kind;
           if (r.idea) ideaBox.value = r.idea;
           suggOut.textContent = 'Öneriler alanlara yerleştirildi; istediğini değiştir.';
@@ -68,12 +68,20 @@ export function openHighlightEditor(h) {
         message: `Aynı metin bu kitapta ${dup.page ? dup.page + '. sayfada' : 'kayıtlı'} (${formatDate(dup.createdAt)}). Yine de ayrı bir kayıt olarak eklensin mi?`,
         confirmLabel: 'Yine de kaydet',
       })) return;
+      // Konular sözlükteki yazımıyla; sözlükte olmayan yeni konu seçili kategoriye eklenir
+      const tps = [];
+      for (const x of topics.get().map(x => x.split('/').pop().trim()).filter(Boolean)) {
+        const f = findTopic(x);
+        if (!f) await addTopicToTree(mainCat.value || 'Diğer', x);
+        tps.push(f?.t || titleTopic(x));
+      }
+      if (!mainCat.value && tps[0]) mainCat.value = findTopic(tps[0])?.c || '';
       try {
         [result] = await saveHighlights([{
           ...h, text: t, page: page.value.trim(), markType: mark.value,
           comment: comment.value, idea: ideaBox.value.trim(), tags: tags.get().map(x => /^ki[şs]i\//i.test(x) ? x : x.split('/').pop().trim()).filter(Boolean), favorite: fav.checked,
-          categories: mainCat.value ? [mainCat.value] : [], topics: topics.get().map(x => x.split('/').pop().trim()).filter(Boolean), kind: kind.value,
-          ...(mainCat.value || topics.get().length ? { aiv: textHash(t) } : {}), links: related.get(),
+          categories: mainCat.value ? [mainCat.value] : [], topics: [...new Set(tps)].slice(0, 2), kind: kind.value,
+          ...(mainCat.value || tps.length ? { aiv: textHash(t) } : {}), links: related.get(),
           source: h.source || 'manuel',
         }]);
         await syncBacklinks(result.id, related.get(), { highlight: saveHighlights, note: saveNote });
@@ -92,8 +100,8 @@ export function openHighlightEditor(h) {
         el('div', { class: 'row-actions' }, wikiButton(comment))),
       el('fieldset', { class: 'cls-fieldset' }, el('legend', {}, 'Sınıflandırma'), suggestRow,
         el('div', { class: 'grid-2' }, field('Ana kategori', mainCat), field('Alıntı türü', kind)),
-        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Konu'), topics.root),
-        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Etiketler'), tags.root),
+        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Konu'), topics.root, el('span', { class: 'field-hint' }, 'İlki ana konu, ikincisi isteğe bağlı yan konu. Listede olmayan konu yazarsan konu listene eklenir.')),
+        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Etiketler (isteğe bağlı)'), tags.root),
         field('Ana fikir', ideaBox)),
       el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'İlgili alıntılar ve notlar'), related.root),
       el('label', { class: 'check' }, fav, el('span', {}, 'Favorilere ekle')),
@@ -109,10 +117,17 @@ export function openHighlightEditor(h) {
 }
 
 // ---------- Alıntılarım ----------
-const hlState = { q: '', book: '', fav: false, sort: 'new', limit: 60, tag: '', panel: false };
+const fold = t => foldKey(t);
+/** Konu filtresi: "k:Kategori" → o kategorinin tüm alıntıları; aksi hâlde ana/yan konu eşleşmesi */
+function topicMatch(h, v) {
+  if (v.startsWith('k:')) return fold(h.categories?.[0]) === fold(v.slice(2));
+  return (h.topics || []).some(t => fold(t) === fold(v));
+}
+const hlState = { q: '', book: '', fav: false, sort: 'new', limit: 60, tag: '', panel: false, topic: '' };
 
 export function highlightsView({ params } = {}) {
   if (params?.has('etiket')) { hlState.tag = params.get('etiket') || ''; hlState.limit = 60; }
+  if (params?.has('konu')) { hlState.topic = params.get('konu') || ''; hlState.limit = 60; }
   const list = el('div', { class: 'hl-list' });
   const countEl = el('p', { class: 'muted small' });
   const draw = () => {
@@ -120,6 +135,7 @@ export function highlightsView({ params } = {}) {
       if (hlState.book && h.bookId !== hlState.book) return false;
       if (hlState.fav && !h.favorite) return false;
       if (hlState.tag && !hasTag(h, hlState.tag, 'comment')) return false;
+      if (hlState.topic && !topicMatch(h, hlState.topic)) return false;
       if (!hlState.q) return true;
       const b = bookById(h.bookId);
       return includesTr(`${h.text} ${h.comment} ${h.idea || ""} ${(h.topics || []).join(' ')} ${(h.categories || []).join(' ')} ${(h.tags || []).join(' ')} ${h.page} ${b?.title} ${b?.author}`, hlState.q);
@@ -146,6 +162,16 @@ export function highlightsView({ params } = {}) {
   sortSel.onchange = () => { hlState.sort = sortSel.value; draw(); };
   const favBtn = el('button', { type: 'button', class: 'chip-btn fav-toggle', 'aria-pressed': String(hlState.fav), 'aria-label': 'Yalnızca favoriler', title: 'Yalnızca favoriler' }, icon('star', { size: 16 }), el('span', { class: 'hide-narrow' }, 'Favoriler'));
   favBtn.onclick = () => { hlState.fav = !hlState.fav; favBtn.setAttribute('aria-pressed', String(hlState.fav)); draw(); };
+  // Konu filtresi (öne çıkan): kategori grupları altında konular; "k:" ile tüm kategori seçilebilir
+  const topicSel = el('select', { class: 'topic-filter', 'aria-label': 'Konu filtresi' }, el('option', { value: '' }, 'Tüm konular'),
+    topicTree().map(g => {
+      const n = c => state.highlights.filter(h => topicMatch(h, c)).length;
+      const ts = g.t.map(t => ({ t, n: n(t) })).filter(x => x.n);
+      const cn = n('k:' + g.c);
+      return cn || ts.length ? el('optgroup', { label: g.c }, el('option', { value: 'k:' + g.c }, `Tüm ${g.c} (${cn})`), ts.map(x => el('option', { value: x.t }, `${x.t} (${x.n})`))) : null;
+    }));
+  topicSel.value = hlState.topic;
+  topicSel.onchange = () => { hlState.topic = topicSel.value; hlState.limit = 60; draw(); };
   draw();
   // Araçlar ve filtreler tek "Filtre" düğmesinin altında; ekranda arama ve alıntılar öne çıkar
   const active = () => (hlState.book ? 1 : 0) + (hlState.fav ? 1 : 0) + (hlState.sort !== 'new' ? 1 : 0);
@@ -156,7 +182,7 @@ export function highlightsView({ params } = {}) {
     el('div', { class: 'toolbar' }, bookSel, sortSel, favBtn),
     el('div', { class: 'hl-tools' },
       button('Arşivine sor', { icon: 'chat', small: true, variant: 'ghost', href: '#/sor' }),
-      button('Etiketler', { icon: 'note', small: true, variant: 'ghost', href: '#/etiketler' }),
+      button('Konular', { icon: 'note', small: true, variant: 'ghost', href: '#/etiketler' }),
       button('Harita', { icon: 'graph', small: true, variant: 'ghost', href: '#/harita' })));
   const fBtn = el('button', { type: 'button', class: 'icon-btn f-btn', 'aria-expanded': String(!!hlState.panel), 'aria-label': 'Filtreler ve araçlar', title: 'Filtreler ve araçlar' }, icon('list', { size: 18 }), badge);
   fBtn.onclick = () => { hlState.panel = !hlState.panel; panel.hidden = !hlState.panel; fBtn.setAttribute('aria-expanded', String(hlState.panel)); };
@@ -165,6 +191,7 @@ export function highlightsView({ params } = {}) {
     hlState.tag ? el('div', { class: 'active-filter' }, el('span', {}, 'Etiket: ', el('strong', {}, '#' + hlState.tag)),
       button('Filtreyi kaldır', { small: true, variant: 'ghost', icon: 'x', onClick: () => { hlState.tag = ''; location.hash = '#/alintilar'; } })) : null,
     el('div', { class: 'toolbar hl-top' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search), fBtn),
+    topicSel,
     panel,
     countEl, list);
 }
