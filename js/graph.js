@@ -372,7 +372,8 @@ export function graphView({ params } = {}) {
   paint();
 
   return el('section', { class: 'graph' },
-    ...quotesHeader('harita', { subtitle: `${g.nodes.filter(n => n.type === 'tag').length} konu ve etiket${opts.books ? `, ${g.nodes.filter(n => n.type === 'book').length} kitap` : ''}, ${g.edges.length} bağ` }),
+    ...quotesHeader('harita'),
+    el('p', { class: 'muted small graph-stat' }, `${g.nodes.filter(n => n.type === 'tag').length} konu ve etiket${opts.books ? `, ${g.nodes.filter(n => n.type === 'book').length} kitap` : ''}, ${g.edges.length} bağ`),
     filters,
     konular,
     opts.view === 'map' ? [stage, legend, panel] : listView());

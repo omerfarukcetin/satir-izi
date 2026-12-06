@@ -275,6 +275,9 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.31.1
+- Alıntılar bölüm çubuğu dört sayfada da aynı yerde (Konular'da fazladan boşluk ve Harita'da iki satıra taşan bilgi düzeltildi).
+
 ### 3.31.0 — sade kullanım
 - Alıntılar tek yerde: Alıntılar sekmesinin üstünde Liste · Konular · Şahsiyetler · Harita bölümleri. Ayrı “Bilgi
   Arşivim” ve “Konular” sayfaları kalktı (eski adresler yeni bölümlere açılır); konu/şahsiyet sayfaları buradan açılır.

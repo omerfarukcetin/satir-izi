@@ -1277,3 +1277,8 @@ dialog.dialog { max-width: 100vw; overflow-x: hidden; box-sizing: border-box; }
 @media print { .fab { display: none !important; } }
 .topic-sub { display: grid; gap: .5rem; padding: 0 .5rem .6rem; }
 .topic-empty { background: transparent; border-style: dashed; }
+.q-head { margin: 0 0 1rem; }
+.q-head .page-header { margin-bottom: .8rem; }
+.q-head .page-header p, .q-head .page-subtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.q-head .q-seg { margin: 0; }
+.graph-stat { margin: -.4rem 0 .6rem; }
