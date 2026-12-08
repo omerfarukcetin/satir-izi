@@ -1,5 +1,5 @@
 // Alıntı düzenleme, Alıntılarım ekranı ve yapay zekâ sonuçlarının onay ekranı.
-import { el, includesTr, comparePage, compareTr, toast, confirmDialog, debounce, formatDate } from './utils.js';
+import { el, includesTr, comparePage, compareTr, toast, confirmDialog, choiceDialog, debounce, formatDate } from './utils.js';
 import { icon } from './icons.js';
 import { MARK_TYPES } from './database.js';
 import { state, bookById, findDuplicate, saveHighlights } from './store.js';
@@ -159,7 +159,9 @@ export function highlightsView({ params } = {}) {
       book: (a, b) => compareTr(bookById(a.bookId)?.title, bookById(b.bookId)?.title) || comparePage(a.page, b.page),
     }[hlState.sort];
     items.sort(s);
-    countEl.textContent = `${items.length} alıntı`;
+    // Sayı yalnızca filtre/arama varken (toplam zaten başlıkta yazıyor)
+    const filtered = hlState.q || hlState.topic || hlState.book || hlState.fav || hlState.tag;
+    countEl.textContent = filtered ? `${items.length} sonuç` : ''; countEl.hidden = !filtered;
     const shown = items.slice(0, hlState.limit);
     const edit = async h => { if (await openHighlightEditor(h)) refresh(); };
     list.replaceChildren(...(shown.length ? shown.map(h => highlightCard(h, { showBook: true, onEdit: edit }))
@@ -175,16 +177,28 @@ export function highlightsView({ params } = {}) {
   sortSel.onchange = () => { hlState.sort = sortSel.value; draw(); };
   const favBtn = el('button', { type: 'button', class: 'chip-btn fav-toggle', 'aria-pressed': String(hlState.fav), 'aria-label': 'Yalnızca favoriler', title: 'Yalnızca favoriler' }, icon('star', { size: 16 }), el('span', { class: 'hide-narrow' }, 'Favoriler'));
   favBtn.onclick = () => { hlState.fav = !hlState.fav; favBtn.setAttribute('aria-pressed', String(hlState.fav)); draw(); };
-  // Konu filtresi (öne çıkan): kategori grupları altında konular; "k:" ile tüm kategori seçilebilir
-  const topicSel = el('select', { class: 'topic-filter', 'aria-label': 'Konu filtresi' }, el('option', { value: '' }, 'Tüm konular'),
-    topicTree().map(g => {
-      const n = c => state.highlights.filter(h => topicMatch(h, c)).length;
-      const ts = g.t.map(t => ({ t, n: n(t) })).filter(x => x.n);
-      const cn = n('k:' + g.c);
-      return cn || ts.length ? el('optgroup', { label: g.c }, el('option', { value: 'k:' + g.c }, `Tüm ${g.c} (${cn})`), ts.map(x => el('option', { value: x.t }, `${x.t} (${x.n})`))) : null;
-    }));
-  topicSel.value = hlState.topic;
-  topicSel.onchange = () => { hlState.topic = topicSel.value; hlState.limit = 60; draw(); };
+  // Konu filtresi: arama altında yatay kaydırılan çipler (en çok alıntısı olan konular önde); "Diğer…" tam listeyi açar
+  const tcount = new Map();
+  for (const h of state.highlights) for (const t of h.topics || []) tcount.set(t, (tcount.get(t) || 0) + 1);
+  const topTopics = [...tcount].sort((x, y) => y[1] - x[1]).map(([t]) => t);
+  const topicChips = el('div', { class: 'topic-chips', role: 'tablist', 'aria-label': 'Konu filtresi' });
+  const setTopic = v => { hlState.topic = v; hlState.limit = 60; drawTopicChips(); draw(); };
+  const label = v => v.startsWith('k:') ? v.slice(2) + ' (tümü)' : v;
+  const drawTopicChips = () => {
+    const shown = topTopics.slice(0, 10);
+    if (hlState.topic && !shown.includes(hlState.topic)) shown.unshift(hlState.topic);
+    const chip = (v, text) => el('button', { type: 'button', role: 'tab', class: 'tchip' + (hlState.topic === v ? ' on' : ''), 'aria-selected': String(hlState.topic === v), onclick: () => setTopic(hlState.topic === v && v ? '' : v) }, text);
+    topicChips.replaceChildren(chip('', 'Tümü'), ...shown.map(t => chip(t, label(t))),
+      topTopics.length > 10 || topicTree().length ? el('button', { type: 'button', class: 'tchip tchip-more', onclick: async () => {
+        const v = await choiceDialog({ title: 'Konu seç', options: topicTree().flatMap(g => {
+          const cn = state.highlights.filter(h => topicMatch(h, 'k:' + g.c)).length;
+          const ts = g.t.filter(t => tcount.get(t));
+          return cn || ts.length ? [{ value: 'k:' + g.c, label: g.c, description: `Kategorinin tümü · ${cn} alıntı` }, ...ts.map(t => ({ value: t, label: '— ' + t, description: `${tcount.get(t)} alıntı` }))] : [];
+        }) });
+        if (v) setTopic(v);
+      } }, 'Diğer…') : null);
+  };
+  drawTopicChips();
   draw();
   // Araçlar ve filtreler tek "Filtre" düğmesinin altında; ekranda arama ve alıntılar öne çıkar
   const active = () => (hlState.book ? 1 : 0) + (hlState.fav ? 1 : 0) + (hlState.sort !== 'new' ? 1 : 0);
@@ -193,10 +207,7 @@ export function highlightsView({ params } = {}) {
   [bookSel, sortSel].forEach(x => x.addEventListener('change', setBadge)); favBtn.addEventListener('click', setBadge); setBadge();
   const panel = el('div', { class: 'hl-filter', hidden: !hlState.panel },
     el('div', { class: 'toolbar' }, bookSel, sortSel, favBtn),
-    el('div', { class: 'hl-tools' },
-      button('Arşivine sor', { icon: 'chat', small: true, variant: 'ghost', href: '#/sor' }),
-      button('Etiketler', { icon: 'note', small: true, variant: 'ghost', href: '#/etiketler' }),
-      button('Harita', { icon: 'graph', small: true, variant: 'ghost', href: '#/harita' })));
+    el('div', { class: 'hl-tools' }, button('Etiketler', { icon: 'note', small: true, variant: 'ghost', href: '#/etiketler' })));
   const fBtn = el('button', { type: 'button', class: 'icon-btn f-btn', 'aria-expanded': String(!!hlState.panel), 'aria-label': 'Filtreler ve araçlar', title: 'Filtreler ve araçlar' }, icon('list', { size: 18 }), badge);
   fBtn.onclick = () => { hlState.panel = !hlState.panel; panel.hidden = !hlState.panel; fBtn.setAttribute('aria-expanded', String(hlState.panel)); };
   return el('section', {},
@@ -204,7 +215,7 @@ export function highlightsView({ params } = {}) {
     hlState.tag ? el('div', { class: 'active-filter' }, el('span', {}, 'Etiket: ', el('strong', {}, '#' + hlState.tag)),
       button('Filtreyi kaldır', { small: true, variant: 'ghost', icon: 'x', onClick: () => { hlState.tag = ''; location.hash = '#/alintilar'; } })) : null,
     el('div', { class: 'toolbar hl-top' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search), fBtn),
-    topicSel,
+    topicChips,
     panel,
     countEl, list);
 }

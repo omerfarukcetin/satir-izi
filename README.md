@@ -275,6 +275,12 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.36.0 — liste, konular ve tarama sadeleşti
+- Alıntılar › Liste: konu seçimi açılır liste yerine aramanın altında yatay çipler (en çok alıntısı olan konular önde, “Diğer…” tam liste); alıntı sayısı yalnızca filtre/arama varken.
+- Konular: Kategori ekle, Kategorileri düzenle, İstatistikler ve Etiketler başlıktaki tek ⋯ menüsünde.
+- Tarama: başlıkta geri düğmesi, Toplu tara Ekle menüsünde; fotoğraf araçları tek satır simge; sayfa no tek satır (“Otomatik”); “Alıntıları çıkar” geniş düğme.
+- Onay ekranı: fotoğraf “Fotoğrafla karşılaştır” altında katlı; sayfa no tek satır; her alıntıda böl ve çıkar simge; işaret türü seçimi kalktı (sonradan düzenlenebilir); Yeni alıntı / Birleştir / Tümünü seç listenin altında, gerektiğinde.
+
 ### 3.35.0 — beş ekran sadeleşti
 - Alıntı sayfası: işlem düğmeleri metnin üstünden kalktı; kartın altında Paylaş · Kopyala · Düzenle, analiz ve silme ⋯ menüsünde; kitap adı tekrar edilmiyor. Listede ⋯ artık menü açıyor.
 - Alıntı penceresi: önde metin, sayfa, not, kategori, konu, şahsiyet; ana fikir, tür, etiketler, işaret, ilgili alıntılar ve favori “Diğer alanlar” altında katlı; öneri çipleri 3’e indi.

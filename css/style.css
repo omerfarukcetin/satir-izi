@@ -1382,3 +1382,19 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .book-fold-body .section-head h2 { display: none; }
 .book-fold-body > section > h2:first-child { display: none; }
 .archive .topic-tree { margin-top: 0; }
+
+/* Alıntılar › Liste: konu çipleri (yatay kaydırılır) */
+.topic-chips { display: flex; gap: .4rem; overflow-x: auto; padding: .1rem 0 .3rem; margin: 0 0 .7rem; scrollbar-width: none; max-width: 100%; }
+.topic-chips::-webkit-scrollbar { display: none; }
+.tchip { flex: none; padding: .45rem .85rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-meta); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.tchip.on { background: var(--green); border-color: var(--green); color: var(--on-green); }
+.tchip-more { color: var(--muted); border-style: dashed; }
+
+/* Tarama ve onay: sayfa no tek satır, fotoğraf katlı, araçlar listenin altında */
+.scan-page { display: flex; align-items: center; gap: .6rem; margin: .6rem 0; flex-wrap: wrap; }
+.scan-page input { width: 7.5rem; flex: none; }
+.review-photo > summary { display: inline-flex; align-items: center; gap: .4rem; cursor: pointer; font-weight: 600; color: var(--ink-soft); padding: .4rem 0; }
+.review-tools { margin-top: .6rem; }
+.editor-tools .btn:not(:has(span:not(:empty))) { padding-inline: .6rem; }
+.scan .editor-tools { flex-wrap: nowrap; overflow-x: auto; }
+.scan .sticky-actions .btn-primary { flex: 1; justify-content: center; }

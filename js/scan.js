@@ -42,12 +42,12 @@ export async function scanView({ params }) {
   const rotR = button('', { icon: 'rotateRight', small: true, title: 'Sağa döndür', attrs: { 'aria-label': 'Sağa döndür' }, onClick: () => editor.rotate(1) });
   const cropBtn = button('Kırp', { icon: 'crop', small: true, onClick: () => editor.setCropMode(!editor.cropMode) });
   const applyCrop = button('Kırpmayı uygula', { icon: 'check', small: true, variant: 'primary', onClick: () => editor.applyCrop() });
-  const resetBtn = button('Sıfırla', { small: true, variant: 'ghost', onClick: () => editor.reset() });
-  const changeBtn = button('Başka fotoğraf', { small: true, variant: 'ghost', icon: 'image', onClick: () => galleryInput.click() });
+  const resetBtn = button('', { small: true, icon: 'refresh', title: 'Değişiklikleri geri al', attrs: { 'aria-label': 'Değişiklikleri geri al' }, onClick: () => editor.reset() });
+  const changeBtn = button('', { small: true, icon: 'camera', title: 'Başka fotoğraf çek', attrs: { 'aria-label': 'Başka fotoğraf çek' }, onClick: () => cameraInput.click() });
   const cropHint = el('p', { class: 'muted small', hidden: true }, 'Fotoğraf üzerinde parmağınla veya fareyle sürükleyerek alan seç.');
   const tools = el('div', { class: 'editor-tools', hidden: true }, rotL, rotR, cropBtn, applyCrop, resetBtn, changeBtn);
 
-  const analyzeBtn = button('İşaretli metinleri çıkar', { icon: 'scan', variant: 'primary', onClick: analyze });
+  const analyzeBtn = button('Alıntıları çıkar', { icon: 'scan', variant: 'primary', onClick: analyze });
   const cancelBtn = button('İptal', { variant: 'ghost', hidden: true, onClick: () => activeController?.abort() });
   cancelBtn.hidden = true;
 
@@ -64,7 +64,9 @@ export async function scanView({ params }) {
     button('Fotoğraf çek', { icon: 'camera', variant: 'primary', onClick: () => cameraInput.click(), attrs: { class: 'btn btn-primary scan-cam' } }),
     button('Galeriden seç', { icon: 'image', onClick: () => galleryInput.click() }),
     el('p', { class: 'muted small scan-tip' }, 'Sayfayı düz tut, gölgeden kaçın. Bilgisayarda görseli buraya sürükleyebilir ya da yapıştırabilirsin.'));
-  const pageField = field('Sayfa numarası (boş bırakırsan fotoğraftan okunur)', pageInput);
+  // Sayfa no isteğe bağlı: boşsa fotoğraftan okunur (tek satır, küçük)
+  pageInput.placeholder = 'Otomatik';
+  const pageField = el('label', { class: 'scan-page' }, el('span', { class: 'muted small' }, 'Sayfa'), pageInput);
 
   async function loadFile(file) {
     if (!file) return;
@@ -157,7 +159,8 @@ export async function scanView({ params }) {
   const bookRow = el('label', { class: 'scan-book' }, el('span', { class: 'muted small' }, 'Kitap'), bookSel);
   bookSel.classList.add('select-pill');
   section.append(...[
-    pageHeader('Sayfa tara', { actions: [button('Toplu tara', { icon: 'scan', small: true, onClick: () => { location.hash = `#/toplu?kitap=${encodeURIComponent(bookSel.value)}`; } })] }),
+    // Toplu tarama Ekle menüsünde; burada tek sayfa
+    pageHeader('Sayfa tara', { back: params.get('kitap') ? `#/kitap/${encodeURIComponent(params.get('kitap'))}` : '#/kitaplar' }),
     blockers,
     bookRow,
     picker, cameraInput, galleryInput,

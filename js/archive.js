@@ -8,7 +8,7 @@ import { button, iconButton, pageHeader, emptyState, highlightCard } from './ui.
 import { askArchive, hasApiKey, foldKey } from './gemini.js';
 import { selectItems, renderAnswer } from './ask.js';
 import { allCategories, pendingCount, analyzeAll, autoTagOn, isClassified, saveCategories, applySuggestion, catTone, autoApplyOn, topicTree, findTopic, editTopic, allPersons, findPerson } from './classify.js';
-import { migrationBanner, topicsPanel } from './topics.js';
+import { migrationBanner, topicsPanel, addCategory } from './topics.js';
 import { quotesHeader } from './qnav.js';
 import { openPrint } from './print.js';
 import { getSugg } from './tagsugg.js';
@@ -233,6 +233,29 @@ function topicDir() {
     el('div', { class: 'chips' }, ts.map(x => el('button', { type: 'button', class: 'chip-btn chip-sm', onclick: () => pick('konu', x.t) }, x.t, el('small', {}, ' ' + x.n)))))));
 }
 
+/** Konular bölümünün ⋯ menüsü */
+async function konularMenu() {
+  const v = await choiceDialog({ title: 'Konular', options: [
+    { value: 'add', label: 'Kategori ekle' },
+    { value: 'edit', label: 'Kategorileri düzenle', description: 'Sırala, yeniden adlandır, sil' },
+    { value: 'stats', label: 'İstatistikler', description: 'En çok okuduğun konular, birlikte geçen kavramlar, zaman içinde' },
+    { value: 'tags', label: 'Etiketler', description: 'İsteğe bağlı etiketleri düzenle' },
+  ] });
+  if (v === 'add') addCategory(); else if (v === 'edit') editCategories(); else if (v === 'tags') location.hash = '#/etiketler';
+  else if (v === 'stats') {
+    const dlg = el('dialog', { class: 'dialog dialog-wide' }, el('h2', {}, 'İstatistikler'),
+      el('div', { class: 'arc-dir' }, catCards()),
+      el('div', { class: 'arc-stats' },
+        el('div', { class: 'arc-stat card' }, el('h3', {}, 'En çok okuduğun konular'), bars(counts('konu'), 'konu', { max: 5 })),
+        el('div', { class: 'arc-stat card' }, el('h3', {}, 'Birlikte geçen kavramlar'), pairs()),
+        el('div', { class: 'arc-stat card' }, el('h3', {}, 'Zaman içinde ilgi alanların'), timeline())),
+      el('div', { class: 'row-actions end' }, button('Kapat', { onClick: () => dlg.close() })));
+    dlg.addEventListener('close', () => dlg.remove());
+    dlg.addEventListener('click', e => { if (e.target.closest('a,button.chip-btn,.arc-cat')) dlg.close(); });
+    document.body.append(dlg); dlg.showModal();
+  }
+}
+
 /** Konu / şahsiyet / kategori / etiket sayfasının başlığı: ad, tek satır bilgi, simge düğmeler */
 function focusHeader(f, base, back) {
   const ft = f.type === 'konu' ? findTopic(f.value) : null;
@@ -336,20 +359,12 @@ export function archiveView({ params } = {}) {
         } }) : null,
         button('Tümü', { small: true, variant: 'ghost', icon: 'x', onClick: () => { view.f = null; location.hash = '#/konular'; } }))));
   } else {
-    // Konular bölümü: kategori › konu listesi (düzenlenebilir); istatistikler katlanır
-    top = el('div', {},
-      topicsPanel({ onEditCategories: editCategories }),
-      el('details', { class: 'arc-more card' }, el('summary', {}, 'İstatistikler ve kategoriler'),
-        el('div', { class: 'arc-dir' }, catCards()),
-        el('div', { class: 'arc-stats' },
-          el('div', { class: 'arc-stat card' }, el('h3', {}, 'En çok okuduğun konular'), bars(counts('konu'), 'konu', { max: 5 })),
-          el('div', { class: 'arc-stat card' }, el('h3', {}, 'Birlikte geçen kavramlar'), pairs()),
-          el('div', { class: 'arc-stat card' }, el('h3', {}, 'Zaman içinde ilgi alanların'), timeline()))),
-      el('a', { class: 'muted small arc-taglink', href: '#/etiketler' }, 'Etiketler (isteğe bağlı) →'));
+    // Konular bölümü: yalnızca kategori › konu listesi; ekleme, düzenleme, istatistik ve etiketler başlıktaki ⋯ menüsünde
+    top = topicsPanel({ onEditCategories: editCategories, hideActions: true });
   }
   const backTo = f?.type === 'kisi' ? '#/sahsiyetler' : '#/konular';
   return el('section', { class: 'archive' },
-    ...(f ? [f.type === 'onay' ? pageHeader('Onay bekleyenler', { back: backTo }) : focusHeader(f, base, backTo)] : quotesHeader('konu')),
+    ...(f ? [f.type === 'onay' ? pageHeader('Onay bekleyenler', { back: backTo }) : focusHeader(f, base, backTo)] : quotesHeader('konu', { extra: [iconButton('more', 'Konular: ekle, düzenle, istatistik', konularMenu)] })),
     f ? null : migrationBanner(),
     f ? null : status,
     semOut.childNodes.length ? semOut : null,

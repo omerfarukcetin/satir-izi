@@ -20,10 +20,10 @@ export function createReviewGroup({ book, title, imageSrc, page = '', pageHint =
   const toggleAllBtn = button('Tümünü seç', { small: true, variant: 'ghost' });
 
   const updateTools = () => {
-    mergeBtn.disabled = items.filter(i => i.selected).length < 2;
+    mergeBtn.disabled = items.filter(i => i.selected).length < 2; mergeBtn.hidden = mergeBtn.disabled;
     const all = items.length && items.every(i => i.selected);
     toggleAllBtn.querySelector('span').textContent = all ? 'Seçimi kaldır' : 'Tümünü seç';
-    toggleAllBtn.disabled = !items.length;
+    toggleAllBtn.disabled = !items.length; toggleAllBtn.hidden = items.length < 2;
   };
   const changed = () => { updateTools(); onChange(); };
 
@@ -42,24 +42,21 @@ export function createReviewGroup({ book, title, imageSrc, page = '', pageHint =
       ta.oninput = () => { it.text = ta.value; checkDup(); changed(); };
       checkDup();
       const cb = el('input', { type: 'checkbox', checked: it.selected, 'aria-label': `Alıntı ${i + 1} kaydedilsin` });
-      const mark = select(MARK_TYPES, it.markType || 'diger', { 'aria-label': 'İşaret türü', class: 'select-small' });
-      mark.onchange = () => { it.markType = mark.value; changed(); };
       const card = el('div', { class: `review-item${it.needsReview ? ' needs-review' : ''}${it.selected ? '' : ' unselected'}` },
         el('div', { class: 'review-item-head' },
           el('label', { class: 'check' }, cb, el('span', {}, `Alıntı ${i + 1}`)),
-          it.needsReview ? el('span', { class: 'badge-warn' }, icon('alert', { size: 15 }), 'Kontrol gerekli') : null,
-          mark),
+          it.needsReview ? el('span', { class: 'badge-warn' }, icon('alert', { size: 15 }), 'Kontrol gerekli') : null),
         ta, dupNote,
         el('div', { class: 'row-actions' },
           it.needsReview ? button('Kontrol ettim', { small: true, icon: 'check', variant: 'ghost', onClick: () => { it.needsReview = false; drawItems(); changed(); } }) : null,
-          button('Ayır', { small: true, icon: 'split', variant: 'ghost', title: 'İmlecin bulunduğu yerden ikiye böl', onClick: () => {
+          button('', { small: true, icon: 'split', variant: 'ghost', title: 'İmlecin bulunduğu yerden ikiye böl', attrs: { 'aria-label': 'İkiye böl' }, onClick: () => {
             const pos = ta.selectionStart;
             const a = it.text.slice(0, pos).trim(), b = it.text.slice(pos).trim();
             if (!a || !b) { toast('Bölmek istediğin yere imleci yerleştirip tekrar dene.'); ta.focus(); return; }
             items.splice(i, 1, { ...it, key: uid(), text: a }, { ...it, key: uid(), text: b });
             drawItems(); changed();
           } }),
-          button('Sil', { small: true, icon: 'trash', variant: 'ghost-danger', onClick: () => { items.splice(i, 1); drawItems(); changed(); } })));
+          button('', { small: true, icon: 'trash', variant: 'ghost-danger', title: 'Bu alıntıyı çıkar', attrs: { 'aria-label': 'Bu alıntıyı çıkar' }, onClick: () => { items.splice(i, 1); drawItems(); changed(); } })));
       cb.onchange = () => { it.selected = cb.checked; card.classList.toggle('unselected', !cb.checked); changed(); };
       listEl.append(card);
     });
@@ -84,18 +81,19 @@ export function createReviewGroup({ book, title, imageSrc, page = '', pageHint =
 
   drawItems();
   const photo = imageSrc
-    ? el('details', { class: 'review-photo', open: !compact },
-      el('summary', {}, compact ? 'Fotoğrafı göster' : 'Orijinal fotoğraf'),
+    ? el('details', { class: 'review-photo' },
+      el('summary', {}, icon('image', { size: 16 }), 'Fotoğrafla karşılaştır'),
       el('img', { src: imageSrc, alt: 'Taranan kitap sayfası', loading: 'lazy' }))
     : null;
   const root = el('div', { class: `review-layout${compact ? ' compact' : ''}` },
     photo,
     el('div', {},
       title ? el('h3', { class: 'review-group-title' }, title) : null,
-      field('Sayfa numarası', pageInput, pageHint || (page ? 'Fotoğraftan algılandı; gerekirse düzelt.' : 'Fotoğrafta sayfa numarası bulunamadı.')),
+      el('label', { class: 'scan-page' }, el('span', { class: 'muted small' }, 'Sayfa'), pageInput, pageHint ? el('span', { class: 'muted small' }, pageHint) : null),
       uncertain?.length ? el('div', { class: 'callout' }, icon('alert'), el('div', {}, el('strong', {}, 'Modelin emin olmadığı bölgeler'), el('ul', {}, uncertain.map(u => el('li', {}, u))))) : null,
-      el('div', { class: 'row-actions' }, addBtn, mergeBtn, toggleAllBtn),
-      listEl));
+      listEl,
+      // Araçlar listenin altında: yeni alıntı; birleştirme ancak 2+ seçiliyse görünür
+      el('div', { class: 'row-actions review-tools' }, addBtn, mergeBtn, toggleAllBtn)));
 
   return {
     root,
@@ -195,7 +193,7 @@ export function reviewView({ parts }) {
 }
 
 export function reviewNotice() {
-  return el('p', { class: 'callout callout-soft' }, icon('alert'), el('span', {}, 'Metinleri fotoğrafla karşılaştır. Yapay zekâ işaretleri kaçırabilir veya kelimeleri yanlış okuyabilir. Onaylamadığın hiçbir şey arşive eklenmez.'));
+  return el('p', { class: 'callout callout-soft' }, icon('alert'), el('span', {}, 'Metinleri kontrol et; yapay zekâ yanlış okuyabilir. Kaydetmediğin hiçbir şey arşive eklenmez.'));
 }
 
 /** Bekleyen tek sayfa taslakları ve toplu taramalar için bilgi kutusu. bookId verilirse yalnızca o kitap. */

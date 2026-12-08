@@ -60,7 +60,7 @@ export async function migrationDialog() {
 }
 
 /** Konu sözlüğü düzenleyicisi: kategoriler açılır, konular sayılarıyla; ⋯ ile düzenle */
-export function topicsPanel({ onEditCategories } = {}) {
+export function topicsPanel({ onEditCategories, hideActions = false } = {}) {
   const tree = topicTree(), kc = countMap();
   const known = new Set(tree.flatMap(g => g.t.map(foldKey)));
   // Alıntılarda olup sözlükte olmayan konular (ör. başka cihazdan / elle yazılmış)
@@ -101,11 +101,6 @@ export function topicsPanel({ onEditCategories } = {}) {
     if (!await addTopicToTree(g.c, name)) { toast('Bu konu zaten listede.'); return; }
     toast(`“${titleTopic(name)}” eklendi.`); refresh();
   };
-  const addCat = async () => {
-    const name = await askName('Yeni kategori', '', ''); if (!name?.trim()) return;
-    if (allCategories().some(c => foldKey(c) === foldKey(name))) { toast('Bu kategori zaten var.'); return; }
-    await saveCategories([...allCategories(), name.trim()]); refresh();
-  };
 
   const catBox = g => {
       const n = catCount(g.c);
@@ -138,9 +133,15 @@ export function topicsPanel({ onEditCategories } = {}) {
           if (titleTopic(o.t) !== o.t) await editTopic(titleTopic(o.t), { rename: titleTopic(o.t) }).catch(() => {});
           refresh();
         } }))))) : null,
-    el('div', { class: 'row-actions' },
-      button('Kategori ekle', { small: true, variant: 'ghost', icon: 'plus', onClick: addCat }),
+    hideActions ? null : el('div', { class: 'row-actions' },
+      button('Kategori ekle', { small: true, variant: 'ghost', icon: 'plus', onClick: addCategory }),
       onEditCategories ? button('Kategorileri düzenle', { small: true, variant: 'ghost', icon: 'edit', onClick: onEditCategories }) : null));
+}
+
+export async function addCategory() {
+  const name = await askName('Yeni kategori', '', ''); if (!name?.trim()) return;
+  if (allCategories().some(c => foldKey(c) === foldKey(name))) { toast('Bu kategori zaten var.'); return; }
+  await saveCategories([...allCategories(), name.trim()]); refresh();
 }
 
 /** Şahsiyetler: bağlı oldukları kategoriye göre gruplu; her birinin bağlı konuları; ⋯ ile düzenle */
