@@ -1349,3 +1349,36 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .page-header.has-back .row-actions { flex: none; flex-wrap: nowrap; }
 .page-header-slim { margin-bottom: .4rem; }
 .slim-title { font-weight: 600; font-size: var(--t-body); }
+
+/* Alıntı sayfası: kartın altında sık işlemler (simge satırı) */
+.hl-quick { display: flex; gap: .4rem; flex-wrap: wrap; padding-top: .7rem; border-top: 1px solid var(--line); }
+.hl-quick-btn { display: inline-flex; align-items: center; gap: .35rem; padding: .45rem .75rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-meta); font-weight: 600; cursor: pointer; }
+.hl-card.has-quick .hl-expand { display: none; }
+
+/* Alıntı penceresi: Diğer alanlar katlı */
+.more-fields { border: 1px solid var(--line); border-radius: 14px; padding: 0 .9rem; margin: .2rem 0 .8rem; }
+.more-fields > summary { display: flex; flex-direction: column; gap: .1rem; padding: .75rem 0; cursor: pointer; font-weight: 700; list-style: none; }
+.more-fields > summary::-webkit-details-marker { display: none; }
+.more-fields-body { display: grid; gap: .2rem; padding-bottom: .8rem; }
+
+/* Kitaplarım: görünüm ve sıralama penceresi */
+.vs-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.vs-col { display: grid; gap: .4rem; }
+.vs-h { margin-top: 1.1rem; }
+.vs-opt { display: flex; align-items: center; justify-content: center; gap: .4rem; padding: .7rem .6rem; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.vs-col .vs-opt { justify-content: flex-start; }
+.vs-opt.on { border-color: var(--green); background: var(--green-soft); color: var(--green); }
+.check-hint { display: block; font-weight: 400; margin-top: .1rem; }
+
+/* Kitap sayfası: alıntılardan sonra katlı bölümler */
+.book-fold { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); margin: .6rem 0; }
+.book-fold > summary { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .85rem 1rem; cursor: pointer; font-weight: 700; list-style: none; }
+.book-fold > summary::-webkit-details-marker { display: none; }
+.book-fold > summary svg { transform: rotate(90deg); transition: transform .15s; color: var(--muted); }
+.book-fold[open] > summary svg { transform: rotate(-90deg); }
+.book-fold-body { padding: 0 1rem 1rem; }
+.book-fold-body > .card, .book-fold-body > section { margin: 0; box-shadow: none; border: 0; padding: 0; background: transparent; }
+.book-fold-body .section-head { margin-top: 0; }
+.book-fold-body .section-head h2 { display: none; }
+.book-fold-body > section > h2:first-child { display: none; }
+.archive .topic-tree { margin-top: 0; }

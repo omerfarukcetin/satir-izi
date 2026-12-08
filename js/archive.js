@@ -257,23 +257,15 @@ export function archiveView({ params } = {}) {
   const waiting = all.filter(h => !isClassified(h) && getSugg(h.id)).length;
 
   // Yapay zekâ durumu (tek satır)
-  const autoBox = el('input', { type: 'checkbox', checked: true });
-  autoTagOn().then(v => { autoBox.checked = v; });
-  autoBox.onchange = async () => { await setSetting('autoTag', autoBox.checked); toast(autoBox.checked ? 'Yeni alıntılar otomatik analiz edilecek.' : 'Otomatik analiz kapalı.'); };
-  const applyBox = el('input', { type: 'checkbox' });
-  autoApplyOn().then(v => { applyBox.checked = v; });
-  applyBox.onchange = async () => { await setSetting('autoApply', applyBox.checked); toast(applyBox.checked ? 'Listedeki konularla gelen öneriler onaysız uygulanacak; yeni konular yine onayını bekler.' : 'Öneriler yine onayını bekleyecek.'); };
-  const status = el('div', { class: 'arc-status' },
-    el('label', { class: 'check' }, autoBox, el('span', {}, 'Yeni alıntıları otomatik analiz et')),
-    el('label', { class: 'check' }, applyBox, el('span', {}, 'Önerileri onaysız uygula', el('small', { class: 'muted check-hint' }, 'Yeni konu önerileri yine onayını bekler'))),
-    el('span', { class: 'muted small' }, `${classified}/${all.length} alıntı sınıflandırıldı`
-      + (waiting ? ` · ${waiting} öneri onay bekliyor` : '')),
+  // Yalnızca yapılacak bir şey varsa görünür: analiz edilmemiş alıntı ya da onay bekleyen öneri. Ayarlar: Ayarlar › Yapay zekâ
+  const status = pending && canAI || waiting ? el('div', { class: 'arc-status' },
+    el('span', { class: 'muted small' }, [pending ? `${pending} alıntı analiz edilmedi` : '', waiting ? `${waiting} öneri onay bekliyor` : ''].filter(Boolean).join(' · ')),
     pending && canAI ? button(`${pending} alıntıyı analiz et`, { small: true, variant: 'primary', icon: 'scan', onClick: async e => {
       const b = e.currentTarget; b.disabled = true; b.lastChild.textContent = 'Analiz ediliyor…';
       const r = await analyzeAll(n => { b.lastChild.textContent = `Analiz ediliyor… ${n}/${pending}`; });
       if (r.done) { location.hash = '#/arsiv?onay='; } else { b.disabled = false; b.lastChild.textContent = `${pending} alıntıyı analiz et`; }
     } }) : null,
-    waiting ? button('Onay bekleyenler', { small: true, variant: 'ghost', onClick: () => { view.f = { type: 'onay', value: '' }; location.hash = '#/arsiv?onay='; } }) : null);
+    waiting ? button('Onay bekleyenler', { small: true, variant: 'ghost', onClick: () => { view.f = { type: 'onay', value: '' }; location.hash = '#/arsiv?onay='; } }) : null) : null;
 
   // Arama: kelimeyle anında; "Anlamına göre ara" yapay zekâyla
   const search = el('input', { type: 'search', placeholder: params?.toString() ? 'Bu alıntılarda ara' : 'Arşivde ara', value: view.q, 'aria-label': 'Alıntılarda ara' });
@@ -373,7 +365,8 @@ export function quoteView({ parts }) {
   const b = bookById(h.bookId), sim = similarTo(h, 8);
   return el('section', { class: 'archive' },
     pageHeader('Alıntı', { back: '#/alintilar', subtitle: [b?.title, b?.author].filter(Boolean).join(' · ') }),
-    highlightCard(h, { showBook: true, open: true, onEdit: x => openHighlightEditor(x).then(r => r && refresh()) }),
-    el('a', { class: 'btn btn-ghost btn-small', href: `#/kitap/${encodeURIComponent(h.bookId)}` }, 'Kitabın sayfasına git'),
+    // Kitap adı başlığın altında yazıyor; kartta tekrar edilmez. Sık işlemler kartın altında simge satırı
+    highlightCard(h, { showBook: false, open: true, quick: true, onEdit: x => openHighlightEditor(x).then(r => r && refresh()) }),
+    el('a', { class: 'btn btn-ghost btn-small', href: `#/kitap/${encodeURIComponent(h.bookId)}` }, icon('book', { size: 18 }), 'Kitabın sayfasına git'),
     sim.length ? el('div', { class: 'arc-group' }, el('h3', { class: 'arc-group-title' }, 'Benzer alıntılar'), el('div', { class: 'arc-mini-list' }, sim.map(miniQuote))) : null);
 }

@@ -5,7 +5,7 @@ import { openDB, onUpgradeBlocked, requestPersistence, getSetting, setSetting, n
 import { loadState, state } from './store.js';
 import * as router from './router.js';
 import { homeView } from './home.js';
-import { booksView, bookDetailView, openBookForm } from './books.js';
+import { booksView, bookDetailView, openBookForm, addBooksMenu } from './books.js';
 import { highlightsView, openHighlightEditor } from './highlights.js';
 import { reviewView } from './review.js';
 import { batchView } from './batch.js';
@@ -63,11 +63,11 @@ async function addMenu() {
     { value: 'scan', label: 'Fotoğraftan alıntı', description: 'Altını çizdiğin sayfanın fotoğrafını çek' },
     { value: 'manual', label: 'Elle alıntı yaz', description: 'Metni kendin yaz' },
     { value: 'batch', label: 'Toplu tara', description: 'Birden çok sayfanın fotoğrafı' },
-    { value: 'book', label: 'Kitap ekle' },
+    { value: 'book', label: 'Kitap ekle', description: 'Yeni, daha önce okunmuş ya da toplu' },
   ] });
   if (!v) return;
   if (v === 'scan') { location.hash = '#/tara'; return; }
-  if (v === 'book') { const b = await openBookForm(); if (b?.id) location.hash = `#/kitap/${encodeURIComponent(b.id)}`; return; }
+  if (v === 'book') { await addBooksMenu(); return; }
   const id = await pickBook(v === 'batch' ? 'Hangi kitap için toplu tarama?' : 'Hangi kitaptan?');
   if (!id) return;
   if (v === 'batch') location.hash = `#/toplu?kitap=${encodeURIComponent(id)}`;

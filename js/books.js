@@ -401,27 +401,22 @@ export function booksView() {
 
   const search = el('input', { type: 'search', placeholder: 'Kitap ara…', value: listState.q, 'aria-label': 'Kitaplarda ara (ad, yazar, yayınevi)' });
   search.oninput = () => { listState.q = search.value; draw(); };
-  const sort = select([
-    { value: 'updated', label: 'Son işlem' }, { value: 'created', label: 'Yeni eklenen' },
-    { value: 'title', label: 'Ada göre' }, { value: 'author', label: 'Yazara göre' }, { value: 'highlights', label: 'En çok alıntı' },
-  ], listState.sort, { 'aria-label': 'Sıralama', class: 'select-pill' });
-  sort.onchange = () => { listState.sort = sort.value; draw(); };
-  // Görünüm seçimi: Raflar / Liste / Kapaklar (her durumda çalışır, cihazda hatırlanır)
-  const VIEWS = { shelf: ['Raflar', 'layers', 'Okuduklarım büyük kartla, diğerleri yatay raflarda'], list: ['Liste', 'list', 'Kapak, ad ve yazar alt alta'], grid: ['Kapaklar', 'grid', 'Kapaklar ızgarada'] };
-  const viewBtn = el('button', { type: 'button', class: 'icon-btn view-toggle', 'aria-label': `Görünüm: ${VIEWS[listState.view][0]}`, title: `Görünüm: ${VIEWS[listState.view][0]}` },
+  // Görünüm ve sıralama tek düğmede (arama satırı sade kalır); seçim cihazda hatırlanır
+  const VIEWS = { shelf: ['Raflar', 'layers'], list: ['Liste', 'list'], grid: ['Kapaklar', 'grid'] };
+  const SORTS = [['updated', 'Son işlem'], ['created', 'Yeni eklenen'], ['title', 'Ada göre'], ['author', 'Yazara göre'], ['highlights', 'En çok alıntı']];
+  const viewBtn = el('button', { type: 'button', class: 'icon-btn view-toggle', 'aria-label': `Görünüm ve sıralama: ${VIEWS[listState.view][0]}`, title: 'Görünüm ve sıralama' },
     icon(VIEWS[listState.view][1], { size: 20 }));
-  viewBtn.onclick = async () => {
-    const v = await choiceDialog({ title: 'Görünüm', options: Object.entries(VIEWS).map(([value, [label, , description]]) => ({ value, label: (value === listState.view ? '✓ ' : '') + label, description })) });
-    if (!v || v === listState.view) return;
-    listState.view = v; try { localStorage.setItem('satir-izi-books-view2', v); } catch { /* */ } refresh();
-  };
-
-  const addMenu = async () => {
-    const v = await choiceDialog({ title: 'Kitap ekle', options: [
-      { value: 'new', label: 'Yeni kitap', description: 'Okuduğun ya da okuyacağın bir kitap' },
-      { value: 'past', label: 'Daha önce okuduğum kitap', description: 'Bitirme tarihiyle; istatistiklerde o aya sayılır' },
-    ] });
-    if (v === 'new') addBook(); else if (v === 'past') addPastBook();
+  viewBtn.onclick = () => {
+    const opt = (k, v, label, cur) => el('button', { type: 'button', class: 'vs-opt' + (cur === v ? ' on' : ''), 'aria-pressed': String(cur === v), onclick: () => {
+      if (k === 'view') { listState.view = v; try { localStorage.setItem('satir-izi-books-view2', v); } catch { /* */ } }
+      else listState.sort = v;
+      dlg.close(); refresh();
+    } }, k === 'view' ? icon(VIEWS[v][1], { size: 18 }) : null, label);
+    const dlg = el('dialog', { class: 'dialog' },
+      el('h2', {}, 'Görünüm'), el('div', { class: 'vs-row' }, Object.entries(VIEWS).map(([v, [l]]) => opt('view', v, l, listState.view))),
+      el('h2', { class: 'vs-h' }, 'Sıralama'), el('div', { class: 'vs-col' }, SORTS.map(([v, l]) => opt('sort', v, l, listState.sort))),
+      el('div', { class: 'row-actions end' }, button('Kapat', { onClick: () => dlg.close() })));
+    dlg.addEventListener('close', () => dlg.remove()); document.body.append(dlg); dlg.showModal();
   };
 
   // Durum düğmeleri: Tümü / Okuyorum / Okuyacağım / Okudum / Yarım
@@ -440,12 +435,10 @@ export function booksView() {
 
   draw();
   return el('section', {},
-    pageHeader('Kitaplarım', { actions: [
-      button('Toplu ekle', { icon: 'list', small: true, onClick: openBulkBooks }),
-      button('Kitap ekle', { icon: 'plus', variant: 'primary', small: true, onClick: addMenu })] }),
+    pageHeader('Kitaplarım'),
     libraryStats(),
     chips,
-    el('div', { class: 'toolbar books-toolbar' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search), sort, viewBtn),
+    el('div', { class: 'toolbar books-toolbar' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search), viewBtn),
     list);
 }
 
@@ -551,7 +544,7 @@ export function bookDetailView({ parts }) {
     ] });
     if (v === 'batch') location.hash = `#/toplu?kitap=${encodeURIComponent(book.id)}`;
     else if (v === 'bulk') openBulkEntry(book);
-    else if (v === 'note') openNoteEditor(book.id);
+    else if (v === 'note') (openFolds.add('Notlarım'), openNoteEditor(book.id));
     else if (v === 'report') startReport(book);
     else if (v === 'edit') editBook();
     else if (v === 'pdf') openPrint('kitap=' + encodeURIComponent(book.id));
@@ -587,7 +580,7 @@ export function bookDetailView({ parts }) {
   const review = book.review?.trim() ? el('section', { class: 'card' }, el('h2', {}, 'Değerlendirmem'), el('p', { class: 'prewrap' }, book.review)) : null;
 
   const notesSection = notes.length ? el('section', { class: 'book-sec' },
-    el('div', { class: 'section-head' }, el('h2', {}, `Notlarım (${notes.length})`), button('Not ekle', { icon: 'plus', small: true, variant: 'ghost', onClick: () => openNoteEditor(book.id) })),
+    el('div', { class: 'section-head' }, el('h2', {}, `Notlarım (${notes.length})`), button('Not ekle', { icon: 'plus', small: true, variant: 'ghost', onClick: () => (openFolds.add('Notlarım'), openNoteEditor(book.id)) })),
     notes.map(n => el('article', { class: 'note-card' },
       el('p', { class: 'prewrap' }, renderRich(n.text)),
       n.tags?.length ? el('div', { class: 'tags' }, n.tags.map(t => el('a', { class: 'tag', href: `#/alintilar?etiket=${encodeURIComponent(t)}` }, '#' + t))) : null,
@@ -616,13 +609,26 @@ export function bookDetailView({ parts }) {
     el('header', { class: 'page-header has-back page-header-slim' }, el('div', { class: 'page-title-row' },
       el('a', { class: 'back-btn', href: '#/kitaplar', 'aria-label': 'Kitaplarım’a dön', title: 'Kitaplarım' }, icon('back', { size: 22 })),
       el('div', { class: 'page-title-text' }, el('span', { class: 'muted slim-title' }, 'Kitaplarım')))),
-    info, seferBox, actions, draftBox, book.report ? reportSection(book) : null, review,
-    // Asıl içerik önce: alıntılar
+    info, actions, draftBox,
+    // Asıl içerik önce: alıntılar. Diğer bölümler altta katlı başlıklar (dokununca açılır)
     el('section', { class: 'book-sec' },
       el('div', { class: 'section-head' }, el('h2', {}, `Alıntılar (${hls.length})`), hls.length > 1 ? sortSel : null),
       hls.length ? el('div', { class: 'hl-list' }, sorted.map(h => highlightCard(h, { onEdit: edit })))
         : emptyState('Henüz alıntı yok. Altını çizdiğin bir sayfanın fotoğrafını tara veya elle ekle.')),
-    notesSection, backSection);
+    fold(`Notlarım (${notes.length})`, notesSection),
+    book.report ? fold('Kitap raporu', reportSection(book)) : null,
+    fold('Değerlendirmem', review),
+    fold('Sefer', seferBox),
+    fold(`Bu kitaba bağlantı verenler (${back.length})`, backSection));
+}
+
+/** Kitap sayfasında katlı bölüm: içerik yoksa hiç görünmez; açık/kapalı oturum boyunca hatırlanır */
+const openFolds = new Set();
+function fold(title, content, key = title.replace(/\s*\(.*$/, '')) {
+  if (!content) return null;
+  const d = el('details', { class: 'book-fold', open: openFolds.has(key) }, el('summary', {}, el('span', {}, title), icon('chevron', { size: 16 })), el('div', { class: 'book-fold-body' }, content));
+  d.addEventListener('toggle', () => { if (d.open) openFolds.add(key); else openFolds.delete(key); });
+  return d;
 }
 
 function seferInfo(book) {
@@ -770,3 +776,13 @@ export function openBulkEntry(book) {
 }
 
 export { statusLabel };
+
+/** Ekle › Kitap ekle: yeni, daha önce okunmuş ya da toplu */
+export async function addBooksMenu() {
+  const v = await choiceDialog({ title: 'Kitap ekle', options: [
+    { value: 'new', label: 'Yeni kitap', description: 'Okuduğun ya da okuyacağın bir kitap' },
+    { value: 'past', label: 'Daha önce okuduğum kitap', description: 'Bitirme tarihiyle; istatistiklerde o aya sayılır' },
+    { value: 'bulk', label: 'Toplu kitap ekle', description: 'Birden çok kitabı liste olarak' },
+  ] });
+  if (v === 'new') return addBook(); if (v === 'past') return addPastBook(); if (v === 'bulk') return openBulkBooks();
+}

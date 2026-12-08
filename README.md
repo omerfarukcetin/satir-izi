@@ -275,6 +275,13 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.35.0 — beş ekran sadeleşti
+- Alıntı sayfası: işlem düğmeleri metnin üstünden kalktı; kartın altında Paylaş · Kopyala · Düzenle, analiz ve silme ⋯ menüsünde; kitap adı tekrar edilmiyor. Listede ⋯ artık menü açıyor.
+- Alıntı penceresi: önde metin, sayfa, not, kategori, konu, şahsiyet; ana fikir, tür, etiketler, işaret, ilgili alıntılar ve favori “Diğer alanlar” altında katlı; öneri çipleri 3’e indi.
+- Kitaplarım: başlıktaki Toplu ekle / Kitap ekle kalktı (Ekle menüsünde: yeni, daha önce okunmuş, toplu); sıralama görünüm düğmesine taşındı.
+- Konular: otomatik analiz ve onaysız uygulama ayarları Ayarlar › Yapay zekâ’ya taşındı; üstte yalnızca yapılacak iş varsa kısa uyarı.
+- Kitap sayfası: alıntılar önde; notlar, rapor, değerlendirme, Sefer ve geri bağlantılar katlı bölümler (açık/kapalı hatırlanır, not ekleyince Notlarım açılır).
+
 ### 3.34.2
 - Alt sayfalarda (alıntı, kitap, konu, şahsiyet, PDF…) geri düğmesi başlıkla aynı satırda, solda yuvarlak düğme; sayfa kaydırılınca başlıkla birlikte üstte sabit kalır.
 

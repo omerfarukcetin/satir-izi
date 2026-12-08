@@ -150,7 +150,14 @@ export async function settingsView() {
 
   let rememberWarn;
   remember.addEventListener('change', () => { rememberWarn.hidden = !remember.checked; });
+  // Sınıflandırma ayarları (eskiden Alıntılar › Konular'ın üstündeydi)
+  const autoTagBox = el('input', { type: 'checkbox', checked: (await getSetting('autoTag', true)) !== false });
+  autoTagBox.addEventListener('change', async () => { await setSetting('autoTag', autoTagBox.checked); toast(autoTagBox.checked ? 'Yeni alıntılar otomatik analiz edilecek.' : 'Otomatik analiz kapalı.'); });
+  const autoApplyBox = el('input', { type: 'checkbox', checked: (await getSetting('autoApply', false)) === true });
+  autoApplyBox.addEventListener('change', async () => { await setSetting('autoApply', autoApplyBox.checked); toast(autoApplyBox.checked ? 'Listedeki konularla gelen öneriler onaysız uygulanacak; yeni konular yine onayını bekler.' : 'Öneriler yine onayını bekleyecek.'); });
   const gemini = card('Yapay zekâ',
+    el('label', { class: 'check' }, autoTagBox, el('span', {}, 'Yeni alıntıları otomatik analiz et', el('small', { class: 'muted check-hint' }, 'Konu, şahsiyet ve ana fikir önerir'))),
+    el('label', { class: 'check' }, autoApplyBox, el('span', {}, 'Önerileri onaysız uygula', el('small', { class: 'muted check-hint' }, 'Yeni konu önerileri yine onayını bekler'))),
     field('API anahtarı', el('div', { class: 'input-with-btn' }, keyInput, showKey)),
     el('p', { class: 'field-hint', id: 'key-help' }, 'Anahtar ',
       el('a', { href: 'https://aistudio.google.com/apikey', target: '_blank', rel: 'noopener noreferrer' }, 'Google AI Studio'),

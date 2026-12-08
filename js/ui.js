@@ -1,5 +1,5 @@
 // Ortak arayüz parçaları.
-import { el, formatDate, copyText, toast, confirmDialog } from './utils.js';
+import { el, formatDate, copyText, toast, confirmDialog, choiceDialog } from './utils.js';
 import { icon } from './icons.js';
 import { markLabel, statusLabel } from './database.js';
 import { bookById, toggleFavorite, deleteHighlight, saveHighlights } from './store.js';
@@ -93,29 +93,39 @@ export function bookCard(book, highlightCount) {
  * Alıntı kartı.
  * opts.showBook: kitap adını göster; opts.onEdit: düzenleme
  */
-export function highlightCard(h, { showBook = false, onEdit, open = false } = {}) {
+export function highlightCard(h, { showBook = false, onEdit, open = false, quick = false } = {}) {
   const book = showBook ? bookById(h.bookId) : null;
   const meta = el('div', { class: 'hl-meta' },
     el('span', { class: 'hl-page' }, h.page ? `Sayfa ${h.page}` : 'Sayfa yok'),
     ['diger', 'manuel', undefined, ''].includes(h.markType) ? null : el('span', { class: 'hl-mark' }, markLabel(h.markType)));
-  // Seyrek kullanılan işlemler "⋯" altında: paylaş, kopyala, düzenle, sil
-  const moreBtn = (ic, label, fn, cls = '') => el('button', { type: 'button', class: `hl-more-btn ${cls}`, onclick: fn }, icon(ic), label);
-  const more = el('div', { class: 'hl-more', hidden: true },
-    moreBtn('share', 'Paylaş', () => openShareDialog(h)),
-    moreBtn('copy', 'Kopyala', async () => {
-      const src = bookById(h.bookId);
-      const text = `“${h.text}”\n— ${src?.author || ''}, ${src?.title || ''}${h.page ? ', s. ' + h.page : ''}`;
-      toast(await copyText(text) ? 'Alıntı panoya kopyalandı.' : 'Kopyalanamadı.');
-    }),
-    onEdit ? moreBtn('edit', 'Düzenle', () => onEdit(h)) : null,
-    moreBtn('scan', 'Yapay zekâ ile analiz et', async () => { toast('Analiz ediliyor…'); await reanalyze(h); }),
-    moreBtn('trash', 'Sil', async () => {
-      if (!await confirmDialog({ title: 'Alıntı silinsin mi?', message: 'Bu işlem geri alınamaz.', confirmLabel: 'Sil', danger: true })) return;
-      await deleteHighlight(h.id); toast('Alıntı silindi.'); refresh();
-    }, 'danger'));
+  // İşlemler: ⋯ menüsü (paylaş, kopyala, düzenle, analiz, sil). Alıntı sayfasında sık olanlar kartın altında simge satırı
+  const doCopy = async () => {
+    const src = bookById(h.bookId);
+    const text = `“${h.text}”\n— ${src?.author || ''}, ${src?.title || ''}${h.page ? ', s. ' + h.page : ''}`;
+    toast(await copyText(text) ? 'Alıntı panoya kopyalandı.' : 'Kopyalanamadı.');
+  };
+  const doDelete = async () => {
+    if (!await confirmDialog({ title: 'Alıntı silinsin mi?', message: 'Bu işlem geri alınamaz.', confirmLabel: 'Sil', danger: true })) return;
+    await deleteHighlight(h.id); toast('Alıntı silindi.'); refresh();
+  };
+  const menu = async () => {
+    const v = await choiceDialog({ title: 'Alıntı', options: [
+      { value: 'share', label: 'Paylaş', description: 'Görsel kart ya da metin' },
+      { value: 'copy', label: 'Kopyala' },
+      onEdit ? { value: 'edit', label: 'Düzenle' } : null,
+      { value: 'ai', label: 'Yapay zekâ ile analiz et', description: 'Konu, şahsiyet ve ana fikir önerir' },
+      { value: 'del', label: 'Sil', danger: true },
+    ].filter(Boolean) });
+    if (v === 'share') openShareDialog(h); else if (v === 'copy') doCopy(); else if (v === 'edit') onEdit(h);
+    else if (v === 'ai') { toast('Analiz ediliyor…'); await reanalyze(h); } else if (v === 'del') doDelete();
+  };
+  const more = quick ? el('div', { class: 'hl-quick' },
+    el('button', { type: 'button', class: 'hl-quick-btn', onclick: () => openShareDialog(h) }, icon('share', { size: 18 }), 'Paylaş'),
+    el('button', { type: 'button', class: 'hl-quick-btn', onclick: doCopy }, icon('copy', { size: 18 }), 'Kopyala'),
+    onEdit ? el('button', { type: 'button', class: 'hl-quick-btn', onclick: () => onEdit(h) }, icon('edit', { size: 18 }), 'Düzenle') : null) : null;
   const actions = el('div', { class: 'row-actions hl-tools' },
     iconButton('star', h.favorite ? 'Favorilerden çıkar' : 'Favorilere ekle', async () => { await toggleFavorite(h.id); refresh(); }, { pressed: h.favorite, filled: h.favorite }),
-    iconButton('more', 'Diğer işlemler', () => { const open = card.classList.toggle('more-open'); more.hidden = !open; }));
+    iconButton('more', 'Diğer işlemler', menu));
   const linked = h.topics?.length || (h.tags || []).length;
   // Kapalıyken: sayfa, kitap, metin (uzunsa kısaltılmış), Kategori › Konu. Dokununca: ana fikir, not, şahsiyet, etiket, tarih
   const cls = classBlock(h);
@@ -135,15 +145,15 @@ export function highlightCard(h, { showBook = false, onEdit, open = false } = {}
   const text = el('blockquote', { class: 'hl-text' + (long ? ' is-long' : '') }, h.text);
   // Metne dokunmak da açar/kapatır (metin seçimi yapılıyorsa değil)
   text.addEventListener('click', () => { if (hasMore && !String(getSelection?.() || '')) setOpen(!card.classList.contains('is-open')); });
-  const card = el('article', { class: 'hl-card' + (h.favorite ? ' is-fav' : '') + (open ? ' is-open' : '') },
+  const card = el('article', { class: 'hl-card' + (h.favorite ? ' is-fav' : '') + (open ? ' is-open' : '') + (quick ? ' has-quick' : '') },
     el('div', { class: 'hl-top' }, meta, actions),
-    more,
     book ? el('a', { class: 'hl-bookline', href: `#/kitap/${encodeURIComponent(book.id)}` }, icon('book', { size: 18 }),
       el('span', {}, el('b', {}, book.title), book.author ? el('small', {}, book.author) : null)) : null,
     text,
     cls.row ? el('div', { class: 'hl-class hl-class-main' }, cls.row) : null,
     suggestRow(h, onEdit),
     detail,
+    more,
     toggle);
   return card;
 }

@@ -31,9 +31,9 @@ export function openHighlightEditor(h) {
     const voc = vocabulary();
     const isP = t => /^ki[şs]i\//i.test(t);
     const allTags = [...(h.tags || []), ...(base === sg ? (sg.tags || []) : [])];
-    const tags = tagInput(allTags.filter(t => !isP(t)));
-    const persons = tagInput(allTags.filter(isP).map(t => t.replace(/^ki[şs]i\//i, '')), { pool: voc.persons, listId: 'person-suggest', placeholder: 'Şahsiyet adı yaz, Enter’a bas', label: 'Şahsiyet ekle', max: 6, quick: 6, mark: '' });
-    const topics = tagInput((base.topics || []).slice(0, 2), { pool: voc.topics, listId: 'topic-suggest', placeholder: 'Ana konu (sonra isteğe bağlı yan konu)', label: 'Konu ekle', max: 2, quick: 6 });
+    const tags = tagInput(allTags.filter(t => !isP(t)), { quick: 3 });
+    const persons = tagInput(allTags.filter(isP).map(t => t.replace(/^ki[şs]i\//i, '')), { pool: voc.persons, listId: 'person-suggest', placeholder: 'Şahsiyet adı yaz, Enter’a bas', label: 'Şahsiyet ekle', max: 6, quick: 3, mark: '' });
+    const topics = tagInput((base.topics || []).slice(0, 2), { pool: voc.topics, listId: 'topic-suggest', placeholder: 'Ana konu (sonra isteğe bağlı yan konu)', label: 'Konu ekle', max: 2, quick: 3 });
     const cats = allCategories();
     const mainCat = el('select', { 'aria-label': 'Ana kategori' }, el('option', { value: '' }, '— seçilmedi —'), cats.map(c => el('option', { value: c }, c)));
     mainCat.value = base.categories?.[0] || '';
@@ -102,17 +102,22 @@ export function openHighlightEditor(h) {
       el('h2', {}, isNew ? 'Alıntı ekle' : 'Alıntıyı düzenle'),
       book ? el('p', { class: 'muted' }, `${book.title} · ${book.author}`) : null,
       field('Kitaptan alıntı *', text),
-      el('div', { class: 'grid-2' }, field('Sayfa', page), field('İşaret türü', mark)),
-      el('div', { class: 'comment-field' }, field('Kişisel not (kendi yorumun)', comment, 'Başka bir kitaba [[Kitap adı]], konuya #etiket ile bağlantı verebilirsin.'),
+      // Önde: metin, sayfa, not, kategori › konu, şahsiyet. Seyrek kullanılanlar "Diğer alanlar" altında katlı
+      field('Sayfa', page),
+      el('div', { class: 'comment-field' }, field('Kişisel not (kendi yorumun)', comment),
         el('div', { class: 'row-actions' }, wikiButton(comment))),
-      el('fieldset', { class: 'cls-fieldset' }, el('legend', {}, 'Sınıflandırma'), suggestRow,
-        el('div', { class: 'grid-2' }, field('Ana kategori', mainCat), field('Alıntı türü', kind)),
-        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Konu'), topics.root, el('span', { class: 'field-hint' }, 'İlki ana konu, ikincisi isteğe bağlı yan konu. Listede olmayan konu yazarsan konu listene eklenir.')),
-        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Şahsiyetler'), persons.root, el('span', { class: 'field-hint' }, 'Alıntıda adı geçen ya da alıntının hakkında olduğu kişiler (ör. II. Abdülhamid).')),
-        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Etiketler (isteğe bağlı)'), tags.root),
-        field('Ana fikir', ideaBox)),
-      el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'İlgili alıntılar ve notlar'), related.root),
-      el('label', { class: 'check' }, fav, el('span', {}, 'Favorilere ekle')),
+      el('fieldset', { class: 'cls-fieldset' }, el('legend', {}, 'Konu'), suggestRow,
+        field('Kategori', mainCat),
+        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Konu'), topics.root, el('span', { class: 'field-hint' }, 'İlki ana konu, ikincisi isteğe bağlı yan konu.')),
+        el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Şahsiyetler'), persons.root)),
+      el('details', { class: 'more-fields' },
+        el('summary', {}, el('span', {}, 'Diğer alanlar'), el('span', { class: 'muted small' }, 'Ana fikir, tür, etiketler, işaret, ilgili alıntılar, favori')),
+        el('div', { class: 'more-fields-body' },
+          field('Ana fikir', ideaBox),
+          el('div', { class: 'grid-2' }, field('Alıntı türü', kind), field('İşaret türü', mark)),
+          el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'Etiketler (isteğe bağlı)'), tags.root),
+          el('div', { class: 'field' }, el('span', { class: 'field-label' }, 'İlgili alıntılar ve notlar'), related.root),
+          el('label', { class: 'check' }, fav, el('span', {}, 'Favorilere ekle')))),
       error,
       el('div', { class: 'row-actions end sticky-actions' },
         button('Vazgeç', { onClick: () => dlg.close() }),
