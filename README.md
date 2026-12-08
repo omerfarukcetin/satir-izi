@@ -275,6 +275,9 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.34.2
+- Alt sayfalarda (alıntı, kitap, konu, şahsiyet, PDF…) geri düğmesi başlıkla aynı satırda, solda yuvarlak düğme; sayfa kaydırılınca başlıkla birlikte üstte sabit kalır.
+
 ### 3.34.1
 - Kitaplarım görünüm düğmesi her durumda çalışıyor (önce “Tümü”de etkisizdi): Raflar (varsayılan), Liste, Kapaklar; seçim cihazda hatırlanır.
 

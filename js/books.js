@@ -613,7 +613,9 @@ export function bookDetailView({ parts }) {
   const edit = async h => { if (await openHighlightEditor(h)) refresh(); };
 
   return el('section', {},
-    el('a', { class: 'back-link', href: '#/kitaplar' }, icon('back', { size: 18 }), 'Kitaplarım'),
+    el('header', { class: 'page-header has-back page-header-slim' }, el('div', { class: 'page-title-row' },
+      el('a', { class: 'back-btn', href: '#/kitaplar', 'aria-label': 'Kitaplarım’a dön', title: 'Kitaplarım' }, icon('back', { size: 22 })),
+      el('div', { class: 'page-title-text' }, el('span', { class: 'muted slim-title' }, 'Kitaplarım')))),
     info, seferBox, actions, draftBox, book.report ? reportSection(book) : null, review,
     // Asıl içerik önce: alıntılar
     el('section', { class: 'book-sec' },

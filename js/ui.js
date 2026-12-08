@@ -24,8 +24,13 @@ export function iconButton(ic, label, onClick, { pressed, variant = 'ghost', fil
 }
 
 export function pageHeader(title, { back, actions = [], subtitle } = {}) {
+  // Alt sayfalarda geri düğmesi başlıkla aynı satırda, solda; başlık kaydırınca üstte sabit kalır
+  if (back) return el('header', { class: 'page-header has-back' },
+    el('div', { class: 'page-title-row' },
+      el('a', { class: 'back-btn', href: back, 'aria-label': 'Geri', title: 'Geri' }, icon('back', { size: 22 })),
+      el('div', { class: 'page-title-text' }, el('h1', {}, title), subtitle ? el('p', { class: 'muted' }, subtitle) : null),
+      actions.length ? el('div', { class: 'row-actions' }, actions) : null));
   return el('header', { class: 'page-header' },
-    back ? el('a', { class: 'back-link', href: back }, icon('back', { size: 18 }), 'Geri') : null,
     el('div', { class: 'page-title-row' },
       el('div', {}, el('h1', {}, title), subtitle ? el('p', { class: 'muted' }, subtitle) : null),
       actions.length ? el('div', { class: 'row-actions' }, actions) : null));
