@@ -275,6 +275,11 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.38.1 — haritada şahsiyetler
+
+- Bilgi haritasında “#kişi” üst düğümü ve “#kişi/…” etiketleri gösterilmez; şahsiyetler kendi adlarıyla düğüm olur ve tıklanınca Şahsiyetler sayfasına gider.
+- Konu, şahsiyet, etiket ve kitap ayrı renklerle gösterilir (açık ve koyu temada renk körlüğüne göre denetlendi); açıklamada dördü de yazılıdır.
+
 ### 3.38.0 — web’de kart düzeni
 - Geniş ekranda (900 px üstü) Alıntılar › Liste iki-üç sütun kart; Konular her kategori bir kart, konular içinde sayılı çip (en çok alıntısı olan önde); Şahsiyetler baş harfli kişi kartları. Telefon görünümü değişmedi.
 

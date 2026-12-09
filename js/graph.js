@@ -24,11 +24,15 @@ function rng(seed) { let x = 2166136261; for (const ch of seed) x = Math.imul(x 
 export function buildGraph({ books: withBooks = true } = {}) {
   const counts = tagCounts({ withParents: true });
   const keep = new Map(); // key → tag info
-  for (const t of counts.slice(0, MAX_TAGS)) keep.set(tagKey(t.name), t);
-  for (const t of [...keep.values()]) for (const p of tagParents(t.name)) { const pk = tagKey(p); if (!keep.has(pk)) { const pe = counts.find(c => tagKey(c.name) === pk); if (pe) keep.set(pk, pe); } }
+  // "kişi/…" etiketleri şahsiyet düğümü olur; üst "#kişi" düğümü gösterilmez
+  const isPerson = n => /^ki[şs]i\//i.test(n), isPersonRoot = n => /^ki[şs]i$/i.test(n);
+  for (const t of counts.filter(t => !isPersonRoot(t.name)).slice(0, MAX_TAGS)) keep.set(tagKey(t.name), t);
+  for (const t of [...keep.values()].filter(t => !isPerson(t.name))) for (const p of tagParents(t.name)) { const pk = tagKey(p); if (!keep.has(pk)) { const pe = counts.find(c => tagKey(c.name) === pk); if (pe) keep.set(pk, pe); } }
 
   const nodes = new Map();
-  for (const [k, t] of keep) nodes.set('t:' + k, { id: 't:' + k, type: 'tag', key: k, name: t.name, label: '#' + t.name, count: t.count, virtual: t.virtual });
+  for (const [k, t] of keep) nodes.set('t:' + k, isPerson(t.name)
+    ? { id: 't:' + k, type: 'tag', person: true, key: k, name: t.name.replace(/^ki[şs]i\//i, ''), label: t.name.replace(/^ki[şs]i\//i, ''), count: t.count }
+    : { id: 't:' + k, type: 'tag', key: k, name: t.name, label: '#' + t.name, count: t.count, virtual: t.virtual });
   // Konular: etiketlerle aynı düğüm türü (kümelenme için), ama "#" olmadan ve konu sayfasına bağlı
   const tc = new Map();
   for (const h of state.highlights) for (const t of h.topics || []) { const k = 'konu:' + tagKey(t); const e = tc.get(k) || { name: t, count: 0 }; e.count++; tc.set(k, e); }
@@ -62,7 +66,7 @@ export function buildGraph({ books: withBooks = true } = {}) {
     }
   }
   // Üst-alt etiket bağı
-  for (const [k, t] of keep) { if (k.startsWith('konu:')) continue; const p = tagParents(t.name).slice(-1)[0]; if (p) addEdge('t:' + k, 't:' + tagKey(p), 2, 'alt etiket'); }
+  for (const [k, t] of keep) { if (k.startsWith('konu:') || isPerson(t.name)) continue; const p = tagParents(t.name).slice(-1)[0]; if (p) addEdge('t:' + k, 't:' + tagKey(p), 2, 'alt etiket'); }
   if (withBooks) {
     const top = [...bookItems.entries()].sort((a, b) => b[1] - a[1]).slice(0, MAX_BOOKS);
     for (const [id, c] of top) { const b = bookById(id); if (b) nodes.set('b:' + id, { id: 'b:' + id, type: 'book', bookId: id, name: b.title, label: b.title, sub: b.author || '', count: c }); }
@@ -202,10 +206,10 @@ export function graphView({ params } = {}) {
     const r = radius(n);
     const shape = n.type === 'book'
       ? svgEl('rect', { x: n.x - r, y: n.y - r * 1.2, width: r * 2, height: r * 2.4, rx: 3, 'vector-effect': 'non-scaling-stroke', class: 'g-node g-book' })
-      : svgEl('circle', { cx: n.x, cy: n.y, r, 'vector-effect': 'non-scaling-stroke', class: 'g-node g-tag' + (n.virtual ? ' g-virtual' : '') });
+      : svgEl('circle', { cx: n.x, cy: n.y, r, 'vector-effect': 'non-scaling-stroke', class: 'g-node g-tag' + (n.topic ? ' g-topic' : n.person ? ' g-person' : '') + (n.virtual ? ' g-virtual' : '') });
     shape.setAttribute('tabindex', '0');
     shape.setAttribute('role', 'button');
-    shape.setAttribute('aria-label', n.type === 'book' ? `Kitap: ${n.name}` : `${n.topic ? 'Konu' : 'Etiket'} ${n.label}, ${n.count} kayıt`);
+    shape.setAttribute('aria-label', n.type === 'book' ? `Kitap: ${n.name}` : `${n.topic ? 'Konu' : n.person ? 'Şahsiyet' : 'Etiket'} ${n.label}, ${n.count} kayıt`);
     shape.dataset.id = n.id;
     gNodes.append(shape); nodeEls.set(n.id, shape);
     const t = svgEl('text', { x: n.x + r + 4, y: n.y + 4, class: 'g-label' + (n.type === 'book' ? ' g-label-book' : '') });
@@ -258,7 +262,7 @@ export function graphView({ params } = {}) {
       el('div', { class: 'row-actions' },
         n.type === 'book'
           ? button('Kitabı aç', { small: true, variant: 'primary', icon: 'books', href: `#/kitap/${encodeURIComponent(n.bookId)}` })
-          : button('Alıntıları gör', { small: true, variant: 'primary', icon: 'quote', href: n.topic ? `#/arsiv?konu=${encodeURIComponent(n.name)}` : `#/alintilar?etiket=${encodeURIComponent(n.name)}` }),
+          : button('Alıntıları gör', { small: true, variant: 'primary', icon: 'quote', href: (n.topic ? `#/arsiv?konu=${encodeURIComponent(n.name)}` : n.person ? `#/arsiv?kisi=${encodeURIComponent(n.name)}` : `#/alintilar?etiket=${encodeURIComponent(n.name)}`) }),
         n.type === 'tag' ? button('Arşivine sor', { small: true, icon: 'chat', href: `#/sor?q=${encodeURIComponent(n.name + ' hakkında hangi kitaplarda ne not almıştım?')}` }) : null,
         button('Seçimi kaldır', { small: true, variant: 'ghost', onClick: () => select(null) })));
   }
@@ -332,6 +336,8 @@ export function graphView({ params } = {}) {
     opts.view === 'map' ? el('div', { class: 'graph-search' }, search, names) : null);
 
   const legend = el('div', { class: 'graph-legend', 'aria-hidden': 'true' },
+    el('span', {}, el('i', { class: 'lg-topic' }), 'Konu'),
+    el('span', {}, el('i', { class: 'lg-person' }), 'Şahsiyet'),
     el('span', {}, el('i', { class: 'lg-tag' }), 'Etiket'),
     opts.books ? el('span', {}, el('i', { class: 'lg-book' }), 'Kitap') : null,
     el('span', {}, el('i', { class: 'lg-hier' }), 'Alt etiket'),
@@ -349,10 +355,10 @@ export function graphView({ params } = {}) {
       const books = new Map();
       for (const t of c.tags) for (const [nb, e] of nbr.get(t.id)) if (nb.startsWith('b:')) books.set(nb, (books.get(nb) || 0) + e.w);
       return el('section', { class: 'card graph-list-card', id: 'konu-' + c.id }, el('h2', {}, c.name),
-        el('div', { class: 'chips seg' }, c.tags.map(t => el('a', { class: 'tag', href: t.topic ? `#/arsiv?konu=${encodeURIComponent(t.name)}` : `#/alintilar?etiket=${encodeURIComponent(t.name)}` }, `${t.label} ${t.count}`))),
+        el('div', { class: 'chips seg' }, c.tags.map(t => el('a', { class: 'tag', href: (t.topic ? `#/arsiv?konu=${encodeURIComponent(t.name)}` : t.person ? `#/arsiv?kisi=${encodeURIComponent(t.name)}` : `#/alintilar?etiket=${encodeURIComponent(t.name)}`) }, `${t.label} ${t.count}`))),
         books.size ? el('p', { class: 'muted small' }, 'Kitaplar: ', [...books.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([id], i) => [i ? ', ' : '', el('a', { href: `#/kitap/${encodeURIComponent(byId.get(id).bookId)}` }, byId.get(id).name)])) : null);
     }),
-    (() => { const alone = g.nodes.filter(n => n.type === 'tag' && !clusterOf.has(n.id)); return alone.length ? el('section', { class: 'card graph-list-card' }, el('h2', {}, 'Tek başına kalanlar'), el('div', { class: 'chips seg' }, alone.map(t => el('a', { class: 'tag', href: t.topic ? `#/arsiv?konu=${encodeURIComponent(t.name)}` : `#/alintilar?etiket=${encodeURIComponent(t.name)}` }, `${t.label} ${t.count}`)))) : null; })());
+    (() => { const alone = g.nodes.filter(n => n.type === 'tag' && !clusterOf.has(n.id)); return alone.length ? el('section', { class: 'card graph-list-card' }, el('h2', {}, 'Tek başına kalanlar'), el('div', { class: 'chips seg' }, alone.map(t => el('a', { class: 'tag', href: (t.topic ? `#/arsiv?konu=${encodeURIComponent(t.name)}` : t.person ? `#/arsiv?kisi=${encodeURIComponent(t.name)}` : `#/alintilar?etiket=${encodeURIComponent(t.name)}`) }, `${t.label} ${t.count}`)))) : null; })());
 
   const stage = el('div', { class: 'graph-stage' }, svg, tip,
     el('div', { class: 'graph-zoom' },
