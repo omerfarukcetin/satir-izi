@@ -126,8 +126,9 @@ export const setProgress = (bookId, p) => withDb(async db => {
 export const rate = (bookId, p) => withDb(async db => {
   const tx = db.transaction('books', 'readwrite'), st = tx.objectStore('books');
   const b = await reqP(st.get(bookId)); if (!b) return false;
-  const now = new Date().toISOString(), rating = Math.min(5, Math.max(0, Math.round(Number(p?.rating) || 0))), note = String(p?.review || '').trim().slice(0, 5000);
-  const next = { ...b, updatedAt: now };
+  const now = new Date().toISOString(), rating = Math.min(10, Math.max(0, Math.round(Number(p?.rating) || 0)) * (p?.scale === 10 ? 1 : 2)), note = String(p?.review || '').trim().slice(0, 5000);
+  const next = { ...b, updatedAt: now, r10: true };
+  if (b.r10 !== true) next.rating = Math.min(10, Math.min(5, Math.round(Number(b.rating) || 0)) * 2);
   if (rating) next.rating = rating;
   if (note) next.review = b.review ? `${b.review}\n\n${note}` : note;
   if (b.status !== 'tamamlandi') { next.status = 'tamamlandi'; next.endDate = next.endDate || now.slice(0, 10); if (next.totalPages) next.readPages = next.totalPages; }

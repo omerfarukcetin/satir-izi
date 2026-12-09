@@ -26,7 +26,7 @@ export function bookToMarkdown(book) {
   if (book.isbn) lines.push(`ISBN: ${book.isbn}`);
   if (book.category) lines.push(`Kategori: ${oneLine(book.category)}`);
   lines.push(`Durum: ${statusLabel(book.status)}`);
-  if (book.rating) lines.push(`Puan: ${'★'.repeat(book.rating)}${'☆'.repeat(5 - book.rating)}`);
+  if (book.rating) lines.push(`Puan: ${book.rating}/10`);
   lines.push('');
   if (book.review?.trim()) lines.push('## Değerlendirme', '', book.review.trim(), '');
   if (book.report?.data) lines.push(reportToMarkdown(book.report), '');

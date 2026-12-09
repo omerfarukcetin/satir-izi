@@ -300,7 +300,9 @@ select { appearance: auto; }
 .book-hero-body { flex: 1; min-width: 0; }
 .book-hero h1 { overflow-wrap: anywhere; margin-bottom: .2rem; }
 .book-author { color: var(--ink-soft); font-size: var(--t-item); margin: 0 0 .5rem; }
-.rating { color: var(--earth); letter-spacing: .05em; }
+.rating { color: var(--earth); white-space: nowrap; }
+.rating b { color: var(--ink); }
+.rating .rating-of { color: var(--muted); font-size: .85em; }
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: .5rem .9rem; margin: .9rem 0 0; }
 .facts dt { font-size: var(--t-tiny); color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
 .facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }

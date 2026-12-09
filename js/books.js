@@ -168,7 +168,7 @@ export function openBookForm(book = null, { past = false } = {}) {
       readPages: el('input', { type: 'number', min: 0, max: 100000, inputmode: 'numeric', value: b.readPages ?? '', disabled: !!b.sefer }),
       startDate: el('input', { type: 'date', value: b.startDate || '' }),
       endDate: el('input', { type: 'date', value: b.endDate || '' }),
-      rating: select([{ value: '0', label: 'Puan yok' }, ...[1, 2, 3, 4, 5].map(n => ({ value: String(n), label: '★'.repeat(n) + '☆'.repeat(5 - n) }))], String(b.rating || 0)),
+      rating: select([{ value: '0', label: 'Puan yok' }, ...[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(n => ({ value: String(n), label: `${n} / 10` }))], String(b.rating || 0)),
       review: el('textarea', { rows: 4, maxlength: 50000 }, b.review || ''),
     };
     f.review.value = b.review || '';
@@ -458,7 +458,7 @@ export function booksView() {
     if (listState.group !== 'durum') c.push(chip(listState.group === 'kategori' ? 'Kategoriye göre' : 'Yazara göre', () => { listState.group = 'durum'; try { localStorage.setItem('satir-izi-books-group', 'durum'); } catch { /* */ } }));
     if (F.cat) c.push(chip(F.cat, () => { F.cat = ''; }));
     if (F.author) c.push(chip(F.author, () => { F.author = ''; }));
-    if (F.rating) c.push(chip(`${F.rating}★ ve üstü`, () => { F.rating = 0; }));
+    if (F.rating) c.push(chip(`${F.rating}/10 ve üstü`, () => { F.rating = 0; }));
     if (F.year) c.push(chip(`${F.year}’te bitenler`, () => { F.year = ''; }));
     fChips.replaceChildren(...c); fChips.hidden = !c.length;
     filterBtn.classList.toggle('on', !!activeFilters());
@@ -560,7 +560,7 @@ export function bookDetailView({ parts }) {
     el('div', { class: 'book-hero-body' },
       el('div', { class: 'bh-title-row' }, el('h1', {}, book.title), iconButton('edit', 'Kitabı düzenle', editBook)),
       el('p', { class: 'book-author' }, book.author),
-      el('div', { class: 'book-card-meta' }, statusChip(book.status), book.rating ? el('span', { class: 'rating', 'aria-label': `${book.rating} / 5 puan` }, '★'.repeat(book.rating) + '☆'.repeat(5 - book.rating)) : null),
+      el('div', { class: 'book-card-meta' }, statusChip(book.status), book.rating ? el('span', { class: 'rating', 'aria-label': `${book.rating} / 10 puan` }, '★ ', el('b', {}, String(book.rating)), el('span', { class: 'rating-of' }, '/10')) : null),
       progressBar(book),
       detailLine ? el('p', { class: 'bh-details muted small' }, detailLine) : null));
 
@@ -845,7 +845,7 @@ function openBookFilter() {
     el('h2', { class: 'vs-h' }, 'Filtrele'),
     cats.length ? sel('Kategori', F.cat, cats.map(([v, n]) => ({ value: v, label: `${v} (${n})` })), v => { F.cat = v; }) : el('p', { class: 'muted small' }, 'Kitaplarında kategori yok. Kitap bilgilerinden ya da alıntıların konusundan gelir.'),
     sel('Yazar', F.author, authors.map(([v, n]) => ({ value: v, label: `${v} (${n})` })), v => { F.author = v; }),
-    sel('Puan', F.rating, [{ value: '5', label: '★★★★★' }, { value: '4', label: '★★★★ ve üstü' }, { value: '3', label: '★★★ ve üstü' }], v => { F.rating = +v || 0; }),
+    sel('Puan', F.rating, [{ value: '10', label: '10 / 10' }, { value: '9', label: '9 ve üstü' }, { value: '8', label: '8 ve üstü' }, { value: '7', label: '7 ve üstü' }, { value: '5', label: '5 ve üstü' }], v => { F.rating = +v || 0; }),
     years.length ? sel('Bitirme yılı', F.year, years.map(([v, n]) => ({ value: v, label: `${v} (${n})` })), v => { F.year = v; }) : null,
     el('div', { class: 'row-actions end' },
       button('Temizle', { variant: 'ghost', onClick: () => { Object.assign(F, { cat: '', author: '', rating: 0, year: '' }); listState.group = 'durum'; try { localStorage.setItem('satir-izi-books-group', 'durum'); } catch { /* */ } dlg.close(); refresh(); } }),

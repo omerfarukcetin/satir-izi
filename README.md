@@ -275,6 +275,12 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.39.0 — 10 üzerinden puan
+
+- Kitap puanı yıldız (1-5) yerine 1-10 arası. Kitap sayfasında “★ 8/10” gibi görünür; düzenleme formunda ve Kitaplarım filtresinde (9 ve üstü, 8 ve üstü…) 10’luk seçim var.
+- Eski puanlar bir kez iki katına çevrilir (4 yıldız → 8/10). Kayıtlara `r10` işareti konur, böylece ikinci kez çevrilmez; eşitlemeden ve yedekten gelen eski kayıtlar da aynı şekilde çevrilir. Kaydın güncelleme tarihi değişmez.
+- Sefer’de kitap bitince verilen puan da 1-10; Sefer’in eski sürümünden 5’lik puan gelirse iki katına çevrilir.
+
 ### 3.38.1 — haritada şahsiyetler
 
 - Bilgi haritasında “#kişi” üst düğümü ve “#kişi/…” etiketleri gösterilmez; şahsiyetler kendi adlarıyla düğüm olur ve tıklanınca Şahsiyetler sayfasına gider.

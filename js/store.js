@@ -14,6 +14,11 @@ export async function loadState() {
   const [books, highlights, notes, drafts, jobs] = await Promise.all([
     db.getAll('books'), db.getAll('highlights'), db.getAll('notes'), db.getAll('scanDrafts'), getJobRecords(),
   ]);
+  const old = books.filter(b => b && b.r10 !== true);
+  if (old.length) {
+    for (let i = 0; i < books.length; i++) if (books[i] && books[i].r10 !== true) books[i] = { ...books[i], rating: Math.min(10, Math.min(5, Math.max(0, Math.round(Number(books[i].rating) || 0))) * 2), r10: true };
+    try { await db.runTx(['books'], 'readwrite', tx => { const st = tx.objectStore('books'); for (const b of books) if (old.some(o => o.id === b.id)) st.put(b); }); } catch { /* bir dahaki açılışta yeniden denenir */ }
+  }
   Object.assign(state, { books, highlights, notes, drafts, jobs });
   return state;
 }
@@ -32,7 +37,7 @@ const changed = () => db.notifyLocalChange();
 
 export async function saveBook(input) {
   const existing = input.id ? bookById(input.id) : null;
-  const book = db.makeBook({ ...existing, ...input, createdAt: existing?.createdAt, updatedAt: nowISO() });
+  const book = db.makeBook({ ...existing, ...input, r10: true, createdAt: existing?.createdAt, updatedAt: nowISO() });
   if (!book.title || !book.author) throw new Error('Kitap adı ve yazar zorunludur.');
   await db.put('books', book);
   upsert(state.books, book);

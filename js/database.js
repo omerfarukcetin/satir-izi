@@ -45,7 +45,9 @@ const strList = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string' && 
 // ---- Kayıt fabrikaları: her kaynaktan gelen veriyi güvenli tiplere indirger ----
 export function makeBook(p = {}, now = nowISO()) {
   const status = BOOK_STATUSES.some(s => s.value === p.status) ? p.status : 'okunacak';
-  const rating = Math.min(5, Math.max(0, Math.round(Number(p.rating) || 0)));
+  // Puan 1-10 arası. "r10" işareti olmayan eski kayıtlar 1-5 yıldızdır: bir kez iki katına çıkarılır
+  const raw = Math.max(0, Math.round(Number(p.rating) || 0));
+  const rating = Math.min(10, p.r10 === true ? raw : Math.min(5, raw) * 2);
   // Kapak: cihazda saklanan görsel (data:image) veya kopyalanamayan uzak görselin https adresi
   const cover = typeof p.cover === 'string' && (p.cover.startsWith('data:image/') || /^https:\/\/[^\s"'<>]{8,1000}$/.test(p.cover)) ? p.cover : '';
   return {
@@ -63,6 +65,7 @@ export function makeBook(p = {}, now = nowISO()) {
     status,
     review: str(p.review, 50000),
     rating,
+    r10: true,
     // Sefer bağlantısı (Sefer yazar; ilerlemenin kaynağı Sefer'dir)
     sefer: p.sefer && typeof p.sefer === 'object' && p.sefer.task ? {
       task: str(p.sefer.task, 120), goal: numOrNull(p.sefer.goal) || 0,
