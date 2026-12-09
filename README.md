@@ -275,6 +275,10 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.39.2 — web'de konu ve şahsiyet sayfası
+
+- Geniş ekranda bir konu, şahsiyet ya da kategori açılınca alıntılar sayfayı boydan boya kaplamaz; Liste'deki gibi iki-üç sütun kart olarak dizilir. Telefon görünümü değişmedi.
+
 ### 3.39.1 — Sefer'de biten kitap kütüphanede de biter
 
 - Sefer'de bitirilen kitap Satır İzi'nde hâlâ “Okunuyor” görünüyorsa (bitiş bilgisi ulaşmadıysa ya da kitap Sefer'e elle yazıldığı için bağlı değilse) Sefer bir sonraki açılışta onu Tamamlandı yapar; bitiş tarihi Sefer'de bittiği gün olur. Yalnızca son 60 günde bitenlere bakılır; bitişten sonra Satır İzi'nde değiştirilen kitaba (ör. yeniden okumaya başlandıysa) dokunulmaz.

@@ -1418,6 +1418,11 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
   .hl-list > * { break-inside: avoid; margin: 0 0 1rem; width: 100%; }
   .hl-list > .btn { display: flex; }
 
+  /* Konu, şahsiyet ve kategori odağı: kitap kitap gruplanmış alıntılar da sütun sütun kart */
+  .arc-list .arc-group { display: block; columns: 2 360px; column-gap: 1rem; margin-bottom: 1.25rem; }
+  .arc-list .arc-group > .arc-group-title { display: block; column-span: all; margin-bottom: .6rem; }
+  .arc-list .arc-group > .arc-item { break-inside: avoid; margin: 0 0 1rem; }
+
   /* Konular: her kategori bir kart; konular kartın içinde çip */
   .topic-tree:not(.persons-tree) { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 1rem; align-items: start; }
   .topic-tree:not(.persons-tree) > :not(.topic-cat), .topic-tree .topic-empty { grid-column: 1 / -1; }
@@ -1444,7 +1449,7 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
   .persons-tree .person-line .tag-line-count { font-size: 12px; font-weight: 700; padding: .1rem .5rem; border-radius: 999px; background: var(--surface-2); color: var(--ink-soft); }
   .persons-tree .person-line .icon-btn { width: 28px; height: 28px; min-height: 0; }
 }
-@media (min-width: 1400px) { .hl-list { columns: 3 340px; } }
+@media (min-width: 1400px) { .hl-list, .arc-list .arc-group { columns: 3 340px; } }
 
 .graph-legend .lg-topic { background: var(--g-topic); border-radius: 50%; }
 .graph-legend .lg-person { background: var(--g-person); border-radius: 50%; }
