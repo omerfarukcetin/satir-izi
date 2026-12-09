@@ -308,7 +308,9 @@ export function openBookForm(book = null, { past = false } = {}) {
 }
 
 // ---------- Kitaplarım ----------
-const listState = { q: '', sort: 'updated', view: localView(), status: 'all', closed: new Set(['tamamlandi', 'yarim']) };
+const listState = { q: '', sort: 'updated', view: localView(), status: 'all', closed: new Set(['tamamlandi', 'yarim']),
+  group: localGroup(), f: { cat: '', author: '', rating: 0, year: '' } }; // filtreler oturum boyunca
+function localGroup() { try { const v = localStorage.getItem('satir-izi-books-group'); return ['durum', 'kategori', 'yazar'].includes(v) ? v : 'durum'; } catch { return 'durum'; } }
 // Görünüm: 'shelf' (raflar: okuduklarım büyük kart, diğerleri yatay raf), 'list' (satırlar), 'grid' (kapaklar)
 function localView() { try { const v = localStorage.getItem('satir-izi-books-view2'); return ['shelf', 'list', 'grid'].includes(v) ? v : 'shelf'; } catch { return 'shelf'; } }
 // Bölümler: önce okunanlar; bitenler ve yarım kalanlar başta katlı
@@ -375,11 +377,25 @@ export function booksView() {
       list.replaceChildren(emptyState('Henüz kitap eklemedin. İlk kitabını ekleyerek başla.', button('Kitap ekle', { icon: 'plus', variant: 'primary', onClick: addBook })));
       return;
     }
-    const found = state.books.filter(b => includesTr(`${b.title} ${b.author} ${b.publisher} ${b.category} ${b.isbn}`, listState.q)).sort(sorters[listState.sort]);
-    drawChips();
+    const F = listState.f;
+    const found = state.books.filter(b => includesTr(`${b.title} ${b.author} ${b.publisher} ${b.category} ${b.isbn}`, listState.q)
+      && (!F.cat || bookCat(b) === F.cat) && (!F.author || b.author === F.author)
+      && (!F.rating || (b.rating || 0) >= F.rating) && (!F.year || String(b.endDate || '').startsWith(F.year))).sort(sorters[listState.sort]);
+    drawChips(); drawFilterChips();
+    // Kategoriye ya da yazara göre gruplama (durum seçili değilken ve arama yokken)
+    if (listState.group !== 'durum' && listState.status === 'all' && !listState.q.trim()) {
+      const key = listState.group === 'kategori' ? b => bookCat(b) || 'Kategorisiz' : b => b.author || 'Yazarı belirtilmemiş';
+      const groups = new Map();
+      for (const b of found) { const k = key(b); (groups.get(k) || groups.set(k, []).get(k)).push(b); }
+      const ordered = [...groups].sort((a, b) => (a[0].startsWith('Kategorisiz') || a[0].startsWith('Yazarı')) - (b[0].startsWith('Kategorisiz') || b[0].startsWith('Yazarı')) || b[1].length - a[1].length || compareTr(a[0], b[0]));
+      list.replaceChildren(...(ordered.length ? ordered.map(([k, books]) => el('section', { class: 'shelf' },
+        el('div', { class: 'shelf-head' }, el('h2', {}, k), el('span', { class: 'shelf-n' }, String(books.length))),
+        listState.view === 'shelf' ? el('div', { class: 'shelf-row' }, books.map(shelfTile)) : items(books))) : [emptyState('Filtreye uygun kitap yok.')]));
+      return;
+    }
     if (listState.status !== 'all') { // durum düğmesi seçiliyse bölümsüz tek liste
       const f = found.filter(b => b.status === listState.status);
-      list.replaceChildren(f.length ? items(f) : emptyState('Bu bölümde kitap yok.'));
+      list.replaceChildren(f.length ? items(f) : emptyState(activeFilters() ? 'Filtreye uygun kitap yok.' : 'Bu bölümde kitap yok.'));
       return;
     }
     if (listState.q.trim()) { // aramada bölümsüz tek liste
@@ -433,12 +449,31 @@ export function booksView() {
     }));
   }
 
+  // Etkin filtreler: durum çiplerinin altında, × ile kaldırılır
+  const fChips = el('div', { class: 'filter-chips' });
+  const activeFilters = () => [listState.f.cat, listState.f.author, listState.f.rating, listState.f.year].filter(Boolean).length + (listState.group !== 'durum' ? 1 : 0);
+  function drawFilterChips() {
+    const F = listState.f, c = [];
+    const chip = (label, clear) => el('button', { type: 'button', class: 'fchip', onclick: () => { clear(); refresh(); } }, label, icon('x', { size: 14 }));
+    if (listState.group !== 'durum') c.push(chip(listState.group === 'kategori' ? 'Kategoriye göre' : 'Yazara göre', () => { listState.group = 'durum'; try { localStorage.setItem('satir-izi-books-group', 'durum'); } catch { /* */ } }));
+    if (F.cat) c.push(chip(F.cat, () => { F.cat = ''; }));
+    if (F.author) c.push(chip(F.author, () => { F.author = ''; }));
+    if (F.rating) c.push(chip(`${F.rating}★ ve üstü`, () => { F.rating = 0; }));
+    if (F.year) c.push(chip(`${F.year}’te bitenler`, () => { F.year = ''; }));
+    fChips.replaceChildren(...c); fChips.hidden = !c.length;
+    filterBtn.classList.toggle('on', !!activeFilters());
+    fBadge.textContent = activeFilters() || ''; fBadge.hidden = !activeFilters();
+  }
+  const fBadge = el('span', { class: 'f-badge', hidden: true });
+  const filterBtn = el('button', { type: 'button', class: 'icon-btn filter-btn', 'aria-label': 'Filtrele ve grupla', title: 'Filtrele ve grupla' }, icon('filter', { size: 20 }), fBadge);
+  filterBtn.onclick = () => openBookFilter();
+
   draw();
   return el('section', {},
     pageHeader('Kitaplarım'),
     libraryStats(),
-    chips,
-    el('div', { class: 'toolbar books-toolbar' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search), viewBtn),
+    chips, fChips,
+    el('div', { class: 'toolbar books-toolbar' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search), filterBtn, viewBtn),
     list);
 }
 
@@ -785,4 +820,35 @@ export async function addBooksMenu() {
     { value: 'bulk', label: 'Toplu kitap ekle', description: 'Birden çok kitabı liste olarak' },
   ] });
   if (v === 'new') return addBook(); if (v === 'past') return addPastBook(); if (v === 'bulk') return openBulkBooks();
+}
+
+/** Kitabın kategorisi: kitaba girilen kategori; yoksa alıntılarının en sık kategorisi */
+function bookCat(b) {
+  if (b.category?.trim()) return b.category.trim();
+  const m = new Map();
+  for (const h of state.highlights) if (h.bookId === b.id && h.categories?.[0]) m.set(h.categories[0], (m.get(h.categories[0]) || 0) + 1);
+  return [...m].sort((x, y) => y[1] - x[1])[0]?.[0] || '';
+}
+
+/** Filtrele ve grupla penceresi: gruplama, kategori, yazar, puan, bitirme yılı */
+function openBookFilter() {
+  const F = listState.f;
+  const cnt = arr => { const m = new Map(); arr.filter(Boolean).forEach(v => m.set(v, (m.get(v) || 0) + 1)); return [...m].sort((a, b) => b[1] - a[1] || compareTr(a[0], b[0])); };
+  const sel = (label, cur, opts, on) => { const x = select([{ value: '', label: 'Tümü' }, ...opts], String(cur || ''), { 'aria-label': label }); x.onchange = () => { on(x.value); refresh(); }; return field(label, x); };
+  const grp = v => el('button', { type: 'button', class: 'vs-opt' + (listState.group === v ? ' on' : ''), onclick: () => {
+    listState.group = v; try { localStorage.setItem('satir-izi-books-group', v); } catch { /* */ } dlg.close(); refresh();
+  } }, { durum: 'Duruma göre', kategori: 'Kategoriye göre', yazar: 'Yazara göre' }[v]);
+  const cats = cnt(state.books.map(bookCat)), authors = cnt(state.books.map(b => b.author));
+  const years = cnt(state.books.filter(b => b.status === 'tamamlandi' && b.endDate).map(b => b.endDate.slice(0, 4))).sort((a, b) => b[0].localeCompare(a[0]));
+  const dlg = el('dialog', { class: 'dialog' },
+    el('h2', {}, 'Grupla'), el('div', { class: 'vs-row' }, ['durum', 'kategori', 'yazar'].map(grp)),
+    el('h2', { class: 'vs-h' }, 'Filtrele'),
+    cats.length ? sel('Kategori', F.cat, cats.map(([v, n]) => ({ value: v, label: `${v} (${n})` })), v => { F.cat = v; }) : el('p', { class: 'muted small' }, 'Kitaplarında kategori yok. Kitap bilgilerinden ya da alıntıların konusundan gelir.'),
+    sel('Yazar', F.author, authors.map(([v, n]) => ({ value: v, label: `${v} (${n})` })), v => { F.author = v; }),
+    sel('Puan', F.rating, [{ value: '5', label: '★★★★★' }, { value: '4', label: '★★★★ ve üstü' }, { value: '3', label: '★★★ ve üstü' }], v => { F.rating = +v || 0; }),
+    years.length ? sel('Bitirme yılı', F.year, years.map(([v, n]) => ({ value: v, label: `${v} (${n})` })), v => { F.year = v; }) : null,
+    el('div', { class: 'row-actions end' },
+      button('Temizle', { variant: 'ghost', onClick: () => { Object.assign(F, { cat: '', author: '', rating: 0, year: '' }); listState.group = 'durum'; try { localStorage.setItem('satir-izi-books-group', 'durum'); } catch { /* */ } dlg.close(); refresh(); } }),
+      button('Tamam', { variant: 'primary', onClick: () => dlg.close() })));
+  dlg.addEventListener('close', () => dlg.remove()); document.body.append(dlg); dlg.showModal();
 }

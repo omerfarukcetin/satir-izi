@@ -275,6 +275,10 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.37.0 — Kitaplarım’da filtre ve gruplama
+- Arama satırındaki filtre düğmesi: Grupla (duruma / kategoriye / yazara göre) ve Filtrele (kategori, yazar, puan, bitirme yılı). Etkin filtreler durum çiplerinin altında × ile kaldırılır; gruplama cihazda hatırlanır.
+- Kitabın kategorisi: kitap bilgisindeki kategori; boşsa alıntılarının en sık kategorisi.
+
 ### 3.36.0 — liste, konular ve tarama sadeleşti
 - Alıntılar › Liste: konu seçimi açılır liste yerine aramanın altında yatay çipler (en çok alıntısı olan konular önde, “Diğer…” tam liste); alıntı sayısı yalnızca filtre/arama varken.
 - Konular: Kategori ekle, Kategorileri düzenle, İstatistikler ve Etiketler başlıktaki tek ⋯ menüsünde.

@@ -1398,3 +1398,10 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .editor-tools .btn:not(:has(span:not(:empty))) { padding-inline: .6rem; }
 .scan .editor-tools { flex-wrap: nowrap; overflow-x: auto; }
 .scan .sticky-actions .btn-primary { flex: 1; justify-content: center; }
+
+/* Kitaplarım: filtre düğmesi ve etkin filtre çipleri */
+.filter-btn { position: relative; background: var(--surface) !important; }
+.filter-btn.on { border-color: var(--green); color: var(--green); }
+.filter-btn .f-badge { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--green); color: var(--on-green); font-size: 11px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
+.filter-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: -.2rem 0 .7rem; }
+.fchip { display: inline-flex; align-items: center; gap: .3rem; padding: .35rem .7rem; border-radius: 999px; border: 1px solid var(--green); background: var(--green-soft); color: var(--green); font: inherit; font-size: var(--t-meta); font-weight: 600; cursor: pointer; }
