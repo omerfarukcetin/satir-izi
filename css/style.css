@@ -1459,3 +1459,7 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .story-dialog .story-canvas{width:auto!important;max-width:100%;max-height:min(58vh,560px);border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 .story-dialog .share-row .input{width:100%}
 .story-check{display:flex;align-items:center;gap:8px;margin:4px 0 2px;font-size:.95rem}
+
+.story-checks{display:flex;flex-wrap:wrap;gap:4px 18px}
+.story-status{font-weight:600;text-align:center;margin:.4rem 0}
+.story-books .chip-btn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

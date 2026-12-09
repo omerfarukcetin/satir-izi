@@ -11,7 +11,7 @@ import { extractBookInfo, extractBookFromUrl, hasApiKey, slugHint } from './gemi
 import { openHighlightEditor } from './highlights.js';
 import { exportBook } from './export.js';
 import { openPrint } from './print.js';
-import { openStoryDialog } from './story.js';
+import { openStoryDialog, openMonthStory } from './story.js';
 import { pendingCallout } from './review.js';
 import { reportSection, startReport } from './report.js';
 import { tagInput } from './tags.js';
@@ -471,7 +471,7 @@ export function booksView() {
 
   draw();
   return el('section', {},
-    pageHeader('Kitaplarım'),
+    pageHeader('Kitaplarım', { actions: [button('Ayın kitapları', { small: true, icon: 'share', onClick: () => openMonthStory(state.books) })] }),
     libraryStats(),
     chips, fChips,
     el('div', { class: 'toolbar books-toolbar' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search), filterBtn, viewBtn),

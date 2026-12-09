@@ -235,105 +235,274 @@ function handText(x, P, text, cx, cy, max, size, rot = -0.03, ink = P.ink) {
   x.save(); x.translate(cx, cy); x.rotate(rot); x.fillStyle = ink; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 0, 0); const tw = x.measureText(text).width; x.restore(); return { fs, tw };
 }
 
-export async function drawStory(book, o) {
+const layer = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+/** Katmanlar: zemin, üst etiket, başlık (fırça), kitap, kitap adı. Durağan görselde üst üste konur; hareketli story'de sırayla belirir. */
+function makeLayers() { const L = { bg: layer(), head: layer(), phrase: layer(), book: layer(), title: layer() }; const X = {}; for (const k in L) X[k] = L[k].getContext('2d'); return { L, X }; }
+const phraseText = o => (o.phrase === 'ozel' ? o.custom : STORY_PHRASES.find(p => p.id === o.phrase)?.text) || 'Sıradaki Kitap…';
+
+async function storyLayers(book, o) {
   await loadFonts();
-  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const { L, X } = makeLayers();
   const R = rng(book.id || book.title || 'kitap');
   const { img, cov: c0 } = await storyCover(book.cover);
   const cov = c0 || placeholderCover(book);
   const P = palette(o.theme, img);
-  drawBackground(x, P, R);
-  const ph = STORY_PHRASES.find(p => p.id === o.phrase);
-  const text = (o.phrase === 'ozel' ? o.custom : ph?.text) || 'Sıradaki Kitap…';
-  const L = o.layout || 'klasik';
-  if (L === 'duz') { // Vitrin: düz duran büyük kapak, altta yansıma; başlık üstte fırçalı
-    header(x, P);
-    const below = brush(x, P, text, rng(text), 400);
-    const b = drawBookObj(x, cov, { top: below + 60, maxBottom: H - (o.showTitle ? 420 : 330), maxW: 640, tilt: 0, reflect: true, pages: false });
-    if (o.showTitle) titleLines(x, P, book, Math.min(H - 150, b.bottom + 200));
-  } else if (L === 'kart') { // Polaroid: kâğıt kart içinde kapak, altında el yazısı
-    x.fillStyle = P.ink; x.font = `600 40px ${SANS}`; x.textBaseline = 'alphabetic'; spaced(x, 'KİTAP OKUMA', 540, 190, 15);
-    const hw = handText(x, P, text, 540, 330, 900, 150, -0.03);
-    x.save(); x.strokeStyle = P.spark; x.lineWidth = 9; x.lineCap = 'round'; x.beginPath(); x.moveTo(540 - hw.tw * 0.36, 330 + hw.fs * 0.55); x.quadraticCurveTo(540, 330 + hw.fs * 0.42, 540 + hw.tw * 0.4, 330 + hw.fs * 0.5); x.stroke(); x.restore();
-    const cw = 700, pad = 44, inner = cw - pad * 2; let ih = inner / cov.ratio; if (ih > 980) ih = 980; const iw = Math.min(inner, ih * cov.ratio);
+  drawBackground(X.bg, P, R);
+  const text = phraseText(o);
+  const lay = o.layout || 'klasik';
+  if (lay === 'duz') { // Vitrin: düz duran büyük kapak, altta yansıma; başlık üstte fırçalı
+    header(X.head, P);
+    const below = brush(X.phrase, P, text, rng(text), 400);
+    const b = drawBookObj(X.book, cov, { top: below + 60, maxBottom: H - (o.showTitle ? 420 : 330), maxW: 640, tilt: 0, reflect: true, pages: false });
+    if (o.showTitle) titleLines(X.title, P, book, Math.min(H - 150, b.bottom + 200));
+  } else if (lay === 'kart') { // Polaroid: kâğıt kart içinde kapak, altında el yazısı
+    const x = X.head; x.fillStyle = P.ink; x.font = `600 40px ${SANS}`; x.textBaseline = 'alphabetic'; spaced(x, 'KİTAP OKUMA', 540, 190, 15);
+    const y = X.phrase, hw = handText(y, P, text, 540, 330, 900, 150, -0.03);
+    y.save(); y.strokeStyle = P.spark; y.lineWidth = 9; y.lineCap = 'round'; y.beginPath(); y.moveTo(540 - hw.tw * 0.36, 330 + hw.fs * 0.55); y.quadraticCurveTo(540, 330 + hw.fs * 0.42, 540 + hw.tw * 0.4, 330 + hw.fs * 0.5); y.stroke(); y.restore();
+    const k = X.book, cw = 700, pad = 44, inner = cw - pad * 2; let ih = inner / cov.ratio; if (ih > 980) ih = 980; const iw = Math.min(inner, ih * cov.ratio);
     const capH = o.showTitle ? 190 : 110, ch = pad + ih + capH, cx0 = 540 - cw / 2, cy0 = 520;
-    x.save(); x.translate(540, cy0 + ch / 2); x.rotate(0.03); x.translate(-540, -(cy0 + ch / 2));
-    x.save(); x.shadowColor = 'rgba(0,0,0,.4)'; x.shadowBlur = 60; x.shadowOffsetY = 30; x.fillStyle = '#fbf8f2'; x.fillRect(cx0, cy0, cw, ch); x.restore();
-    x.drawImage(cov.img, 540 - iw / 2, cy0 + pad, iw, ih);
-    x.fillStyle = 'rgba(242,201,76,.75)'; x.save(); x.translate(540, cy0 + 4); x.rotate(-0.06); x.fillRect(-90, -26, 180, 52); x.restore(); // bant
-    if (o.showTitle) { handText(x, { ink: '#1d1813' }, book.title || '', 540, cy0 + pad + ih + 70, cw - 80, 70, 0, '#1d1813'); if (book.author) handText(x, {}, book.author, 540, cy0 + pad + ih + 135, cw - 80, 48, 0, 'rgba(29,24,19,.62)'); }
-    else handText(x, {}, '♡', 540, cy0 + pad + ih + 58, 100, 60, 0, '#c2533b');
-    x.restore();
-  } else if (L === 'buyuk') { // Büyük yazı: sola yaslı iri el yazısı, kapak sağ altta
-    x.fillStyle = P.soft; x.font = `600 38px ${SANS}`; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
-    const sp = 14; let px = 90; for (const ch of 'KİTAP OKUMA') { x.fillText(ch, px, 230); px += x.measureText(ch).width + sp; }
+    k.save(); k.translate(540, cy0 + ch / 2); k.rotate(0.03); k.translate(-540, -(cy0 + ch / 2));
+    k.save(); k.shadowColor = 'rgba(0,0,0,.4)'; k.shadowBlur = 60; k.shadowOffsetY = 30; k.fillStyle = '#fbf8f2'; k.fillRect(cx0, cy0, cw, ch); k.restore();
+    k.drawImage(cov.img, 540 - iw / 2, cy0 + pad, iw, ih);
+    k.fillStyle = 'rgba(242,201,76,.75)'; k.save(); k.translate(540, cy0 + 4); k.rotate(-0.06); k.fillRect(-90, -26, 180, 52); k.restore(); // bant
+    if (o.showTitle) { handText(k, {}, book.title || '', 540, cy0 + pad + ih + 70, cw - 80, 70, 0, '#1d1813'); if (book.author) handText(k, {}, book.author, 540, cy0 + pad + ih + 135, cw - 80, 48, 0, 'rgba(29,24,19,.62)'); }
+    else handText(k, {}, '♡', 540, cy0 + pad + ih + 58, 100, 60, 0, '#c2533b');
+    k.restore();
+  } else if (lay === 'buyuk') { // Büyük yazı: sola yaslı iri el yazısı, kapak sağ altta
+    const x = X.head; x.fillStyle = P.soft; x.font = `600 38px ${SANS}`; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+    let px = 90; for (const ch of 'KİTAP OKUMA') { x.fillText(ch, px, 230); px += x.measureText(ch).width + 14; }
     x.fillStyle = P.spark; x.fillRect(90, 262, 120, 8);
-    const words = text.split(/\s+/); const lines = words.length > 1 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [text];
-    let fs = 210; x.font = `700 ${fs}px ${HAND}`; while (Math.max(...lines.map(l => x.measureText(l).width)) > 900 && fs > 90) { fs -= 6; x.font = `700 ${fs}px ${HAND}`; }
-    lines.forEach((l, i) => { const y = 470 + i * fs * 0.95, tw = x.measureText(l).width;
-      x.fillStyle = hexA(P.brush, P.light ? 0.85 : 0.9); x.save(); x.translate(90, y + fs * 0.12); x.rotate(-0.02); x.fillRect(-12, -fs * 0.18, tw + 24, fs * 0.3); x.restore();
-      x.fillStyle = P.ink; x.textAlign = 'left'; x.fillText(l, 90, y); });
-    const top = 470 + lines.length * fs * 0.95 + 40;
-    const b = drawBookObj(x, cov, { top, maxBottom: H - (o.showTitle ? 290 : 130), cx: 620, maxW: 640, tilt: 0.06 });
-    if (o.showTitle) { x.save(); x.textAlign = 'left'; x.fillStyle = P.ink; x.font = `800 44px ${SANS}`; x.translate(90, Math.min(H - 120, b.bottom + 110)); x.fillText(book.title || '', 0, 0, 900); if (book.author) { x.fillStyle = P.soft; x.font = `500 32px ${SANS}`; x.fillText(book.author, 0, 46, 900); } x.restore(); }
+    const top = bigText(X.phrase, P, text, 470);
+    const b = drawBookObj(X.book, cov, { top, maxBottom: H - (o.showTitle ? 290 : 130), cx: 620, maxW: 640, tilt: 0.06 });
+    if (o.showTitle) leftTitle(X.title, P, book.title, book.author, Math.min(H - 120, b.bottom + 110));
   } else { // Fırça (ilk tasarım)
-    header(x, P);
-    const below = brush(x, P, text, rng(text));
-    const b = drawBookObj(x, cov, { top: Math.max(below + 70, 620), maxBottom: H - (o.showTitle ? 300 : 190) });
-    if (o.showTitle) titleLines(x, P, book, Math.min(H - 170, b.bottom + 110));
+    header(X.head, P);
+    const below = brush(X.phrase, P, text, rng(text));
+    const b = drawBookObj(X.book, cov, { top: Math.max(below + 70, 620), maxBottom: H - (o.showTitle ? 300 : 190) });
+    if (o.showTitle) titleLines(X.title, P, book, Math.min(H - 170, b.bottom + 110));
   }
-  c.dataset.cover = img ? 'ok' : book.cover ? 'fail' : 'none';
-  return c;
+  L.cover = img ? 'ok' : book.cover ? 'fail' : 'none';
+  return L;
+}
+function bigText(x, P, text, y0) {
+  const words = text.split(/\s+/); const lines = words.length > 1 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [text];
+  let fs = 210; x.font = `700 ${fs}px ${HAND}`; while (Math.max(...lines.map(l => x.measureText(l).width)) > 900 && fs > 90) { fs -= 6; x.font = `700 ${fs}px ${HAND}`; }
+  x.textBaseline = 'alphabetic';
+  lines.forEach((l, i) => { const y = y0 + i * fs * 0.95, tw = x.measureText(l).width;
+    x.fillStyle = hexA(P.brush, 0.88); x.save(); x.translate(90, y + fs * 0.12); x.rotate(-0.02); x.fillRect(-12, -fs * 0.18, tw + 24, fs * 0.3); x.restore();
+    x.fillStyle = P.ink; x.textAlign = 'left'; x.fillText(l, 90, y); });
+  return y0 + lines.length * fs * 0.95 + 40;
+}
+function leftTitle(x, P, t, sub, y) {
+  x.save(); x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillStyle = P.ink; x.font = `800 44px ${SANS}`; x.fillText(t || '', 90, y, 900);
+  if (sub) { x.fillStyle = P.soft; x.font = `500 32px ${SANS}`; x.fillText(sub, 90, y + 46, 900); } x.restore();
 }
 
-export function openStoryDialog(book) {
-  let saved = {}; try { saved = JSON.parse(localStorage.getItem(PREF) || '{}'); } catch { /* */ }
-  const st = { layout: saved.layout || 'klasik', theme: saved.theme || 'masa', showTitle: !!saved.showTitle, phrase: phraseFor(book.status), custom: saved.custom || '' };
+// ---- Ayın kitapları: birden çok kapak tek görselde
+export const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const monthLabel = ym => { const [y, m] = ym.split('-').map(Number); return `${MONTHS[m - 1]} ${y}`; };
+const LOC = ["Ocak'ta", "Şubat'ta", "Mart'ta", "Nisan'da", "Mayıs'ta", "Haziran'da", "Temmuz'da", "Ağustos'ta", "Eylül'de", "Ekim'de", "Kasım'da", "Aralık'ta"];
+export function monthPhrase(ym) { return LOC[+ym.slice(5, 7) - 1] + ' Okuduklarım'; }
+
+async function monthLayers(books, o) {
+  await loadFonts();
+  const { L, X } = makeLayers();
+  const covers = await Promise.all(books.slice(0, 6).map(async b => { const r = await storyCover(b.cover); return r.cov || placeholderCover(b); }));
+  const first = books.length ? (await storyCover(books[0].cover)).img : null;
+  const P = palette(o.theme, first);
+  drawBackground(X.bg, P, rng(o.month || 'ay'));
+  const text = (o.phrase === 'ozel' && o.custom) || monthPhrase(o.month);
+  const lay = o.layout || 'klasik';
+  let top;
+  if (lay === 'buyuk') {
+    const x = X.head; x.fillStyle = P.soft; x.font = `600 38px ${SANS}`; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+    let px = 90; for (const ch of 'KİTAP OKUMA') { x.fillText(ch, px, 230); px += x.measureText(ch).width + 14; } x.fillStyle = P.spark; x.fillRect(90, 262, 120, 8);
+    top = bigText(X.phrase, P, text, 470);
+  } else if (lay === 'kart') {
+    const x = X.head; x.fillStyle = P.ink; x.font = `600 40px ${SANS}`; spaced(x, 'KİTAP OKUMA', 540, 190, 15);
+    handText(X.phrase, P, text, 540, 330, 920, 130, -0.03); top = 480;
+  } else { header(X.head, P); top = brush(X.phrase, P, text, rng(text)) + 60; }
+  const bottom = H - (o.showTitle ? 300 : 170), n = covers.length, k = X.book;
+  if (lay === 'kart') { // polaroid yığını
+    const cols = n <= 2 ? n : n <= 4 ? 2 : 3, rows = Math.ceil(n / cols), cellW = 960 / cols, cellH = (bottom - top) / rows;
+    covers.forEach((cv, i) => { const r = Math.floor(i / cols), c = i % cols, inRow = Math.min(cols, n - r * cols), ox = (960 - inRow * cellW) / 2;
+      const cx = 60 + ox + cellW * (c + 0.5), cy = top + cellH * (r + 0.5), pad = 18, maxW = cellW * 0.82 - pad * 2, maxH = cellH * 0.86 - pad * 2 - 40;
+      let w = maxW, h = w / cv.ratio; if (h > maxH) { h = maxH; w = h * cv.ratio; }
+      const fw = w + pad * 2, fh = h + pad * 2 + 40; k.save(); k.translate(cx, cy); k.rotate([-0.05, 0.04, -0.02, 0.06, -0.04, 0.03][i]);
+      k.save(); k.shadowColor = 'rgba(0,0,0,.4)'; k.shadowBlur = 36; k.shadowOffsetY = 18; k.fillStyle = '#fbf8f2'; k.fillRect(-fw / 2, -fh / 2, fw, fh); k.restore();
+      k.drawImage(cv.img, -w / 2, -fh / 2 + pad, w, h); k.restore(); });
+  } else if (n <= 3) { // yelpaze
+    const maxW = n === 1 ? 560 : n === 2 ? 420 : 380, step = n === 1 ? 0 : n === 2 ? 330 : 260, rot = [-0.09, 0.0, 0.09];
+    const order = n === 3 ? [0, 2, 1] : [...Array(n).keys()]; // ortadaki en üstte
+    order.forEach(i => { const off = (i - (n - 1) / 2) * step; const hh = Math.min(bottom - top, maxW / covers[i].ratio);
+      drawBookObj(k, covers[i], { top: top + (bottom - top - hh) / 2 + Math.abs(off) * 0.12, maxBottom: top + (bottom - top + hh) / 2 + Math.abs(off) * 0.12, cx: 540 + off, maxW, tilt: n === 1 ? -0.04 : n === 2 ? (i ? 0.06 : -0.06) : rot[i] }); });
+  } else { // raf: iki sıra
+    const rowsN = 2, per = Math.ceil(n / 2), rowH = (bottom - top) / rowsN;
+    for (let r = 0; r < rowsN; r++) { const items = covers.slice(r * per, r * per + per), m = items.length, cellW = 960 / per;
+      const shelfY = top + rowH * (r + 1) - 30;
+      k.save(); k.shadowColor = 'rgba(0,0,0,.45)'; k.shadowBlur = 24; k.shadowOffsetY = 10; k.fillStyle = P.light ? '#d9c8a8' : '#5b3a20'; k.fillRect(70, shelfY, 940, 22); k.restore();
+      k.fillStyle = P.light ? 'rgba(255,255,255,.5)' : 'rgba(255,200,140,.25)'; k.fillRect(70, shelfY, 940, 3);
+      items.forEach((cv, i) => { const cx = 60 + (960 - m * cellW) / 2 + cellW * (i + 0.5), maxW = cellW * 0.8, maxH = rowH - 80;
+        let w = maxW, h = w / cv.ratio; if (h > maxH) { h = maxH; w = h * cv.ratio; }
+        drawBookObj(k, cv, { top: shelfY - h - 4, maxBottom: shelfY - 4, cx, maxW: w, tilt: 0, pages: false }); }); }
+  }
+  if (books.length > 6) { k.fillStyle = P.spark; k.font = `700 64px ${HAND}`; k.textAlign = 'right'; k.fillText(`+${books.length - 6} kitap daha`, 1000, bottom + 60); }
+  if (o.showTitle) {
+    const sub = `${books.length} kitap · ${books.reduce((a, b) => a + (+b.totalPages || 0), 0).toLocaleString('tr-TR')} sayfa`.replace(' · 0 sayfa', '');
+    if (lay === 'buyuk') leftTitle(X.title, P, sub, null, H - 150);
+    else { const t = X.title; t.textAlign = 'center'; t.fillStyle = P.ink; t.font = `800 54px ${SANS}`; t.fillText(sub, 540, H - 170, 940); }
+  }
+  L.cover = 'ok';
+  return L;
+}
+
+/** Katmanları tek tuvalde birleştirir */
+function compose(L) { const c = layer(), x = c.getContext('2d'); for (const k of ['bg', 'head', 'phrase', 'book', 'title']) x.drawImage(L[k], 0, 0); c.dataset.cover = L.cover; return c; }
+export async function drawStory(book, o) { return compose(await storyLayers(book, o)); }
+export async function drawMonth(books, o) { return compose(await monthLayers(books, o)); }
+export async function storyFrame(book, o, t) { const L = await storyLayers(book, o), c = layer(); frame(c.getContext('2d'), L, t, layer()); return c; }
+export async function storyVideo(book, o) { return recordVideo(await storyLayers(book, o)); }
+
+// ---- Hareket: üst etiket iner, fırça soldan sağa açılır, kitap yükselir, ad belirir, kapakta ışık geçer
+export const ANIM_SECONDS = 5.5;
+const ease = t => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+const easeBack = t => { t = Math.min(1, Math.max(0, t)); const c = 1.4; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+const span = (t, a, b) => (t - a) / (b - a);
+function frame(x, L, t, tmp) {
+  x.clearRect(0, 0, W, H);
+  const z = 1.06 - 0.06 * ease(t / ANIM_SECONDS); x.save(); x.translate(W / 2, H / 2); x.scale(z, z); x.drawImage(L.bg, -W / 2, -H / 2); x.restore();
+  const h = ease(span(t, 0.15, 0.75)); x.save(); x.globalAlpha = h; x.drawImage(L.head, 0, -30 * (1 - h)); x.restore();
+  const p = ease(span(t, 0.5, 1.4)); if (p > 0) { x.save(); x.beginPath(); x.rect(0, 0, W * p, H); x.clip(); x.drawImage(L.phrase, 0, 0); x.restore(); }
+  const bt = span(t, 1.15, 2.1), b = easeBack(bt); if (bt > 0) { x.save(); x.globalAlpha = ease(bt * 1.6); x.translate(W / 2, H * 0.6); const s = 0.92 + 0.08 * b; x.scale(s, s); x.translate(-W / 2, -H * 0.6 + 140 * (1 - b)); x.drawImage(L.book, 0, 0); x.restore(); }
+  const tt = ease(span(t, 2.0, 2.6)); if (tt > 0) { x.save(); x.globalAlpha = tt; x.drawImage(L.title, 0, 24 * (1 - tt)); x.restore(); }
+  const g = span(t, 2.7, 3.6); if (g > 0 && g < 1) { // ışık geçişi yalnızca kitap katmanının üstünde
+    const y = tmp.getContext('2d'); y.clearRect(0, 0, W, H); y.globalCompositeOperation = 'source-over'; y.drawImage(L.book, 0, 0); y.globalCompositeOperation = 'source-atop';
+    const cx = -400 + g * (W + 800), gr = y.createLinearGradient(cx - 220, 0, cx + 220, 300); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,250,235,.28)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    y.fillStyle = gr; y.fillRect(0, 0, W, H); y.globalCompositeOperation = 'destination-in'; y.drawImage(L.book, 0, 0); y.globalCompositeOperation = 'source-over';
+    x.drawImage(tmp, 0, 0); }
+}
+/** Önizlemede döngüyle oynatır; durdurma fonksiyonu döner */
+export function playPreview(canvas, L) {
+  const x = canvas.getContext('2d'), tmp = layer(); let stop = false, t0 = performance.now();
+  const loop = now => { if (stop) return; let t = (now - t0) / 1000; if (t > ANIM_SECONDS + 0.8) { t0 = now; t = 0; } frame(x, L, Math.min(t, ANIM_SECONDS), tmp); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop); return () => { stop = true; };
+}
+export function videoType() {
+  if (typeof MediaRecorder === 'undefined') return null;
+  return ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => { try { return MediaRecorder.isTypeSupported(t); } catch { return false; } }) || null;
+}
+/** Animasyonu gerçek zamanda çizip video olarak kaydeder */
+export function recordVideo(L, onProgress) {
+  return new Promise((resolve, reject) => {
+    const type = videoType(); if (!type) return reject(new Error('Bu tarayıcı video kaydını desteklemiyor.'));
+    const c = layer(), x = c.getContext('2d'), tmp = layer(); frame(x, L, 0, tmp);
+    const stream = c.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 }), parts = [];
+    rec.ondataavailable = e => e.data.size && parts.push(e.data);
+    rec.onstop = () => { stream.getTracks().forEach(tr => tr.stop()); resolve(new Blob(parts, { type: type.split(';')[0] })); };
+    rec.onerror = e => reject(e.error || new Error('Kayıt yapılamadı.'));
+    rec.start(250); const t0 = performance.now(), total = ANIM_SECONDS + 0.3;
+    const loop = now => { const t = (now - t0) / 1000; frame(x, L, Math.min(t, ANIM_SECONDS), tmp); onProgress?.(Math.min(1, t / total)); if (t < total) requestAnimationFrame(loop); else rec.stop(); };
+    requestAnimationFrame(loop);
+  });
+}
+
+function storyDialog({ heading, st, phrases, build, fileBase: fb, shareTitle, empty }) {
+  const fileBase = () => (typeof fb === 'function' ? fb() : fb);
   const preview = el('div', { class: 'share-preview story-preview' });
   const note = el('p', { class: 'muted small share-note', hidden: true });
-  let current = null, busy = false, again = false;
+  const status = el('p', { class: 'muted small story-status', hidden: true });
+  let layers = null, still = null, stopAnim = null, seq = 0;
+  const canMove = !!videoType();
   const render = async () => {
-    if (busy) { again = true; return; } busy = true;
-    try { current = await drawStory(book, st); } finally { busy = false; }
-    current.classList.add('share-canvas', 'story-canvas'); current.setAttribute('role', 'img'); current.setAttribute('aria-label', 'Story görseli önizlemesi');
-    preview.replaceChildren(current);
-    note.hidden = current.dataset.cover !== 'fail'; note.textContent = 'Kapak görsele eklenemedi. Kitabı düzenleyip kapağı fotoğraf olarak yüklersen story kapaklı olur.';
-    try { localStorage.setItem(PREF, JSON.stringify({ layout: st.layout, theme: st.theme, showTitle: st.showTitle, custom: st.custom })); } catch { /* */ }
-    if (again) { again = false; render(); }
+    const my = ++seq; stopAnim?.(); stopAnim = null;
+    if (empty?.()) { preview.replaceChildren(el('p', { class: 'muted', style: 'padding:2rem 1rem;text-align:center' }, empty())); layers = null; return; }
+    const L = await build(st); if (my !== seq) return; layers = L;
+    const cv = layer(); cv.classList.add('share-canvas', 'story-canvas'); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Story görseli önizlemesi');
+    if (st.motion && canMove) stopAnim = playPreview(cv, L); else { cv.getContext('2d').drawImage(compose(L), 0, 0); }
+    still = cv; preview.replaceChildren(cv);
+    note.hidden = L.cover !== 'fail'; note.textContent = 'Kapak görsele eklenemedi. Kitabı düzenleyip kapağı fotoğraf olarak yüklersen story kapaklı olur.';
+    try { localStorage.setItem(PREF, JSON.stringify({ layout: st.layout, theme: st.theme, showTitle: st.showTitle, custom: st.custom, motion: st.motion })); } catch { /* */ }
+    syncButtons();
   };
-  const seg = (items, key) => {
+  const seg = (items, key, after) => {
     const w = el('div', { class: 'chips seg share-seg', role: 'group' });
     for (const it of items) {
       const b = el('button', { type: 'button', class: 'chip-btn chip-sm', 'aria-pressed': String(st[key] === it.id) }, it.label);
-      b.onclick = () => { st[key] = it.id; w.querySelectorAll('button').forEach(z => z.setAttribute('aria-pressed', String(z === b))); customRow.hidden = st.phrase !== 'ozel'; if (key === 'phrase' && it.id === 'ozel') customIn.focus(); render(); };
+      b.onclick = () => { st[key] = it.id; w.querySelectorAll('button').forEach(z => z.setAttribute('aria-pressed', String(z === b))); after?.(it.id); render(); };
       w.append(b);
     }
     return w;
   };
   const row = (label, control) => el('div', { class: 'share-row' }, el('span', { class: 'field-label' }, label), control);
-  const customIn = el('input', { type: 'text', maxlength: '28', value: st.custom, placeholder: 'Örneğin Bu ay okuduğum…', class: 'input' });
-  let t; customIn.oninput = () => { st.custom = customIn.value; clearTimeout(t); t = setTimeout(render, 250); };
+  const customIn = el('input', { type: 'text', maxlength: '28', value: st.custom, placeholder: 'Kendi başlığını yaz', class: 'input' });
+  let tm; customIn.oninput = () => { st.custom = customIn.value; clearTimeout(tm); tm = setTimeout(render, 250); };
   const customRow = row('Yazın', customIn); customRow.hidden = st.phrase !== 'ozel';
-  const titleCk = el('input', { type: 'checkbox' }); titleCk.checked = st.showTitle; titleCk.onchange = () => { st.showTitle = titleCk.checked; render(); };
-  const fileName = () => `satir-izi-story-${slugify(book.title || 'kitap')}.png`;
-  const toBlob = () => new Promise((res, rej) => current.toBlob(b => (b ? res(b) : rej(new Error('Görsel hazırlanamadı.'))), 'image/png'));
+  const ck = (label, key) => { const i = el('input', { type: 'checkbox' }); i.checked = !!st[key]; i.onchange = () => { st[key] = i.checked; render(); }; return el('label', { class: 'share-check story-check' }, i, ' ' + label); };
+  const toBlob = c => new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Görsel hazırlanamadı.'))), 'image/png'));
   const canShare = !!(navigator.canShare && navigator.share);
-  const shareBtn = button(canShare ? 'Paylaş' : 'PNG indir', { variant: 'primary', icon: canShare ? 'share' : 'download', onClick: async () => {
-    try { const blob = await toBlob(), file = new File([blob], fileName(), { type: 'image/png' });
-      if (canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: book.title || 'Kitap' });
-      else { download(fileName(), blob); toast('Görsel indirildi.'); }
+  const out = async () => { // hareketliyse video, değilse PNG
+    if (!layers) throw new Error('Önce görsel hazırlanmalı.');
+    if (st.motion && canMove) {
+      stopAnim?.(); status.hidden = false; status.textContent = 'Video hazırlanıyor… %0';
+      try { const blob = await recordVideo(layers, p => { status.textContent = `Video hazırlanıyor… %${Math.round(p * 100)}`; });
+        return { blob, name: `${fileBase()}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}` }; }
+      finally { status.hidden = true; if (st.motion) stopAnim = playPreview(still, layers); }
+    }
+    return { blob: await toBlob(compose(layers)), name: `${fileBase()}.png` };
+  };
+  let working = false;
+  const act = async share => {
+    if (working) return; working = true; syncButtons();
+    try { const { blob, name } = await out(), file = new File([blob], name, { type: blob.type });
+      if (share && canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: shareTitle() });
+      else { download(name, blob); toast(st.motion ? 'Video indirildi.' : 'Görsel indirildi.'); }
     } catch (e) { if (e?.name !== 'AbortError') toast('Paylaşılamadı: ' + (e.message || e), { type: 'error' }); }
-  } });
-  const dlBtn = canShare ? button('İndir', { icon: 'download', onClick: async () => { download(fileName(), await toBlob()); toast('Görsel indirildi.'); } }) : null;
+    finally { working = false; syncButtons(); }
+  };
+  const shareBtn = button(canShare ? 'Paylaş' : 'İndir', { variant: 'primary', icon: canShare ? 'share' : 'download', onClick: () => act(true) });
+  const dlBtn = canShare ? button('İndir', { icon: 'download', onClick: () => act(false) }) : null;
+  const syncButtons = () => { for (const b of [shareBtn, dlBtn]) if (b) b.disabled = working || !layers; };
   const dlg = el('dialog', { class: 'dialog dialog-wide share-dialog story-dialog' },
-    el('div', { class: 'share-head' }, el('h2', {}, 'Story görseli')),
-    preview, note,
-    row('Başlık', seg(STORY_PHRASES, 'phrase')), customRow,
+    el('div', { class: 'share-head' }, el('h2', {}, heading)),
+    preview, status, note,
+    phrases.extra || null,
+    row('Başlık', seg(phrases.items, 'phrase', id => { customRow.hidden = id !== 'ozel'; if (id === 'ozel') customIn.focus(); })), customRow,
     row('Yerleşim', seg(STORY_LAYOUTS, 'layout')),
     row('Tema', seg(STORY_THEMES, 'theme')),
-    el('label', { class: 'share-check story-check' }, titleCk, ' Altına kitap adı ve yazarı yaz'),
-    el('p', { class: 'muted small' }, canShare ? 'Paylaş menüsünden Instagram ya da WhatsApp durumunu seçebilirsin. Görsel 1080×1920, story boyutunda.' : 'Görsel 1080×1920, story boyutunda. İndirip istediğin yerde paylaşabilirsin.'),
+    el('div', { class: 'story-checks' }, ck(phrases.titleLabel, 'showTitle'), canMove ? ck('Hareketli (5 sn video)', 'motion') : null),
+    el('p', { class: 'muted small' }, `Story boyutunda (1080×1920). ${canMove ? 'Hareketli seçilirse video olarak paylaşılır. ' : ''}${canShare ? 'Paylaş menüsünden Instagram ya da WhatsApp durumunu seçebilirsin.' : ''}`),
     el('div', { class: 'row-actions end sticky-actions' }, button('Kapat', { variant: 'ghost', onClick: () => dlg.close() }), dlBtn, shareBtn));
-  dlg.addEventListener('close', () => dlg.remove());
+  dlg.addEventListener('close', () => { stopAnim?.(); seq++; dlg.remove(); });
   document.body.append(dlg); dlg.showModal(); render();
+  return { render };
+}
+const loadPref = () => { try { return JSON.parse(localStorage.getItem(PREF) || '{}'); } catch { return {}; } };
+
+export function openStoryDialog(book) {
+  const sv = loadPref();
+  const st = { layout: sv.layout || 'klasik', theme: sv.theme || 'masa', showTitle: !!sv.showTitle, motion: !!sv.motion, phrase: phraseFor(book.status), custom: sv.custom || '' };
+  storyDialog({ heading: 'Story görseli', st, phrases: { items: STORY_PHRASES, titleLabel: 'Altına kitap adı ve yazarı yaz' },
+    build: o => storyLayers(book, o), fileBase: `satir-izi-story-${slugify(book.title || 'kitap')}`, shareTitle: () => book.title || 'Kitap' });
+}
+
+/** Ayın kitapları: o ay bitirilen kitaplar (kitap seçimi değiştirilebilir) */
+export function openMonthStory(allBooks) {
+  const done = allBooks.filter(b => b.status === 'tamamlandi' && /^\d{4}-\d{2}/.test(b.endDate || ''));
+  const months = [...new Set(done.map(b => b.endDate.slice(0, 7)))].sort().reverse();
+  const now = new Date().toISOString().slice(0, 7); if (!months.includes(now)) months.unshift(now);
+  const sv = loadPref();
+  const st = { layout: sv.layout || 'klasik', theme: sv.theme || 'masa', showTitle: true, motion: !!sv.motion, phrase: 'ay', custom: '', month: months.find(m => done.some(b => b.endDate.startsWith(m))) || now, off: new Set() };
+  const inMonth = () => done.filter(b => b.endDate.startsWith(st.month)).sort((a, b) => a.endDate.localeCompare(b.endDate));
+  const picked = () => inMonth().filter(b => !st.off.has(b.id));
+  const monthSel = el('select', { class: 'input' }, ...months.slice(0, 18).map(m => el('option', { value: m, selected: m === st.month }, `${monthLabel(m)} (${done.filter(b => b.endDate.startsWith(m)).length} kitap)`)));
+  const list = el('div', { class: 'chips story-books' });
+  const drawList = () => list.replaceChildren(...inMonth().map(b => { const on = !st.off.has(b.id); const btn = el('button', { type: 'button', class: 'chip-btn chip-sm', 'aria-pressed': String(on) }, b.title);
+    btn.onclick = () => { on ? st.off.add(b.id) : st.off.delete(b.id); drawList(); D.render(); }; return btn; }));
+  monthSel.onchange = () => { st.month = monthSel.value; st.off.clear(); drawList(); D.render(); };
+  const extra = el('div', {}, el('div', { class: 'share-row' }, el('span', { class: 'field-label' }, 'Ay'), monthSel), el('div', { class: 'share-row' }, el('span', { class: 'field-label' }, 'Kitaplar'), list));
+  drawList();
+  const D = storyDialog({ heading: 'Ayın kitapları', st,
+    phrases: { items: [{ id: 'ay', label: 'Ayın adıyla' }, { id: 'ozel', label: 'Kendi yazım' }], titleLabel: 'Kitap ve sayfa sayısını yaz', extra },
+    empty: () => picked().length ? null : 'Bu ay bitirdiğin kitap görünmüyor. Kitabı “Tamamlandı” yapıp bitirme tarihini girince burada çıkar.',
+    build: o => monthLayers(picked(), o), fileBase: () => `satir-izi-${st.month}-okuduklarim`, shareTitle: () => monthPhrase(st.month) });
 }
