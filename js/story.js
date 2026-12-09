@@ -1,7 +1,8 @@
 // Kitap story görseli (1080×1920): "Sıradaki kitap…" gibi bir başlık ve estetik duran kapak
 import { el, toast, download, slugify } from './utils.js';
 import { button } from './ui.js';
-import { loadCover, prepCover, coverPalettes } from './share.js';
+import { loadCover, coverPalettes } from './share.js';
+import { hasAlpha, cleanCoverEdges } from './scanner.js';
 
 const W = 1080, H = 1920;
 const SANS = '"Plus Jakarta Sans", system-ui, sans-serif';
@@ -16,7 +17,16 @@ export const STORY_PHRASES = [
 export const STORY_THEMES = [
   { id: 'masa', label: 'Gece masası' },
   { id: 'kapak', label: 'Kapak renkleri' },
-  { id: 'acik', label: 'Açık' },
+  { id: 'bulanik', label: 'Bulanık kapak' },
+  { id: 'yesil', label: 'Yeşil köşe' },
+  { id: 'acik', label: 'Krem kâğıt' },
+  { id: 'pastel', label: 'Pastel' },
+];
+export const STORY_LAYOUTS = [
+  { id: 'klasik', label: 'Fırça' },
+  { id: 'duz', label: 'Vitrin' },
+  { id: 'kart', label: 'Polaroid' },
+  { id: 'buyuk', label: 'Büyük yazı' },
 ];
 const PREF = 'satir-izi-story';
 const phraseFor = status => status === 'okunuyor' ? 'okuyorum' : status === 'tamamlandi' ? 'bitti' : 'sirada';
@@ -39,13 +49,17 @@ function rng(seed) { let s = 0; for (const ch of String(seed)) s = (s * 31 + ch.
 function rr(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
 
 function palette(theme, img) {
-  if (theme === 'acik') return { kind: 'acik', ink: '#1d1813', soft: 'rgba(29,24,19,.62)', line: 'rgba(29,24,19,.35)', brush: '#f2c94c', brushInk: '#1d1813', spark: '#e0a400' };
-  if (theme === 'kapak') {
+  const base = { brush: '#f2c94c', brushInk: '#17120c', spark: '#ffd23f' };
+  if (theme === 'acik') return { ...base, kind: 'acik', light: true, ink: '#1d1813', soft: 'rgba(29,24,19,.62)', line: 'rgba(29,24,19,.35)', spark: '#e0a400' };
+  if (theme === 'pastel') return { ...base, kind: 'pastel', light: true, ink: '#2b2140', soft: 'rgba(43,33,64,.62)', line: 'rgba(43,33,64,.32)', brush: '#ffd6e0', brushInk: '#2b2140', spark: '#e87a9a' };
+  if (theme === 'yesil') return { ...base, kind: 'yesil', ink: '#eef3e6', soft: 'rgba(238,243,230,.72)', line: 'rgba(238,243,230,.45)', brush: '#f2d36b' };
+  if (theme === 'bulanik' && img) return { ...base, kind: 'bulanik', img, ink: '#ffffff', soft: 'rgba(255,255,255,.78)', line: 'rgba(255,255,255,.5)' };
+  if (theme === 'kapak' || theme === 'bulanik') {
     const p = img && coverPalettes(img);
     const k = p && p['kapak-koyu'];
-    if (k) return { kind: 'kapak', bg: k.bg, bg2: k.bg2, glow: k.accent, ink: '#f8f5ee', soft: 'rgba(248,245,238,.72)', line: 'rgba(248,245,238,.45)', brush: '#f2c94c', brushInk: '#17120c', spark: '#ffd23f' };
+    if (k) return { ...base, kind: 'kapak', bg: k.bg, bg2: k.bg2, glow: k.accent, ink: '#f8f5ee', soft: 'rgba(248,245,238,.72)', line: 'rgba(248,245,238,.45)' };
   }
-  return { kind: 'masa', ink: '#f6efe2', soft: 'rgba(246,239,226,.72)', line: 'rgba(246,239,226,.5)', brush: '#f2c94c', brushInk: '#17120c', spark: '#ffd23f' };
+  return { ...base, kind: 'masa', ink: '#f6efe2', soft: 'rgba(246,239,226,.72)', line: 'rgba(246,239,226,.5)' };
 }
 
 function drawBackground(x, P, R) {
@@ -54,6 +68,25 @@ function drawBackground(x, P, R) {
     const l = x.createRadialGradient(180, 260, 0, 180, 260, 1100); l.addColorStop(0, 'rgba(255,214,150,.55)'); l.addColorStop(1, 'rgba(255,214,150,0)'); x.fillStyle = l; x.fillRect(0, 0, W, H);
     // kağıt dokusu
     for (let i = 0; i < 2200; i++) { x.fillStyle = `rgba(90,70,40,${R() * 0.05})`; x.fillRect(R() * W, R() * H, 2, 2); }
+    return;
+  }
+  if (P.kind === 'pastel') {
+    const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#f6e3f0'); g.addColorStop(0.55, '#ece6fb'); g.addColorStop(1, '#fde8dc'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.save(); x.filter = 'blur(60px)'; [['#ffc8dd', 180, 380, 260], ['#cdb4ff', 900, 900, 300], ['#ffd8b5', 300, 1600, 280]].forEach(([c, cx, cy, r]) => { x.fillStyle = hexA(c, 0.7); x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill(); }); x.restore();
+    return;
+  }
+  if (P.kind === 'yesil') {
+    const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#13241c'); g.addColorStop(1, '#0a140f'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    const l = x.createRadialGradient(900, 260, 0, 900, 260, 1000); l.addColorStop(0, 'rgba(255,214,140,.32)'); l.addColorStop(1, 'rgba(255,214,140,0)'); x.fillStyle = l; x.fillRect(0, 0, W, H);
+    leaves(x, R, 60, 140, 1.2, -0.5); leaves(x, R, 1010, 1760, 1.4, 2.4); leaves(x, R, 40, 1500, 0.9, 0.3);
+    vignette(x, 0.5);
+    return;
+  }
+  if (P.kind === 'bulanik') {
+    const im = P.img, s0 = Math.max(W / im.width, H / im.height) * 1.25;
+    x.save(); x.filter = 'blur(46px) saturate(1.25)'; x.drawImage(im, (W - im.width * s0) / 2, (H - im.height * s0) / 2, im.width * s0, im.height * s0); x.restore();
+    x.fillStyle = 'rgba(0,0,0,.42)'; x.fillRect(0, 0, W, H);
+    vignette(x, 0.45);
     return;
   }
   if (P.kind === 'kapak') {
@@ -90,6 +123,14 @@ function drawBackground(x, P, R) {
 }
 function hexA(h, a) { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); const n = m ? parseInt(m[1], 16) : 0xe8b03c; return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
 function bokeh(x, R, col, a) { x.save(); x.filter = 'blur(18px)'; for (let i = 0; i < 9; i++) { x.fillStyle = hexA(col, a * (0.5 + R())); x.beginPath(); x.arc(R() * W, R() * 900, 20 + R() * 50, 0, Math.PI * 2); x.fill(); } x.restore(); }
+function leaves(x, R, cx, cy, sc, rot) { // sade yaprak dalı
+  x.save(); x.translate(cx, cy); x.rotate(rot); x.scale(sc, sc);
+  x.strokeStyle = 'rgba(120,170,100,.55)'; x.lineWidth = 5; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(120, 60, 260, 40); x.stroke();
+  for (let i = 0; i < 6; i++) { const t = 30 + i * 40, side = i % 2 ? 1 : -1; x.save(); x.translate(t, 20 + t * 0.1); x.rotate(side * 0.9 + 0.3);
+    const g = x.createLinearGradient(0, 0, 70, 0); g.addColorStop(0, 'rgba(90,150,80,.85)'); g.addColorStop(1, 'rgba(150,200,110,.85)'); x.fillStyle = g;
+    x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(35, -28, 75 + R() * 15, 0); x.quadraticCurveTo(35, 28, 0, 0); x.fill(); x.restore(); }
+  x.restore();
+}
 function vignette(x, a) { const v = x.createRadialGradient(W / 2, H * 0.48, H * 0.3, W / 2, H * 0.5, H * 0.78); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(0,0,0,${a})`); x.fillStyle = v; x.fillRect(0, 0, W, H); }
 
 function spaced(x, text, cx, y, sp) {
@@ -105,10 +146,10 @@ function header(x, P) {
   x.save(); x.strokeStyle = P.line; x.lineWidth = 3; x.beginPath(); x.moveTo(270, cy - 30); x.lineTo(430, cy - 30); x.moveTo(650, cy - 30); x.lineTo(810, cy - 30); x.stroke(); x.restore();
   x.fillStyle = P.ink; x.font = `600 40px ${SANS}`; x.textBaseline = 'alphabetic'; spaced(x, 'KİTAP OKUMA', 540, cy + 70, 15);
 }
-function brush(x, P, text, R) {
+function brush(x, P, text, R, cy = 420) {
   let fs = 132; x.font = `700 ${fs}px ${HAND}`; let tw = x.measureText(text).width;
   while (tw > 800 && fs > 70) { fs -= 4; x.font = `700 ${fs}px ${HAND}`; tw = x.measureText(text).width; }
-  const cy = 420, bw = tw + 150, bh = fs * 1.08, X = 540 - bw / 2, Y = cy - bh / 2;
+  const bw = tw + 150, bh = fs * 1.08, X = 540 - bw / 2, Y = cy - bh / 2;
   x.save(); x.translate(540, cy); x.rotate(-0.045); x.translate(-540, -cy);
   // fırça: ana leke + kuru fırça çizgileri + yırtık kenarlar
   x.fillStyle = P.brush; x.beginPath();
@@ -140,50 +181,106 @@ function placeholderCover(book) {
   lines.slice(0, 5).forEach((l, i) => x.fillText(l, 300, 390 + i * 70, 500));
   return { img: c, free: false, ratio: 600 / 900 };
 }
-function drawBookObj(x, cov, top, maxBottom) {
-  const maxW = 600, maxH = maxBottom - top;
+function drawBookObj(x, cov, { top, maxBottom, cx = 540, maxW = 600, tilt = -0.04, reflect = false, pages = true }) {
+  const maxH = maxBottom - top;
   let w = maxW, h = w / cov.ratio; if (h > maxH) { h = maxH; w = h * cov.ratio; }
-  const cx = 540, X = cx - w / 2, Y = top;
+  const X = cx - w / 2, Y = top;
   if (cov.free) { // saydam (açılı) kitap fotoğrafı: olduğu gibi, yumuşak gölgeyle
-    x.save(); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 70; x.shadowOffsetY = 40; x.drawImage(cov.img, X, Y, w, h); x.restore(); return Y + h;
+    x.save(); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 70; x.shadowOffsetY = 40; x.drawImage(cov.img, X, Y, w, h); x.restore(); return { bottom: Y + h, X, w };
   }
-  x.save(); x.translate(cx, Y + h / 2); x.rotate(-0.04); x.translate(-cx, -(Y + h / 2));
-  // masaya düşen gölge
-  x.save(); x.filter = 'blur(38px)'; x.fillStyle = 'rgba(0,0,0,.6)'; x.beginPath(); x.ellipse(cx + 40, Y + h + 6, w * 0.58, 46, 0, 0, Math.PI * 2); x.fill(); x.restore();
-  x.save(); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 60; x.shadowOffsetX = 26; x.shadowOffsetY = 34;
-  // sayfa bloğu (sağ ve alt kenarda kâğıt katmanları)
-  const d = Math.max(10, w * 0.028); rr(x, X + d * 0.4, Y + d * 0.6, w + d * 0.6, h + d * 0.4, 6); x.fillStyle = '#ece4d4'; x.fill(); x.restore();
-  x.save(); rr(x, X + d * 0.4, Y + d * 0.6, w + d * 0.6, h + d * 0.4, 6); x.clip();
-  for (let i = 0; i < 14; i++) { x.strokeStyle = `rgba(120,100,70,${0.12 + (i % 3) * 0.05})`; x.lineWidth = 1; const o = (i + 1) * d / 15; x.beginPath(); x.moveTo(X + w + o * 0.6, Y + d); x.lineTo(X + w + o * 0.6, Y + h + d * 0.9); x.moveTo(X + d, Y + h + o * 0.4); x.lineTo(X + w + d, Y + h + o * 0.4); x.stroke(); }
+  const d = pages ? Math.max(10, w * 0.028) : 0;
+  if (reflect) { // vitrin: altta silik yansıma (ayrı tuvalde solduruluyor)
+    const rh = Math.round(h * 0.4), r = document.createElement('canvas'); r.width = Math.round(w); r.height = rh; const rx = r.getContext('2d');
+    rx.translate(0, h); rx.scale(1, -1); rx.drawImage(cov.img, 0, 0, w, h); rx.setTransform(1, 0, 0, 1, 0, 0);
+    const f = rx.createLinearGradient(0, 0, 0, rh); f.addColorStop(0, 'rgba(0,0,0,.7)'); f.addColorStop(1, 'rgba(0,0,0,1)');
+    rx.globalCompositeOperation = 'destination-out'; rx.fillStyle = f; rx.fillRect(0, 0, w, rh);
+    x.drawImage(r, X, Y + h + 8);
+  }
+  x.save(); x.translate(cx, Y + h / 2); x.rotate(tilt); x.translate(-cx, -(Y + h / 2));
+  if (!reflect) { x.save(); x.filter = 'blur(38px)'; x.fillStyle = 'rgba(0,0,0,.6)'; x.beginPath(); x.ellipse(cx + 40, Y + h + 6, w * 0.58, 46, 0, 0, Math.PI * 2); x.fill(); x.restore(); }
+  if (pages) {
+    x.save(); x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 60; x.shadowOffsetX = 24; x.shadowOffsetY = 32;
+    rr(x, X + d * 0.4, Y + d * 0.6, w + d * 0.6, h + d * 0.4, 6); x.fillStyle = '#ece4d4'; x.fill(); x.restore();
+    x.save(); rr(x, X + d * 0.4, Y + d * 0.6, w + d * 0.6, h + d * 0.4, 6); x.clip();
+    for (let i = 0; i < 14; i++) { x.strokeStyle = `rgba(120,100,70,${0.12 + (i % 3) * 0.05})`; x.lineWidth = 1; const o = (i + 1) * d / 15; x.beginPath(); x.moveTo(X + w + o * 0.6, Y + d); x.lineTo(X + w + o * 0.6, Y + h + d * 0.9); x.moveTo(X + d, Y + h + o * 0.4); x.lineTo(X + w + d, Y + h + o * 0.4); x.stroke(); }
+    x.restore();
+  } else { x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 30; x.shadowOffsetY = 14; rr(x, X, Y, w, h, 5); x.fillStyle = '#fff'; x.fill(); x.restore(); }
+  // kapak: görselin tamamı, kırpmadan (kutu görselin kendi oranında)
+  x.save(); rr(x, X, Y, w, h, 5); x.clip(); x.drawImage(cov.img, X, Y, w, h);
+  const spine = x.createLinearGradient(X, 0, X + w * 0.07, 0); spine.addColorStop(0, 'rgba(0,0,0,.34)'); spine.addColorStop(0.45, 'rgba(255,255,255,.10)'); spine.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = spine; x.fillRect(X, Y, w * 0.07, h);
+  const gloss = x.createLinearGradient(X, Y, X + w, Y + h); gloss.addColorStop(0, 'rgba(255,240,215,.13)'); gloss.addColorStop(0.45, 'rgba(255,255,255,0)'); gloss.addColorStop(1, 'rgba(0,0,0,.12)'); x.fillStyle = gloss; x.fillRect(X, Y, w, h);
   x.restore();
-  // kapak
-  x.save(); rr(x, X, Y, w, h, 5); x.clip();
-  const s = Math.max(w / cov.img.width, h / cov.img.height), iw = cov.img.width * s, ih = cov.img.height * s; x.drawImage(cov.img, X + (w - iw) / 2, Y + (h - ih) / 2, iw, ih);
-  const spine = x.createLinearGradient(X, 0, X + w * 0.07, 0); spine.addColorStop(0, 'rgba(0,0,0,.38)'); spine.addColorStop(0.45, 'rgba(255,255,255,.10)'); spine.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = spine; x.fillRect(X, Y, w * 0.07, h);
-  const gloss = x.createLinearGradient(X, Y, X + w, Y + h); gloss.addColorStop(0, 'rgba(255,225,180,.16)'); gloss.addColorStop(0.45, 'rgba(255,255,255,0)'); gloss.addColorStop(1, 'rgba(0,0,0,.18)'); x.fillStyle = gloss; x.fillRect(X, Y, w, h);
   x.restore();
-  x.restore();
-  return Y + h + d;
+  return { bottom: Y + h + d, X, w, h, Y };
+}
+
+/** Kapak: önce doğrudan, izin vermezse görsel aracısı üzerinden; görsel kırpılmaz */
+async function storyCover(src) {
+  let img = await loadCover(src);
+  if (!img && /^https?:\/\//.test(src || '')) img = await loadCover('https://wsrv.nl/?url=' + encodeURIComponent(src.replace(/^https?:\/\//, '')) + '&w=900&output=png');
+  if (!img) return { img: null };
+  const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0);
+  let alpha = false; try { alpha = hasAlpha(c); } catch { /* */ }
+  if (alpha) { const cl = cleanCoverEdges(c, 900) || c; return { img, cov: { img: cl, free: true, ratio: cl.width / cl.height } }; }
+  return { img, cov: { img: c, free: false, ratio: c.width / c.height } };
+}
+
+function titleLines(x, P, book, y, { align = 'center', X = 540, size = 54 } = {}) {
+  x.textAlign = align; x.textBaseline = 'alphabetic'; x.fillStyle = P.ink; x.font = `800 ${size}px ${SANS}`;
+  x.fillText(book.title || '', X, y, 940);
+  if (book.author) { x.fillStyle = P.soft; x.font = `500 ${Math.round(size * 0.7)}px ${SANS}`; x.fillText(book.author, X, y + size * 1.05, 940); }
+}
+function handText(x, P, text, cx, cy, max, size, rot = -0.03, ink = P.ink) {
+  let fs = size; x.font = `700 ${fs}px ${HAND}`; while (x.measureText(text).width > max && fs > 60) { fs -= 4; x.font = `700 ${fs}px ${HAND}`; }
+  x.save(); x.translate(cx, cy); x.rotate(rot); x.fillStyle = ink; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 0, 0); const tw = x.measureText(text).width; x.restore(); return { fs, tw };
 }
 
 export async function drawStory(book, o) {
   await loadFonts();
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   const R = rng(book.id || book.title || 'kitap');
-  const img = await loadCover(book.cover);
-  let cov = img ? prepCover(img) : null; if (!cov) cov = placeholderCover(book);
+  const { img, cov: c0 } = await storyCover(book.cover);
+  const cov = c0 || placeholderCover(book);
   const P = palette(o.theme, img);
   drawBackground(x, P, R);
-  header(x, P);
   const ph = STORY_PHRASES.find(p => p.id === o.phrase);
   const text = (o.phrase === 'ozel' ? o.custom : ph?.text) || 'Sıradaki Kitap…';
-  const below = brush(x, P, text, rng(text));
-  const bottomSpace = o.showTitle ? 300 : 190;
-  const end = drawBookObj(x, cov, Math.max(below + 70, 620), H - bottomSpace);
-  if (o.showTitle) {
-    x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = P.ink; x.font = `800 54px ${SANS}`;
-    x.fillText(book.title || '', 540, Math.min(H - 170, end + 110), 940);
-    if (book.author) { x.fillStyle = P.soft; x.font = `500 38px ${SANS}`; x.fillText(book.author, 540, Math.min(H - 110, end + 165), 940); }
+  const L = o.layout || 'klasik';
+  if (L === 'duz') { // Vitrin: düz duran büyük kapak, altta yansıma; başlık üstte fırçalı
+    header(x, P);
+    const below = brush(x, P, text, rng(text), 400);
+    const b = drawBookObj(x, cov, { top: below + 60, maxBottom: H - (o.showTitle ? 420 : 330), maxW: 640, tilt: 0, reflect: true, pages: false });
+    if (o.showTitle) titleLines(x, P, book, Math.min(H - 150, b.bottom + 200));
+  } else if (L === 'kart') { // Polaroid: kâğıt kart içinde kapak, altında el yazısı
+    x.fillStyle = P.ink; x.font = `600 40px ${SANS}`; x.textBaseline = 'alphabetic'; spaced(x, 'KİTAP OKUMA', 540, 190, 15);
+    const hw = handText(x, P, text, 540, 330, 900, 150, -0.03);
+    x.save(); x.strokeStyle = P.spark; x.lineWidth = 9; x.lineCap = 'round'; x.beginPath(); x.moveTo(540 - hw.tw * 0.36, 330 + hw.fs * 0.55); x.quadraticCurveTo(540, 330 + hw.fs * 0.42, 540 + hw.tw * 0.4, 330 + hw.fs * 0.5); x.stroke(); x.restore();
+    const cw = 700, pad = 44, inner = cw - pad * 2; let ih = inner / cov.ratio; if (ih > 980) ih = 980; const iw = Math.min(inner, ih * cov.ratio);
+    const capH = o.showTitle ? 190 : 110, ch = pad + ih + capH, cx0 = 540 - cw / 2, cy0 = 520;
+    x.save(); x.translate(540, cy0 + ch / 2); x.rotate(0.03); x.translate(-540, -(cy0 + ch / 2));
+    x.save(); x.shadowColor = 'rgba(0,0,0,.4)'; x.shadowBlur = 60; x.shadowOffsetY = 30; x.fillStyle = '#fbf8f2'; x.fillRect(cx0, cy0, cw, ch); x.restore();
+    x.drawImage(cov.img, 540 - iw / 2, cy0 + pad, iw, ih);
+    x.fillStyle = 'rgba(242,201,76,.75)'; x.save(); x.translate(540, cy0 + 4); x.rotate(-0.06); x.fillRect(-90, -26, 180, 52); x.restore(); // bant
+    if (o.showTitle) { handText(x, { ink: '#1d1813' }, book.title || '', 540, cy0 + pad + ih + 70, cw - 80, 70, 0, '#1d1813'); if (book.author) handText(x, {}, book.author, 540, cy0 + pad + ih + 135, cw - 80, 48, 0, 'rgba(29,24,19,.62)'); }
+    else handText(x, {}, '♡', 540, cy0 + pad + ih + 58, 100, 60, 0, '#c2533b');
+    x.restore();
+  } else if (L === 'buyuk') { // Büyük yazı: sola yaslı iri el yazısı, kapak sağ altta
+    x.fillStyle = P.soft; x.font = `600 38px ${SANS}`; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+    const sp = 14; let px = 90; for (const ch of 'KİTAP OKUMA') { x.fillText(ch, px, 230); px += x.measureText(ch).width + sp; }
+    x.fillStyle = P.spark; x.fillRect(90, 262, 120, 8);
+    const words = text.split(/\s+/); const lines = words.length > 1 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [text];
+    let fs = 210; x.font = `700 ${fs}px ${HAND}`; while (Math.max(...lines.map(l => x.measureText(l).width)) > 900 && fs > 90) { fs -= 6; x.font = `700 ${fs}px ${HAND}`; }
+    lines.forEach((l, i) => { const y = 470 + i * fs * 0.95, tw = x.measureText(l).width;
+      x.fillStyle = hexA(P.brush, P.light ? 0.85 : 0.9); x.save(); x.translate(90, y + fs * 0.12); x.rotate(-0.02); x.fillRect(-12, -fs * 0.18, tw + 24, fs * 0.3); x.restore();
+      x.fillStyle = P.ink; x.textAlign = 'left'; x.fillText(l, 90, y); });
+    const top = 470 + lines.length * fs * 0.95 + 40;
+    const b = drawBookObj(x, cov, { top, maxBottom: H - (o.showTitle ? 290 : 130), cx: 620, maxW: 640, tilt: 0.06 });
+    if (o.showTitle) { x.save(); x.textAlign = 'left'; x.fillStyle = P.ink; x.font = `800 44px ${SANS}`; x.translate(90, Math.min(H - 120, b.bottom + 110)); x.fillText(book.title || '', 0, 0, 900); if (book.author) { x.fillStyle = P.soft; x.font = `500 32px ${SANS}`; x.fillText(book.author, 0, 46, 900); } x.restore(); }
+  } else { // Fırça (ilk tasarım)
+    header(x, P);
+    const below = brush(x, P, text, rng(text));
+    const b = drawBookObj(x, cov, { top: Math.max(below + 70, 620), maxBottom: H - (o.showTitle ? 300 : 190) });
+    if (o.showTitle) titleLines(x, P, book, Math.min(H - 170, b.bottom + 110));
   }
   c.dataset.cover = img ? 'ok' : book.cover ? 'fail' : 'none';
   return c;
@@ -191,7 +288,7 @@ export async function drawStory(book, o) {
 
 export function openStoryDialog(book) {
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(PREF) || '{}'); } catch { /* */ }
-  const st = { theme: saved.theme || 'masa', showTitle: !!saved.showTitle, phrase: phraseFor(book.status), custom: saved.custom || '' };
+  const st = { layout: saved.layout || 'klasik', theme: saved.theme || 'masa', showTitle: !!saved.showTitle, phrase: phraseFor(book.status), custom: saved.custom || '' };
   const preview = el('div', { class: 'share-preview story-preview' });
   const note = el('p', { class: 'muted small share-note', hidden: true });
   let current = null, busy = false, again = false;
@@ -200,8 +297,8 @@ export function openStoryDialog(book) {
     try { current = await drawStory(book, st); } finally { busy = false; }
     current.classList.add('share-canvas', 'story-canvas'); current.setAttribute('role', 'img'); current.setAttribute('aria-label', 'Story görseli önizlemesi');
     preview.replaceChildren(current);
-    note.hidden = current.dataset.cover !== 'fail'; note.textContent = 'Kapak izin vermeyen bir siteden bağlantı olarak kaydedilmiş, görsele eklenemedi. Kitabı düzenleyip kapağı fotoğraf olarak yüklersen story kapaklı olur.';
-    try { localStorage.setItem(PREF, JSON.stringify({ theme: st.theme, showTitle: st.showTitle, custom: st.custom })); } catch { /* */ }
+    note.hidden = current.dataset.cover !== 'fail'; note.textContent = 'Kapak görsele eklenemedi. Kitabı düzenleyip kapağı fotoğraf olarak yüklersen story kapaklı olur.';
+    try { localStorage.setItem(PREF, JSON.stringify({ layout: st.layout, theme: st.theme, showTitle: st.showTitle, custom: st.custom })); } catch { /* */ }
     if (again) { again = false; render(); }
   };
   const seg = (items, key) => {
@@ -232,7 +329,8 @@ export function openStoryDialog(book) {
     el('div', { class: 'share-head' }, el('h2', {}, 'Story görseli')),
     preview, note,
     row('Başlık', seg(STORY_PHRASES, 'phrase')), customRow,
-    row('Görünüm', seg(STORY_THEMES, 'theme')),
+    row('Yerleşim', seg(STORY_LAYOUTS, 'layout')),
+    row('Tema', seg(STORY_THEMES, 'theme')),
     el('label', { class: 'share-check story-check' }, titleCk, ' Altına kitap adı ve yazarı yaz'),
     el('p', { class: 'muted small' }, canShare ? 'Paylaş menüsünden Instagram ya da WhatsApp durumunu seçebilirsin. Görsel 1080×1920, story boyutunda.' : 'Görsel 1080×1920, story boyutunda. İndirip istediğin yerde paylaşabilirsin.'),
     el('div', { class: 'row-actions end sticky-actions' }, button('Kapat', { variant: 'ghost', onClick: () => dlg.close() }), dlBtn, shareBtn));
