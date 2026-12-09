@@ -48,7 +48,7 @@ export const available = () => withDb(() => true, false);
 const bookInfo = b => ({
   id: b.id, title: b.title, author: b.author, status: b.status,
   totalPages: b.totalPages ?? null, readPages: b.readPages ?? null, linked: !!b.sefer?.task,
-  createdAt: b.createdAt || '', startDate: b.startDate || '', hasCover: !!b.cover,
+  createdAt: b.createdAt || '', updatedAt: b.updatedAt || '', startDate: b.startDate || '', endDate: b.endDate || '', hasCover: !!b.cover,
 });
 
 /** Kapaklar: { id: kapak } (yalnızca istenen kitaplar) */
@@ -99,7 +99,7 @@ export const setProgress = (bookId, p) => withDb(async db => {
   if (Number.isFinite(p.readPages) && p.readPages >= 0) next.readPages = Math.round(Math.min(p.readPages, next.totalPages || p.readPages));
   if (p.finished) {
     next.status = 'tamamlandi';
-    if (!next.endDate) next.endDate = today;
+    if (!next.endDate) next.endDate = /^\d{4}-\d{2}-\d{2}$/.test(p.endDate || '') ? p.endDate : today;
     if (next.totalPages) next.readPages = next.totalPages;
   } else if (next.readPages > 0 && (b.status === 'okunacak' || !b.status)) {
     next.status = 'okunuyor';

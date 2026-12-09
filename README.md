@@ -275,6 +275,12 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.39.1 — Sefer'de biten kitap kütüphanede de biter
+
+- Sefer'de bitirilen kitap Satır İzi'nde hâlâ “Okunuyor” görünüyorsa (bitiş bilgisi ulaşmadıysa ya da kitap Sefer'e elle yazıldığı için bağlı değilse) Sefer bir sonraki açılışta onu Tamamlandı yapar; bitiş tarihi Sefer'de bittiği gün olur. Yalnızca son 60 günde bitenlere bakılır; bitişten sonra Satır İzi'nde değiştirilen kitaba (ör. yeniden okumaya başlandıysa) dokunulmaz.
+- Sefer'e elle yazılmış kitap, Satır İzi'nde aynı adla okunan ya da okunacak tek bir kitap varsa ona bağlanır; ilerleme artık kütüphaneye de yansır.
+- Köprü kitap bilgisine güncelleme ve bitiş tarihini ekledi; `setProgress` bitiş tarihini alabiliyor.
+
 ### 3.39.0 — 10 üzerinden puan
 
 - Kitap puanı yıldız (1-5) yerine 1-10 arası. Kitap sayfasında “★ 8/10” gibi görünür; düzenleme formunda ve Kitaplarım filtresinde (9 ve üstü, 8 ve üstü…) 10’luk seçim var.
