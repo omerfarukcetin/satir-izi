@@ -275,6 +275,9 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.38.0 — web’de kart düzeni
+- Geniş ekranda (900 px üstü) Alıntılar › Liste iki-üç sütun kart; Konular her kategori bir kart, konular içinde sayılı çip (en çok alıntısı olan önde); Şahsiyetler baş harfli kişi kartları. Telefon görünümü değişmedi.
+
 ### 3.37.0 — Kitaplarım’da filtre ve gruplama
 - Arama satırındaki filtre düğmesi: Grupla (duruma / kategoriye / yazara göre) ve Filtrele (kategori, yazar, puan, bitirme yılı). Etkin filtreler durum çiplerinin altında × ile kaldırılır; gruplama cihazda hatırlanır.
 - Kitabın kategorisi: kitap bilgisindeki kategori; boşsa alıntılarının en sık kategorisi.

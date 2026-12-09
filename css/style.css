@@ -1405,3 +1405,39 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .filter-btn .f-badge { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--green); color: var(--on-green); font-size: 11px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
 .filter-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: -.2rem 0 .7rem; }
 .fchip { display: inline-flex; align-items: center; gap: .3rem; padding: .35rem .7rem; border-radius: 999px; border: 1px solid var(--green); background: var(--green-soft); color: var(--green); font: inherit; font-size: var(--t-meta); font-weight: 600; cursor: pointer; }
+
+/* ---------- Geniş ekran (web): Alıntılar bölümleri kart düzeninde ---------- */
+.p-avatar { display: none; }
+@media (min-width: 900px) {
+  /* Liste: alıntılar iki-üç sütun, kartlar bölünmeden */
+  .hl-list { display: block; columns: 2 360px; column-gap: 1rem; }
+  .hl-list > * { break-inside: avoid; margin: 0 0 1rem; width: 100%; }
+  .hl-list > .btn { display: flex; }
+
+  /* Konular: her kategori bir kart; konular kartın içinde çip */
+  .topic-tree:not(.persons-tree) { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 1rem; align-items: start; }
+  .topic-tree:not(.persons-tree) > :not(.topic-cat), .topic-tree .topic-empty { grid-column: 1 / -1; }
+  .topic-tree:not(.persons-tree) .topic-cat { margin: 0; border-radius: 18px; padding: .3rem; }
+  .topic-tree:not(.persons-tree) .topic-cat > summary { padding: .8rem .9rem .6rem; }
+  .topic-tree:not(.persons-tree) .topic-lines { display: flex; flex-wrap: wrap; gap: .45rem; padding: .1rem .8rem .9rem; }
+  .topic-tree:not(.persons-tree) .topic-line { border: 1px solid var(--line); border-radius: 999px; padding: .2rem .25rem .2rem .8rem; gap: .35rem; background: var(--surface-2); }
+  .topic-tree:not(.persons-tree) .topic-line a { flex: none; font-size: var(--t-meta); font-weight: 600; }
+  .topic-tree:not(.persons-tree) .topic-line .tag-line-count { font-size: 11px; min-width: 1.4rem; padding: .05rem .35rem; border-radius: 999px; background: var(--surface); text-align: center; }
+  .topic-tree:not(.persons-tree) .topic-line .icon-btn { width: 26px; height: 26px; min-height: 0; opacity: .55; }
+  .topic-tree:not(.persons-tree) .topic-line:hover .icon-btn { opacity: 1; }
+  .topic-tree:not(.persons-tree) .topic-add { border: 1px dashed var(--line); border-radius: 999px; padding: .35rem .8rem; margin: 0; }
+  .topic-tree:not(.persons-tree) .topic-sub { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 1rem; }
+
+  /* Şahsiyetler: kategori başlığı altında kişi kartları */
+  .persons-tree .topic-cat { border: 0; background: transparent; padding: 0; margin-bottom: .6rem; }
+  .persons-tree .topic-cat > summary { padding: .4rem .2rem .7rem; }
+  .persons-tree .topic-lines { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .8rem; padding: 0; }
+  .persons-tree .person-line { position: relative; display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: .7rem; padding: .9rem .9rem; border: 1px solid var(--line); border-top: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-sm, none); }
+  .persons-tree .person-line:hover { border-color: var(--green); }
+  .persons-tree .p-avatar { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--green-soft); color: var(--green); font-weight: 700; font-size: .95rem; }
+  .persons-tree .person-line a { min-width: 0; }
+  .persons-tree .p-name { font-weight: 650; }
+  .persons-tree .person-line .tag-line-count { font-size: 12px; font-weight: 700; padding: .1rem .5rem; border-radius: 999px; background: var(--surface-2); color: var(--ink-soft); }
+  .persons-tree .person-line .icon-btn { width: 28px; height: 28px; min-height: 0; }
+}
+@media (min-width: 1400px) { .hl-list { columns: 3 340px; } }

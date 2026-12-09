@@ -10,6 +10,7 @@ import { topicTree, hasTree, migrationPlan, runMigration, editTopic, addTopicToT
 import { downloadBackup } from './backup.js';
 import { askName } from './tags.js';
 
+const wide = () => { try { return matchMedia('(min-width: 900px)').matches; } catch { return false; } };
 const countMap = () => {
   const m = new Map();
   for (const h of state.highlights) for (const t of h.topics || []) m.set(foldKey(t), (m.get(foldKey(t)) || 0) + 1);
@@ -104,11 +105,12 @@ export function topicsPanel({ onEditCategories, hideActions = false } = {}) {
 
   const catBox = g => {
       const n = catCount(g.c);
-      return el('details', { class: `topic-cat cat-${catTone(g.c)}`, open: false },
+      return el('details', { class: `topic-cat cat-${catTone(g.c)}`, open: wide() },
         el('summary', {}, el('span', { class: 'cat-dot' }), el('span', { class: 'topic-cat-name' }, g.c),
           el('span', { class: 'muted small' }, `${g.t.length} konu · ${n} alıntı`)),
         el('div', { class: 'topic-lines' },
-          g.t.map(t => el('div', { class: 'topic-line' },
+          // En çok alıntısı olan konular önde, sonra alfabetik
+          [...g.t].sort((a, b) => (kc.get(foldKey(b)) || 0) - (kc.get(foldKey(a)) || 0) || a.localeCompare(b, 'tr')).map(t => el('div', { class: 'topic-line' },
             el('a', { href: `#/arsiv?konu=${encodeURIComponent(t)}` }, t),
             el('span', { class: 'tag-line-count' }, String(kc.get(foldKey(t)) || 0)),
             iconButton('more', `${t} için işlemler`, topicMenu(g, t)))),
@@ -189,14 +191,21 @@ export function personsPanel() {
     const p = allPersons().find(x => foldKey(x.name) === foldKey(cleanPerson(name)));
     if (p) linkTopics(p); else refresh();
   };
-  return el('div', { class: 'topic-tree' },
+  return el('div', { class: 'topic-tree persons-tree' },
     list.length ? cats.map(c => el('details', { class: `topic-cat cat-${catTone(c)}`, open: true },
       el('summary', {}, el('span', { class: 'cat-dot' }), el('span', { class: 'topic-cat-name' }, c), el('span', { class: 'muted small' }, `${groups.get(c).length} şahsiyet`)),
       el('div', { class: 'topic-lines' }, groups.get(c).map(p => el('div', { class: 'topic-line person-line' },
-        el('a', { href: `#/arsiv?kisi=${encodeURIComponent(p.name)}` }, el('span', {}, p.name),
+        el('span', { class: 'p-avatar', 'aria-hidden': 'true' }, initials(p.name)),
+        el('a', { href: `#/arsiv?kisi=${encodeURIComponent(p.name)}` }, el('span', { class: 'p-name' }, p.name),
           p.topics.length ? el('small', { class: 'muted person-sub' }, p.topics.slice(0, 3).map(x => x.t).join(' · ')) : null),
         el('span', { class: 'tag-line-count' }, String(p.n)),
         iconButton('more', `${p.name} için işlemler`, menu(p)))))))
       : el('p', { class: 'muted small' }, 'Henüz şahsiyet yok. Alıntı düzenlerken Şahsiyetler alanına yazabilir ya da buradan ekleyebilirsin.'),
     el('div', { class: 'row-actions' }, button('Şahsiyet ekle', { small: true, variant: 'ghost', icon: 'plus', onClick: add })));
+}
+
+/** Şahsiyet kartı için baş harfler: "II. Abdülhamid" → "A", "Hz. Bilal" → "B", "Adnan Menderes" → "AM" */
+function initials(name) {
+  const w = String(name).split(/\s+/).filter(x => !/^(hz|ii?i?|iv|vi*|[0-9]+)\.?$/i.test(x) && !/^[IVX]+\.$/.test(x));
+  return (w.slice(0, 2).map(x => x.charAt(0).toLocaleUpperCase('tr')).join('') || '?');
 }
