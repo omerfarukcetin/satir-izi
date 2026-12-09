@@ -11,6 +11,7 @@ import { extractBookInfo, extractBookFromUrl, hasApiKey, slugHint } from './gemi
 import { openHighlightEditor } from './highlights.js';
 import { exportBook } from './export.js';
 import { openPrint } from './print.js';
+import { openStoryDialog } from './story.js';
 import { pendingCallout } from './review.js';
 import { reportSection, startReport } from './report.js';
 import { tagInput } from './tags.js';
@@ -558,7 +559,7 @@ export function bookDetailView({ parts }) {
   const info = el('div', { class: 'book-hero book-hero-slim' },
     cover(book, 'lg'),
     el('div', { class: 'book-hero-body' },
-      el('div', { class: 'bh-title-row' }, el('h1', {}, book.title), iconButton('edit', 'Kitabı düzenle', editBook)),
+      el('div', { class: 'bh-title-row' }, el('h1', {}, book.title), iconButton('share', 'Story görseli', () => openStoryDialog(book)), iconButton('edit', 'Kitabı düzenle', editBook)),
       el('p', { class: 'book-author' }, book.author),
       el('div', { class: 'book-card-meta' }, statusChip(book.status), book.rating ? el('span', { class: 'rating', 'aria-label': `${book.rating} / 10 puan` }, '★ ', el('b', {}, String(book.rating)), el('span', { class: 'rating-of' }, '/10')) : null),
       progressBar(book),
@@ -567,6 +568,7 @@ export function bookDetailView({ parts }) {
   // Eylemler: iki ana iş görünür, gerisi "Diğer" menüsünde
   const more = async () => {
     const v = await choiceDialog({ title: book.title, options: [
+      { value: 'story', label: 'Story görseli', description: '“Sıradaki kitap…” gibi bir başlıkla kapaklı dikey görsel' },
       { value: 'batch', label: 'Toplu tara', description: 'Birden çok sayfanın fotoğrafını sırayla işle' },
       { value: 'bulk', label: 'Toplu alıntı gir', description: 'Eski kitaplar için alıntıları elle, topluca yaz' },
       { value: 'note', label: 'Not ekle', description: 'Kitaba bağlı kişisel not' },
@@ -577,7 +579,8 @@ export function bookDetailView({ parts }) {
       { value: 'edit', label: 'Kitabı düzenle' },
       { value: 'delete', label: 'Kitabı sil', description: `${hls.length} alıntı ve ${notes.length} notla birlikte`, danger: true },
     ] });
-    if (v === 'batch') location.hash = `#/toplu?kitap=${encodeURIComponent(book.id)}`;
+    if (v === 'story') openStoryDialog(book);
+    else if (v === 'batch') location.hash = `#/toplu?kitap=${encodeURIComponent(book.id)}`;
     else if (v === 'bulk') openBulkEntry(book);
     else if (v === 'note') (openFolds.add('Notlarım'), openNoteEditor(book.id));
     else if (v === 'report') startReport(book);

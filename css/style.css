@@ -1453,3 +1453,9 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 
 .graph-legend .lg-topic { background: var(--g-topic); border-radius: 50%; }
 .graph-legend .lg-person { background: var(--g-person); border-radius: 50%; }
+
+/* Story görseli */
+.story-dialog .story-preview{display:flex;justify-content:center;background:var(--surface-2,#0001);border-radius:14px;padding:10px}
+.story-dialog .story-canvas{width:auto!important;max-width:100%;max-height:min(58vh,560px);border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.story-dialog .share-row .input{width:100%}
+.story-check{display:flex;align-items:center;gap:8px;margin:4px 0 2px;font-size:.95rem}
