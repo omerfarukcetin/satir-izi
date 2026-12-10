@@ -2,7 +2,7 @@
 // Her yayında CACHE_VERSION değerini artırın; tarayıcı yeni dosyaları indirir ve kullanıcıya
 // "Yeni sürüm hazır" bildirimi gösterilir. Yalnızca uygulamanın kendi statik dosyaları önbelleğe alınır.
 // Gemini istekleri (farklı alan adı) ve API anahtarı hiçbir zaman önbelleğe girmez.
-const CACHE_VERSION = '3.45.0';
+const CACHE_VERSION = '3.46.0';
 const CACHE = `satir-izi-${CACHE_VERSION}`;
 const ASSETS = [
   './',
@@ -49,6 +49,12 @@ const ASSETS = [
   './fonts/plus-jakarta-sans-latin-ext.woff2',
   './fonts/caveat-latin-700.woff2',
   './fonts/caveat-latin-ext-700.woff2',
+  './fonts/zarif-latin-700.woff2',
+  './fonts/zarif-latin-ext-700.woff2',
+  './fonts/serif-latin-700i.woff2',
+  './fonts/serif-latin-ext-700i.woff2',
+  './fonts/daktilo-latin-700.woff2',
+  './fonts/daktilo-latin-ext-700.woff2',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
   './assets/icons/maskable-icon.png',

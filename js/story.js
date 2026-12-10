@@ -40,14 +40,42 @@ const PREF = 'satir-izi-story';
 const phraseFor = status => status === 'okunuyor' ? 'okuyorum' : status === 'tamamlandi' ? 'bitti' : 'sirada';
 
 let fontsReady = null;
+const EXT = 'U+0100-02BA,U+02BD-02C5,U+1E00-1EFF,U+20A0-20C0', LAT = 'U+0000-00FF,U+0131,U+0152-0153,U+2000-206F';
+// Başlık yazısı: yazı tipi ve vurgu biçimi ('oto' = yerleşimin kendi biçimi)
+export const TITLE_FONTS = [
+  { id: 'oto', label: 'Otomatik' }, { id: 'el', label: 'El yazısı' }, { id: 'zarif', label: 'Zarif' },
+  { id: 'serif', label: 'Serif' }, { id: 'kalin', label: 'Kalın' }, { id: 'daktilo', label: 'Daktilo' },
+];
+export const TITLE_MARKS = [
+  { id: 'oto', label: 'Otomatik' }, { id: 'firca', label: 'Fırça' }, { id: 'fosfor', label: 'Fosforlu kalem' },
+  { id: 'kutu', label: 'Kutu' }, { id: 'cizgi', label: 'Alt çizgi' }, { id: 'yok', label: 'Yalın' },
+];
+let TS = { font: 'oto', mark: 'oto' };
+const setTS = o => { TS = { font: o.tfont || 'oto', mark: o.tmark || 'oto' }; };
+const fontId = def => (TS.font === 'oto' ? def : TS.font);
+/** Başlık yazı tipi; boyut el yazısına göre verilir, diğerleri görsel olarak eşitlenir */
+function tFont(fs, def = 'el') {
+  switch (fontId(def)) {
+    case 'zarif': return `700 ${Math.round(fs * 0.9)}px "Satir Zarif", cursive`;
+    case 'serif': return `italic 700 ${Math.round(fs * 0.78)}px "Satir Serif", Georgia, serif`;
+    case 'kalin': return `800 ${Math.round(fs * 0.6)}px ${SANS}`;
+    case 'daktilo': return `700 ${Math.round(fs * 0.6)}px "Satir Daktilo", "Courier New", monospace`;
+    default: return `700 ${fs}px ${HAND}`;
+  }
+}
+const tScale = (def = 'el') => ({ zarif: 0.9, serif: 0.78, kalin: 0.6, daktilo: 0.6 })[fontId(def)] || 1;
+const tCase = (t, def = 'el') => (fontId(def) === 'kalin' ? t.toLocaleUpperCase('tr') : t);
 function loadFonts() {
   if (fontsReady) return fontsReady;
   const faces = [
-    new FontFace('Satir Hand', 'url(fonts/caveat-latin-ext-700.woff2) format("woff2")', { weight: '700', unicodeRange: 'U+0100-02BA,U+02BD-02C5,U+1E00-1EFF,U+20A0-20C0' }),
-    new FontFace('Satir Hand', 'url(fonts/caveat-latin-700.woff2) format("woff2")', { weight: '700', unicodeRange: 'U+0000-00FF,U+0131,U+0152-0153,U+2000-206F' }),
+    new FontFace('Satir Hand', 'url(fonts/caveat-latin-ext-700.woff2) format("woff2")', { weight: '700', unicodeRange: EXT }),
+    new FontFace('Satir Hand', 'url(fonts/caveat-latin-700.woff2) format("woff2")', { weight: '700', unicodeRange: LAT }),
+    ...[['Satir Zarif', 'zarif', '700', 'normal'], ['Satir Serif', 'serif', '700i', 'italic'], ['Satir Daktilo', 'daktilo', '700', 'normal']].flatMap(([fam, f, w, style]) => [
+      new FontFace(fam, `url(fonts/${f}-latin-ext-${w}.woff2) format("woff2")`, { weight: '700', style, unicodeRange: EXT }),
+      new FontFace(fam, `url(fonts/${f}-latin-${w}.woff2) format("woff2")`, { weight: '700', style, unicodeRange: LAT })]),
   ];
   fontsReady = Promise.all(faces.map(f => f.load().then(ff => document.fonts.add(ff)).catch(() => null)))
-    .then(() => Promise.all([document.fonts.load(`700 40px ${HAND}`, 'Sıradaki Kitap…'), document.fonts.load(`600 40px ${SANS}`, 'KİTAP')]).catch(() => null));
+    .then(() => Promise.all([`700 40px ${HAND}`, `600 40px ${SANS}`, '700 40px "Satir Zarif"', 'italic 700 40px "Satir Serif"', '700 40px "Satir Daktilo"'].map(f => document.fonts.load(f, 'Sıradaki Kitap… ŞĞİ şğı'))).catch(() => null));
   return fontsReady;
 }
 
@@ -161,28 +189,46 @@ function header(x, P) {
   x.fillStyle = P.ink; x.font = `600 40px ${SANS}`; x.textBaseline = 'alphabetic'; spaced(x, 'KİTAP OKUMA', 540, cy + 70, 15);
 }
 function brush(x, P, text, R, cy = 420) {
-  let fs = 132; x.font = `700 ${fs}px ${HAND}`; let tw = x.measureText(text).width;
-  while (tw > 800 && fs > 70) { fs -= 4; x.font = `700 ${fs}px ${HAND}`; tw = x.measureText(text).width; }
+  text = tCase(text);
+  const mark = TS.mark === 'oto' ? 'firca' : TS.mark;
+  let fs = 132; x.font = tFont(fs); let tw = x.measureText(text).width;
+  while (tw > 800 && fs > 70) { fs -= 4; x.font = tFont(fs); tw = x.measureText(text).width; }
   const bw = tw + 150, bh = fs * 1.08, X = 540 - bw / 2, Y = cy - bh / 2;
-  x.save(); x.translate(540, cy); x.rotate(-0.045); x.translate(-540, -cy);
-  // fırça: ana leke + kuru fırça çizgileri + yırtık kenarlar
-  x.fillStyle = P.brush; x.beginPath();
-  const pts = 14; x.moveTo(X + 20, Y + 10);
-  for (let i = 1; i <= pts; i++) x.lineTo(X + 20 + (bw - 40) * i / pts, Y + 6 + R() * 14);
-  x.lineTo(X + bw + 6, Y + bh * 0.45); x.lineTo(X + bw - 10, Y + bh - 4);
-  for (let i = pts; i >= 0; i--) x.lineTo(X + 10 + (bw - 30) * i / pts, Y + bh - 12 + R() * 16);
-  x.lineTo(X - 8, Y + bh * 0.55); x.closePath(); x.fill();
-  for (let i = 0; i < 22; i++) { const yy = Y + 8 + R() * (bh - 16), x0 = X - 4 - R() * 22, x1 = X + bw + R() * 26; x.fillStyle = hexA(P.brush, 0.25 + R() * 0.45); x.beginPath(); x.ellipse((x0 + x1) / 2, yy, (x1 - x0) / 2, 1 + R() * 2.5, 0, 0, Math.PI * 2); x.fill(); }
-  x.globalCompositeOperation = 'destination-out'; // fırça içindeki kuru boşluklar
-  for (let i = 0; i < 18; i++) { x.fillStyle = `rgba(0,0,0,${0.15 + R() * 0.35})`; const yy = Y + R() * bh; x.fillRect(X + R() * bw * 0.9, yy, 30 + R() * 120, 1.5 + R() * 2); }
-  x.globalCompositeOperation = 'source-over';
-  x.fillStyle = P.brushInk; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `700 ${fs}px ${HAND}`; x.fillText(text, 540, cy + fs * 0.04);
-  // alt kıvrım ve kıvılcımlar
-  x.strokeStyle = P.spark; x.lineCap = 'round'; x.lineWidth = 9; x.beginPath(); x.moveTo(X + bw * 0.22, Y + bh + 34); x.quadraticCurveTo(540, Y + bh + 6, X + bw * 0.78, Y + bh + 22); x.stroke();
-  x.lineWidth = 10; const sx = X + bw - 20, sy = Y - 26;
-  [[0, -46, 4, -96], [34, -24, 68, -62], [50, 10, 98, -6]].forEach(([a, b, c, d]) => { x.beginPath(); x.moveTo(sx + a, sy + b); x.lineTo(sx + c, sy + d); x.stroke(); });
+  x.save(); x.translate(540, cy); x.rotate(mark === 'kutu' || mark === 'yok' ? -0.02 : -0.045); x.translate(-540, -cy);
+  let ink = P.brushInk;
+  if (mark === 'firca') { // ana leke + kuru fırça çizgileri + yırtık kenarlar
+    x.fillStyle = P.brush; x.beginPath();
+    const pts = 14; x.moveTo(X + 20, Y + 10);
+    for (let i = 1; i <= pts; i++) x.lineTo(X + 20 + (bw - 40) * i / pts, Y + 6 + R() * 14);
+    x.lineTo(X + bw + 6, Y + bh * 0.45); x.lineTo(X + bw - 10, Y + bh - 4);
+    for (let i = pts; i >= 0; i--) x.lineTo(X + 10 + (bw - 30) * i / pts, Y + bh - 12 + R() * 16);
+    x.lineTo(X - 8, Y + bh * 0.55); x.closePath(); x.fill();
+    for (let i = 0; i < 22; i++) { const yy = Y + 8 + R() * (bh - 16), x0 = X - 4 - R() * 22, x1 = X + bw + R() * 26; x.fillStyle = hexA(P.brush, 0.25 + R() * 0.45); x.beginPath(); x.ellipse((x0 + x1) / 2, yy, (x1 - x0) / 2, 1 + R() * 2.5, 0, 0, Math.PI * 2); x.fill(); }
+    x.globalCompositeOperation = 'destination-out'; // fırça içindeki kuru boşluklar
+    for (let i = 0; i < 18; i++) { x.fillStyle = `rgba(0,0,0,${0.15 + R() * 0.35})`; const yy = Y + R() * bh; x.fillRect(X + R() * bw * 0.9, yy, 30 + R() * 120, 1.5 + R() * 2); }
+    x.globalCompositeOperation = 'source-over';
+  } else if (mark === 'fosfor') { // yazının alt yarısında fosforlu kalem izi
+    ink = P.ink; x.fillStyle = hexA(P.brush, P.light ? 0.75 : 0.55); x.beginPath();
+    const y0 = cy + fs * 0.02, y1 = cy + fs * 0.36; x.moveTo(X + 50, y0 + 4); x.lineTo(X + bw - 40, y0); x.lineTo(X + bw - 30, y1); x.lineTo(X + 40, y1 + 6); x.closePath(); x.fill();
+  } else if (mark === 'kutu') { // dolu, yuvarlak köşeli etiket
+    rr(x, X + 20, Y - 6, bw - 40, bh + 12, Math.min(40, bh / 3)); x.fillStyle = P.brush; x.fill();
+  } else ink = P.ink;
+  x.fillStyle = ink; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = tFont(fs); x.fillText(text, 540, cy + fs * 0.04);
+  x.strokeStyle = P.spark; x.lineCap = 'round';
+  if (mark === 'firca' || mark === 'cizgi') { // alt kıvrım
+    x.lineWidth = mark === 'cizgi' ? 12 : 9; x.beginPath(); x.moveTo(X + bw * (mark === 'cizgi' ? 0.12 : 0.22), Y + bh + (mark === 'cizgi' ? 14 : 34)); x.quadraticCurveTo(540, Y + bh - 10, X + bw * (mark === 'cizgi' ? 0.88 : 0.78), Y + bh + (mark === 'cizgi' ? 8 : 22)); x.stroke();
+  }
+  if (mark === 'firca') { // kıvılcımlar
+    x.lineWidth = 10; const sx = X + bw - 20, sy = Y - 26;
+    [[0, -46, 4, -96], [34, -24, 68, -62], [50, 10, 98, -6]].forEach(([a, b, c, d]) => { x.beginPath(); x.moveTo(sx + a, sy + b); x.lineTo(sx + c, sy + d); x.stroke(); });
+  }
   x.restore();
   return Y + bh + 40;
+}
+/** Başlığı seçili yazı tipiyle yazar (vurgusuz yerleşimler için) */
+function pHand(x, P, text, cx, cy, max, size, rot = -0.03, ink = P.ink, def = 'el') {
+  text = tCase(text, def); let fs = size; x.font = tFont(fs, def); while (x.measureText(text).width > max && fs > 60) { fs -= 4; x.font = tFont(fs, def); }
+  x.save(); x.translate(cx, cy); x.rotate(rot); x.fillStyle = ink; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 0, 0); const tw = x.measureText(text).width; x.restore(); return { fs, tw };
 }
 function placeholderCover(book) {
   const c = document.createElement('canvas'); c.width = 600; c.height = 900; const x = c.getContext('2d');
@@ -358,8 +404,8 @@ const MODERN = {
     const bt = 390, b = fitBox(cov, 600, H - tail - bt);
     if (cov.free) drawBookObj(X.book, cov, { top: bt, maxBottom: bt + b.h, maxW: 600 }); else coverFlat(X.book, cov, 540 - b.w / 2 + 70, bt, b.w, b.h, 6, 0.55);
     let y = bt + b.h + 70; const ph = X.phrase;
-    ph.font = `700 96px ${HAND}`; const tw = Math.min(900, ph.measureText(text).width);
-    handText(ph, P, text, 70 + tw / 2, y + 10, 900, 96, -0.03, P.brush); // sol başta el yazısı
+    ph.font = tFont(96); const tw = Math.min(900, ph.measureText(tCase(text)).width);
+    pHand(ph, P, text, 70 + tw / 2, y + 10, 900, 96, -0.03, P.brush); // sol başta
     y += 70;
     const t = X.title;
     if (o.showTitle) {
@@ -373,8 +419,8 @@ const MODERN = {
   },
   // Minimal: bol boşluk, ince serif, ortada sade kapak
   minimal({ X, P, cov, book, o, text, info }) {
-    const ph = X.phrase; ph.textAlign = 'center'; ph.textBaseline = 'alphabetic'; ph.fillStyle = P.soft; ph.font = `italic 400 64px ${SERIF}`;
-    const tl = wrapLines(ph, text.replace(/…$/, ''), 860, 2); tl.forEach((l, i) => ph.fillText(l, 540, 300 + i * 76));
+    const ph = X.phrase; ph.textAlign = 'center'; ph.textBaseline = 'alphabetic'; ph.fillStyle = P.soft; ph.font = TS.font === 'oto' ? `italic 400 64px ${SERIF}` : tFont(96);
+    const tl = wrapLines(ph, tCase(text.replace(/…$/, '')), 860, 2); tl.forEach((l, i) => ph.fillText(l, 540, 300 + i * 76));
     ph.fillStyle = P.line; ph.fillRect(510, 300 + tl.length * 76 - 20, 60, 3);
     const tail = (o.showTitle ? 190 : 0) + (info ? info.h + 40 : 0) + ((o.sign || '').trim() ? 70 : 0) + 180;
     const top = 300 + tl.length * 76 + 70, b = fitBox(cov, 560, H - tail - top);
@@ -416,7 +462,7 @@ const MODERN = {
     rr(g, 70, cardTop, 940, cardH, 48); g.strokeStyle = P.light ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.28)'; g.lineWidth = 3; g.stroke();
     if (cov.free) drawBookObj(X.book, cov, { top: 300, maxBottom: 300 + b.h, maxW: 470 }); else coverFlat(X.book, cov, 540 - b.w / 2, 300, b.w, b.h, 10, 0.5);
     let y = 300 + b.h + 120;
-    handText(g, P, text, 540, y - 20, 820, 110, -0.02, P.light ? P.ink : P.brush); y += 70;
+    pHand(g, P, text, 540, y - 20, 820, 110, -0.02, P.light ? P.ink : P.brush); y += 70;
     const t = X.title;
     if (o.showTitle) { t.textAlign = 'center'; t.fillStyle = P.ink; t.font = `800 54px ${SANS}`; t.fillText(book.title || '', 540, y + 40, 860); if (book.author) { t.fillStyle = P.soft; t.font = `500 36px ${SANS}`; t.fillText(book.author, 540, y + 92, 860); } y += 150; }
     if (info) drawInfo(t, P, info, y, false);
@@ -425,7 +471,7 @@ const MODERN = {
 };
 
 async function storyLayers(book, o) {
-  await loadFonts();
+  await loadFonts(); setTS(o);
   const { L, X } = makeLayers();
   const R = rng(book.id || book.title || 'kitap');
   const { img, cov: c0 } = await storyCover(book.cover);
@@ -443,7 +489,7 @@ async function storyLayers(book, o) {
     tail(X.title, P, book, o, info, b.bottom + 90);
   } else if (lay === 'kart') { // Polaroid: kâğıt kart içinde kapak, altında el yazısı
     const x = X.head; x.fillStyle = P.ink; x.font = `600 40px ${SANS}`; x.textBaseline = 'alphabetic'; spaced(x, 'KİTAP OKUMA', 540, 190, 15);
-    const y = X.phrase, hw = handText(y, P, text, 540, 330, 900, 150, -0.03);
+    const y = X.phrase, hw = pHand(y, P, text, 540, 330, 900, 150, -0.03);
     y.save(); y.strokeStyle = P.spark; y.lineWidth = 9; y.lineCap = 'round'; y.beginPath(); y.moveTo(540 - hw.tw * 0.36, 330 + hw.fs * 0.55); y.quadraticCurveTo(540, 330 + hw.fs * 0.42, 540 + hw.tw * 0.4, 330 + hw.fs * 0.5); y.stroke(); y.restore();
     const k = X.book, cw = 700, pad = 44, inner = cw - pad * 2; let ih = inner / cov.ratio; if (ih > 980) ih = 980; const iw = Math.min(inner, ih * cov.ratio);
     const capH = o.showTitle ? 190 : 110, cx0 = 540 - cw / 2, cy0 = 520, ex = (info ? info.h + 60 : 0) + ((o.sign || '').trim() ? 60 : 0);
@@ -474,13 +520,19 @@ async function storyLayers(book, o) {
   return L;
 }
 function bigText(x, P, text, y0) {
+  text = tCase(text); const mark = TS.mark === 'oto' ? 'fosfor' : TS.mark, k = tScale();
   const words = text.split(/\s+/); const lines = words.length > 1 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [text];
-  let fs = 210; x.font = `700 ${fs}px ${HAND}`; while (Math.max(...lines.map(l => x.measureText(l).width)) > 900 && fs > 90) { fs -= 6; x.font = `700 ${fs}px ${HAND}`; }
+  let fs = 210; x.font = tFont(fs); while (Math.max(...lines.map(l => x.measureText(l).width)) > 900 && fs > 90) { fs -= 6; x.font = tFont(fs); }
+  const lh = fs * (k < 1 ? k * 1.25 : 0.95), cap = fs * (k < 1 ? k * 0.75 : 0.5);
   x.textBaseline = 'alphabetic';
-  lines.forEach((l, i) => { const y = y0 + i * fs * 0.95, tw = x.measureText(l).width;
-    x.fillStyle = hexA(P.brush, 0.88); x.save(); x.translate(90, y + fs * 0.12); x.rotate(-0.02); x.fillRect(-12, -fs * 0.18, tw + 24, fs * 0.3); x.restore();
-    x.fillStyle = P.ink; x.textAlign = 'left'; x.fillText(l, 90, y); });
-  return y0 + lines.length * fs * 0.95 + 40;
+  lines.forEach((l, i) => { const y = y0 + i * lh, tw = x.measureText(l).width; let ink = P.ink;
+    x.save(); x.translate(90, y); x.rotate(-0.02);
+    if (mark === 'fosfor' || mark === 'firca') { x.fillStyle = hexA(P.brush, mark === 'firca' ? 0.95 : 0.88); x.fillRect(-12, -cap * 0.25, tw + 24, cap * 0.55); }
+    else if (mark === 'kutu') { rr(x, -18, -cap - 18, tw + 36, cap + 40, 14); x.fillStyle = P.brush; x.fill(); ink = P.brushInk; }
+    else if (mark === 'cizgi') { x.fillStyle = P.spark; x.fillRect(0, 14, tw, 10); }
+    x.restore();
+    x.fillStyle = ink; x.textAlign = 'left'; x.fillText(l, 90, y); });
+  return y0 + lines.length * lh + 40;
 }
 function leftTitle(x, P, t, sub, y) {
   x.save(); x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillStyle = P.ink; x.font = `800 44px ${SANS}`; x.fillText(t || '', 90, y, 900);
@@ -494,7 +546,7 @@ const LOC = ["Ocak'ta", "Şubat'ta", "Mart'ta", "Nisan'da", "Mayıs'ta", "Hazira
 export function monthPhrase(ym) { return LOC[+ym.slice(5, 7) - 1] + ' Okuduklarım'; }
 
 async function monthLayers(books, o) {
-  await loadFonts();
+  await loadFonts(); setTS(o);
   const { L, X } = makeLayers();
   const covers = await Promise.all(books.slice(0, 6).map(async b => { const r = await storyCover(b.cover); return r.cov || placeholderCover(b); }));
   const first = books.length ? (await storyCover(books[0].cover)).img : null;
@@ -533,7 +585,7 @@ async function monthLayers(books, o) {
     top = bigText(X.phrase, P, text, 470);
   } else if (lay === 'kart') {
     const x = X.head; x.fillStyle = P.ink; x.font = `600 40px ${SANS}`; spaced(x, 'KİTAP OKUMA', 540, 190, 15);
-    handText(X.phrase, P, text, 540, 330, 920, 130, -0.03); top = 480;
+    pHand(X.phrase, P, text, 540, 330, 920, 130, -0.03); top = 480;
   } else { header(X.head, P); top = brush(X.phrase, P, text, rng(text)) + 60; }
   const bottom = H - (o.showTitle ? 300 : 170) - ((o.sign || '').trim() ? 50 : 0), n = covers.length, k = X.book;
   if (lay === 'kart') { // polaroid yığını
@@ -622,7 +674,7 @@ export function recordVideo(L, onProgress) {
 
 let PHOTO = null; // oturum boyunca seçilen arka plan fotoğrafı
 const STYLES = 'satir-izi-story-styles';
-const STYLE_KEYS = ['layout', 'theme', 'showTitle', 'details', 'motion', 'sign'];
+const STYLE_KEYS = ['layout', 'theme', 'tfont', 'tmark', 'showTitle', 'details', 'motion', 'sign'];
 const loadStyles = () => { try { return JSON.parse(localStorage.getItem(STYLES) || '[]'); } catch { return []; } };
 function pickPhoto() {
   return new Promise(resolve => {
@@ -636,7 +688,7 @@ function pickPhoto() {
   });
 }
 function storyDialog({ heading, st, phrases, build, fileBase: fb, shareTitle, empty, noLayout = false }) {
-  st.photo = st.photo || PHOTO;
+  st.photo = st.photo || PHOTO; const sv0 = loadPref(); st.tfont = st.tfont || sv0.tfont || 'oto'; st.tmark = st.tmark || sv0.tmark || 'oto';
   const fileBase = () => (typeof fb === 'function' ? fb() : fb);
   const preview = el('div', { class: 'share-preview story-preview' });
   const note = el('p', { class: 'muted small share-note', hidden: true });
@@ -651,7 +703,7 @@ function storyDialog({ heading, st, phrases, build, fileBase: fb, shareTitle, em
     if (st.motion && canMove) stopAnim = playPreview(cv, L); else { cv.getContext('2d').drawImage(compose(L), 0, 0); }
     still = cv; preview.replaceChildren(cv);
     note.hidden = L.cover !== 'fail'; note.textContent = 'Kapak görsele eklenemedi. Kitabı düzenleyip kapağı fotoğraf olarak yüklersen story kapaklı olur.';
-    try { localStorage.setItem(PREF, JSON.stringify({ layout: st.layout, theme: st.theme, showTitle: st.showTitle, custom: st.custom, motion: st.motion, details: st.details, sign: st.sign })); } catch { /* */ }
+    try { localStorage.setItem(PREF, JSON.stringify({ layout: st.layout, theme: st.theme, showTitle: st.showTitle, custom: st.custom, motion: st.motion, details: st.details, sign: st.sign, tfont: st.tfont, tmark: st.tmark })); } catch { /* */ }
     syncButtons();
   };
   const segs = [], cks = [];
@@ -719,6 +771,8 @@ function storyDialog({ heading, st, phrases, build, fileBase: fb, shareTitle, em
     phrases.extra || null,
     row('Stillerim', stylesBox),
     row('Başlık', seg(phrases.items, 'phrase', id => { customRow.hidden = id !== 'ozel'; whoRow.hidden = id !== 'oneri'; if (id === 'ozel') customIn.focus(); })), customRow, whoRow,
+    row('Yazı tipi', seg(TITLE_FONTS, 'tfont')),
+    row('Vurgu', seg(TITLE_MARKS, 'tmark')),
     noLayout ? null : row('Yerleşim', seg(STORY_LAYOUTS, 'layout')),
     row('Tema', seg(STORY_THEMES, 'theme')), photoRow,
     el('div', { class: 'story-checks' }, ck(phrases.titleLabel, 'showTitle'), phrases.detailsLabel ? ck(phrases.detailsLabel, 'details') : null, canMove ? ck('Hareketli (5 sn video)', 'motion') : null),
@@ -786,7 +840,7 @@ export function seferReading() {
   return { days, streak };
 }
 async function streakLayers(data, books, o) {
-  await loadFonts();
+  await loadFonts(); setTS(o);
   const { L, X } = makeLayers();
   const reading = books.filter(b => b.status === 'okunuyor').slice(0, 3);
   const covers = await Promise.all(reading.map(async b => (await storyCover(b.cover)).cov || placeholderCover(b)));
@@ -827,7 +881,7 @@ export function openStreakStory(books) {
 
 // ---- Yıllık özet: art arda paylaşılacak kartlar
 async function yearCards(books, highlights, year, o) {
-  await loadFonts();
+  await loadFonts(); setTS(o);
   const done = books.filter(b => b.status === 'tamamlandi' && (b.endDate || '').startsWith(String(year))).sort((a, b) => a.endDate.localeCompare(b.endDate));
   const hl = highlights.filter(h => (h.createdAt || '').startsWith(String(year)));
   const covOf = new Map(); await Promise.all(done.map(async b => covOf.set(b.id, (await storyCover(b.cover)).cov || placeholderCover(b))));
