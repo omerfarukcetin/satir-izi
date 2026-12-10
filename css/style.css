@@ -1465,3 +1465,13 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .story-books .chip-btn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .story-quote-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 6px}
+
+.story-styles{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.story-style-wrap{display:inline-flex;align-items:center;border-radius:999px;background:var(--surface-2,rgba(0,0,0,.05))}
+.story-style-wrap .chip-btn{border-top-right-radius:0;border-bottom-right-radius:0}
+.story-style-x{border:0;background:transparent;color:var(--muted,#888);font-size:18px;line-height:1;padding:4px 10px 4px 6px;cursor:pointer}
+.year-preview{position:relative;align-items:center;gap:8px}
+.year-nav{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:var(--surface,#fff);color:var(--text,#222);font-size:26px;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.15);cursor:pointer}
+.year-dots{display:flex;justify-content:center;gap:7px;margin:8px 0 4px}
+.year-dot{width:9px;height:9px;border-radius:50%;border:0;padding:0;background:var(--line,#ccc);cursor:pointer}
+.year-dot[aria-current="true"]{background:var(--accent,#c8901a);width:22px;border-radius:5px}

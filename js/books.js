@@ -11,7 +11,7 @@ import { extractBookInfo, extractBookFromUrl, hasApiKey, slugHint } from './gemi
 import { openHighlightEditor } from './highlights.js';
 import { exportBook } from './export.js';
 import { openPrint } from './print.js';
-import { openStoryDialog, openMonthStory } from './story.js';
+import { openStoryDialog, openMonthStory, openYearStory, openStreakStory } from './story.js';
 import { pendingCallout } from './review.js';
 import { reportSection, startReport } from './report.js';
 import { tagInput } from './tags.js';
@@ -471,7 +471,13 @@ export function booksView() {
 
   draw();
   return el('section', {},
-    pageHeader('Kitaplarım', { actions: [button('Ayın kitapları', { small: true, icon: 'share', onClick: () => openMonthStory(state.books) })] }),
+    pageHeader('Kitaplarım', { actions: [button('Story', { small: true, icon: 'share', onClick: async () => {
+      const v = await choiceDialog({ title: 'Story hazırla', options: [
+        { value: 'ay', label: 'Ayın kitapları', description: 'Bir ayda bitirdiğin kitaplar tek görselde' },
+        { value: 'yil', label: 'Yıllık özet', description: 'Yılın kitapları, sayfaları, ayları, konuları ve alıntısı; art arda kartlar' },
+        { value: 'seri', label: 'Okuma serisi', description: 'Sefer’deki kitap okuma serin ve son 35 günün takvimi' }] });
+      if (v === 'ay') openMonthStory(state.books); else if (v === 'yil') openYearStory(state.books); else if (v === 'seri') openStreakStory(state.books);
+    } })] }),
     libraryStats(),
     chips, fChips,
     el('div', { class: 'toolbar books-toolbar' }, el('div', { class: 'search' }, icon('search', { size: 18 }), search), filterBtn, viewBtn),
