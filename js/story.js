@@ -28,6 +28,10 @@ export const STORY_LAYOUTS = [
   { id: 'duz', label: 'Vitrin' },
   { id: 'kart', label: 'Polaroid' },
   { id: 'buyuk', label: 'Büyük yazı' },
+  { id: 'dergi', label: 'Dergi' },
+  { id: 'minimal', label: 'Minimal' },
+  { id: 'calar', label: 'Çalıyor' },
+  { id: 'cam', label: 'Buzlu cam' },
 ];
 const PREF = 'satir-izi-story';
 const phraseFor = status => status === 'okunuyor' ? 'okuyorum' : status === 'tamamlandi' ? 'bitti' : 'sirada';
@@ -304,6 +308,110 @@ function tail(x, P, book, o, info, bottom, { left = false, noTitle = false } = {
   signature(x, P, o);
 }
 
+// ---- Modern yerleşimler
+function wrapFit(x, text, font, maxW, maxLines, size, min) { // yazıyı satırlara böler, sığmazsa küçültür
+  let fs = size, lines;
+  for (;;) { x.font = font(fs); lines = wrapLines(x, text, maxW, 99); if (lines.length <= maxLines || fs <= min) break; fs -= 6; }
+  if (lines.length > maxLines) { lines = wrapLines(x, text, maxW, maxLines); }
+  return { fs, lines };
+}
+function playIcon(x, kind, cx, cy, s, col) {
+  x.save(); x.translate(cx, cy); x.fillStyle = col; x.strokeStyle = col; x.lineWidth = s * 0.12; x.lineCap = 'round'; x.lineJoin = 'round';
+  const tri = (dx, dir) => { x.beginPath(); x.moveTo(dx - dir * s * 0.32, -s * 0.36); x.lineTo(dx + dir * s * 0.32, 0); x.lineTo(dx - dir * s * 0.32, s * 0.36); x.closePath(); x.fill(); };
+  if (kind === 'next' || kind === 'prev') { const d = kind === 'next' ? 1 : -1; tri(-d * s * 0.08, d); x.fillRect(d > 0 ? s * 0.3 : -s * 0.38, -s * 0.36, s * 0.09, s * 0.72); }
+  else if (kind === 'pause') { x.fillRect(-s * 0.28, -s * 0.38, s * 0.2, s * 0.76); x.fillRect(s * 0.08, -s * 0.38, s * 0.2, s * 0.76); }
+  else if (kind === 'heart') { x.beginPath(); x.moveTo(0, s * 0.34); x.bezierCurveTo(-s * 0.7, -s * 0.12, -s * 0.28, -s * 0.62, 0, -s * 0.22); x.bezierCurveTo(s * 0.28, -s * 0.62, s * 0.7, -s * 0.12, 0, s * 0.34); x.fill(); }
+  else if (kind === 'shuffle') { x.beginPath(); x.moveTo(-s * 0.4, -s * 0.25); x.bezierCurveTo(0, -s * 0.25, 0, s * 0.25, s * 0.38, s * 0.25); x.moveTo(-s * 0.4, s * 0.25); x.bezierCurveTo(0, s * 0.25, 0, -s * 0.25, s * 0.38, -s * 0.25); x.stroke(); }
+  else if (kind === 'repeat') { x.beginPath(); x.moveTo(-s * 0.36, s * 0.05); x.lineTo(-s * 0.36, -s * 0.22); x.lineTo(s * 0.3, -s * 0.22); x.moveTo(s * 0.36, -s * 0.05); x.lineTo(s * 0.36, s * 0.22); x.lineTo(-s * 0.3, s * 0.22); x.stroke(); }
+  else if (kind === 'down') { x.beginPath(); x.moveTo(-s * 0.3, -s * 0.12); x.lineTo(0, s * 0.16); x.lineTo(s * 0.3, -s * 0.12); x.stroke(); }
+  else if (kind === 'dots') { for (const d of [-1, 0, 1]) { x.beginPath(); x.arc(d * s * 0.28, 0, s * 0.07, 0, 7); x.fill(); } }
+  x.restore();
+}
+function coverFlat(x, cov, X, Y, w, h, r, shadow = 0.45) {
+  x.save(); x.shadowColor = `rgba(0,0,0,${shadow})`; x.shadowBlur = 70; x.shadowOffsetY = 34; rr(x, X, Y, w, h, r); x.fillStyle = '#111'; x.fill(); x.restore();
+  x.save(); rr(x, X, Y, w, h, r); x.clip(); x.drawImage(cov.img, X, Y, w, h); x.restore();
+}
+const fitBox = (cov, maxW, maxH) => { let w = maxW, h = w / cov.ratio; if (h > maxH) { h = maxH; w = h * cov.ratio; } return { w, h }; };
+
+const MODERN = {
+  // Dergi kapağı: dev başlık, önüne geçen kitap, sol altta kapak yazıları
+  dergi({ X, P, cov, book, o, text, info }) {
+    const d = new Date(), ay = MONTHS[d.getMonth()];
+    const hd = X.head; hd.textBaseline = 'alphabetic'; hd.font = `700 30px ${SANS}`; hd.fillStyle = P.soft;
+    hd.textAlign = 'left'; hd.fillText(`SAYI ${d.getMonth() + 1}`, 70, 110); hd.textAlign = 'right'; hd.fillText(`${ay.toLocaleUpperCase('tr')} ${d.getFullYear()}`, 1010, 110);
+    hd.fillStyle = P.line; hd.fillRect(70, 132, 940, 3);
+    hd.font = `800 330px ${SANS}`; hd.textAlign = 'center'; hd.fillStyle = P.ink; let fs = 330; while (hd.measureText('KİTAP').width > 960) { fs -= 10; hd.font = `800 ${fs}px ${SANS}`; }
+    hd.fillText('KİTAP', 540, 450);
+    const tail = (o.showTitle ? 260 : 120) + (info ? info.h + 40 : 0) + ((o.sign || '').trim() ? 60 : 0) + 120;
+    const bt = 390, b = fitBox(cov, 600, H - tail - bt);
+    if (cov.free) drawBookObj(X.book, cov, { top: bt, maxBottom: bt + b.h, maxW: 600 }); else coverFlat(X.book, cov, 540 - b.w / 2 + 70, bt, b.w, b.h, 6, 0.55);
+    let y = bt + b.h + 70; const ph = X.phrase;
+    ph.font = `700 96px ${HAND}`; const tw = Math.min(900, ph.measureText(text).width);
+    handText(ph, P, text, 70 + tw / 2, y + 10, 900, 96, -0.03, P.brush); // sol başta el yazısı
+    y += 70;
+    const t = X.title;
+    if (o.showTitle) {
+      const { fs: tf, lines } = wrapFit(t, (book.title || '').toLocaleUpperCase('tr'), f => `800 ${f}px ${SANS}`, 940, 2, 96, 56);
+      t.textAlign = 'left'; t.fillStyle = P.ink; t.font = `800 ${tf}px ${SANS}`; lines.forEach((l, i) => t.fillText(l, 70, y + tf * 0.85 + i * tf * 0.98));
+      y += lines.length * tf * 0.98 + 20;
+      if (book.author) { t.font = `500 40px ${SANS}`; t.fillStyle = P.soft; t.fillText(book.author, 70, y + 36); y += 60; }
+    }
+    if (info) drawInfo(t, P, info, y + 10, true);
+    signature(t, P, o);
+  },
+  // Minimal: bol boşluk, ince serif, ortada sade kapak
+  minimal({ X, P, cov, book, o, text, info }) {
+    const ph = X.phrase; ph.textAlign = 'center'; ph.textBaseline = 'alphabetic'; ph.fillStyle = P.soft; ph.font = `italic 400 64px ${SERIF}`;
+    const tl = wrapLines(ph, text.replace(/…$/, ''), 860, 2); tl.forEach((l, i) => ph.fillText(l, 540, 300 + i * 76));
+    ph.fillStyle = P.line; ph.fillRect(510, 300 + tl.length * 76 - 20, 60, 3);
+    const tail = (o.showTitle ? 190 : 0) + (info ? info.h + 40 : 0) + ((o.sign || '').trim() ? 70 : 0) + 180;
+    const top = 300 + tl.length * 76 + 70, b = fitBox(cov, 560, H - tail - top);
+    if (cov.free) drawBookObj(X.book, cov, { top, maxBottom: top + b.h, maxW: 560 }); else coverFlat(X.book, cov, 540 - b.w / 2, top, b.w, b.h, 4, P.light ? 0.25 : 0.5);
+    let y = top + b.h + 110; const t = X.title; t.textAlign = 'center';
+    if (o.showTitle) { t.fillStyle = P.ink; t.font = `400 60px ${SERIF}`; t.fillText(book.title || '', 540, y, 940); y += 62;
+      if (book.author) { t.font = `600 28px ${SANS}`; t.fillStyle = P.soft; spaced(t, book.author.toLocaleUpperCase('tr'), 540, y, 6); } y += 60; }
+    if (info) drawInfo(t, P, info, y, false);
+    signature(t, P, o);
+  },
+  // Çalıyor: müzik çalar ekranı gibi; ilerleme çubuğu sayfa
+  calar({ X, P, cov, book, o, text }) {
+    const hd = X.head; playIcon(hd, 'down', 100, 150, 70, P.ink); playIcon(hd, 'dots', 980, 150, 70, P.ink);
+    hd.textAlign = 'center'; hd.textBaseline = 'alphabetic'; hd.fillStyle = P.soft; hd.font = `600 28px ${SANS}`; spaced(hd, 'KİTAPLIĞINDAN', 540, 132, 6);
+    hd.fillStyle = P.ink; hd.font = `700 34px ${SANS}`; hd.fillText(text.replace(/…$/, ''), 540, 180, 700);
+    const b = fitBox(cov, 900, 980), top = 270 + (980 - b.h) / 2;
+    if (cov.free) drawBookObj(X.book, cov, { top: 270, maxBottom: 1250, maxW: 900 }); else coverFlat(X.book, cov, 540 - b.w / 2, top, b.w, b.h, 28, 0.5);
+    const t = X.title; let y = 1370;
+    t.textAlign = 'left'; t.fillStyle = P.ink; t.font = `800 62px ${SANS}`; t.fillText(book.title || '', 90, y, 780);
+    t.font = `500 40px ${SANS}`; t.fillStyle = P.soft; if (book.author) t.fillText(book.author, 90, y + 56, 780);
+    playIcon(t, 'heart', 975, y - 18, 64, P.brush);
+    const total = +book.totalPages || 0, read = Math.min(+book.readPages || 0, total || 0), pct = isDone(book, o) ? 1 : total ? read / total : 0.02;
+    y += 130; rr(t, 90, y, 900, 12, 6); t.fillStyle = P.light ? 'rgba(0,0,0,.14)' : 'rgba(255,255,255,.22)'; t.fill();
+    rr(t, 90, y, Math.max(12, 900 * pct), 12, 6); t.fillStyle = P.ink; t.fill(); t.beginPath(); t.arc(90 + 900 * pct, y + 6, 18, 0, 7); t.fill();
+    t.font = `600 30px ${SANS}`; t.fillStyle = P.soft; t.textAlign = 'left';
+    t.fillText(isDone(book, o) ? `${total || ''}${total ? '. sayfa' : 'Bitti'}` : `${read}. sayfa`, 90, y + 66);
+    t.textAlign = 'right'; t.fillText(total ? `${total} sayfa` : '', 990, y + 66);
+    y += 190; [['shuffle', 150, 60], ['prev', 345, 80], ['next', 735, 80], ['repeat', 930, 60]].forEach(([k, cx, s]) => playIcon(t, k, cx, y, s, P.ink));
+    t.beginPath(); t.arc(540, y, 82, 0, 7); t.fillStyle = P.ink; t.fill(); playIcon(t, isDone(book, o) ? 'next' : 'pause', 540, y, 70, P.light ? '#fff' : '#111');
+    signature(t, P, o);
+  },
+  // Buzlu cam: arka planın bulanık kopyası üstünde yarı saydam kart, kapak kartın üstünden taşar
+  cam({ X, P, cov, book, o, text, info }) {
+    header(X.head, P);
+    const sg = (o.sign || '').trim() ? 70 : 0, rest = 190 + (o.showTitle ? 150 : 0) + (info ? info.h + 40 : 0), b = fitBox(cov, 470, Math.min(700, H - 120 - sg - rest - 300)), cardTop = 300 + b.h * 0.55, cardH = 300 + b.h + rest - cardTop;
+    const g = X.phrase; // kartın kendisi (fırça katmanıyla birlikte açılır)
+    g.save(); rr(g, 70, cardTop, 940, cardH, 48); g.clip(); g.filter = 'blur(28px) saturate(1.3)'; g.drawImage(X.bg.canvas, -20, -20, W + 40, H + 40); g.filter = 'none';
+    g.fillStyle = P.light ? 'rgba(255,255,255,.45)' : 'rgba(255,255,255,.12)'; g.fillRect(70, cardTop, 940, cardH); g.restore();
+    rr(g, 70, cardTop, 940, cardH, 48); g.strokeStyle = P.light ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.28)'; g.lineWidth = 3; g.stroke();
+    if (cov.free) drawBookObj(X.book, cov, { top: 300, maxBottom: 300 + b.h, maxW: 470 }); else coverFlat(X.book, cov, 540 - b.w / 2, 300, b.w, b.h, 10, 0.5);
+    let y = 300 + b.h + 120;
+    handText(g, P, text, 540, y - 20, 820, 110, -0.02, P.light ? P.ink : P.brush); y += 70;
+    const t = X.title;
+    if (o.showTitle) { t.textAlign = 'center'; t.fillStyle = P.ink; t.font = `800 54px ${SANS}`; t.fillText(book.title || '', 540, y + 40, 860); if (book.author) { t.fillStyle = P.soft; t.font = `500 36px ${SANS}`; t.fillText(book.author, 540, y + 92, 860); } y += 150; }
+    if (info) drawInfo(t, P, info, y, false);
+    signature(t, P, o);
+  },
+};
+
 async function storyLayers(book, o) {
   await loadFonts();
   const { L, X } = makeLayers();
@@ -315,7 +423,8 @@ async function storyLayers(book, o) {
   const text = phraseText(o);
   const lay = o.layout || 'klasik';
   const info = infoOf(book, o), res = tailH(book, o, info) + 90;
-  if (lay === 'duz') { // Vitrin: düz duran büyük kapak, altta yansıma; başlık üstte fırçalı
+  if (MODERN[lay]) MODERN[lay]({ X, P, cov, img, book, o, text, info, R });
+  else if (lay === 'duz') { // Vitrin: düz duran büyük kapak, altta yansıma; başlık üstte fırçalı
     header(X.head, P);
     const below = brush(X.phrase, P, text, rng(text), 400);
     const b = drawBookObj(X.book, cov, { top: below + 60, maxBottom: H - Math.max(330, res + 150), maxW: 640, tilt: 0, reflect: true, pages: false });
@@ -381,6 +490,30 @@ async function monthLayers(books, o) {
   drawBackground(X.bg, P, rng(o.month || 'ay'));
   const text = (o.phrase === 'ozel' && o.custom) || monthPhrase(o.month);
   const lay = o.layout || 'klasik';
+  if (lay === 'calar') { // çalma listesi
+    const k = X.book, hd = X.head, t = X.title;
+    playIcon(hd, 'down', 100, 150, 70, P.ink); playIcon(hd, 'dots', 980, 150, 70, P.ink);
+    hd.textAlign = 'center'; hd.fillStyle = P.soft; hd.font = `600 28px ${SANS}`; spaced(hd, 'OKUMA LİSTESİ', 540, 160, 6);
+    const S = 520, sx = 540 - S / 2, sy = 240, q = covers.slice(0, 4);
+    k.save(); k.shadowColor = 'rgba(0,0,0,.45)'; k.shadowBlur = 60; k.shadowOffsetY = 30; rr(k, sx, sy, S, S, 24); k.fillStyle = '#111'; k.fill(); k.restore();
+    k.save(); rr(k, sx, sy, S, S, 24); k.clip();
+    const cell = q.length >= 4 ? S / 2 : S; q.slice(0, q.length >= 4 ? 4 : 1).forEach((cv, i) => { const cx = sx + (i % 2) * cell, cy = sy + Math.floor(i / 2) * cell, s0 = Math.max(cell / cv.img.width, cell / cv.img.height);
+      k.save(); k.beginPath(); k.rect(cx, cy, cell, cell); k.clip(); k.drawImage(cv.img, cx + (cell - cv.img.width * s0) / 2, cy + (cell - cv.img.height * s0) / 2, cv.img.width * s0, cv.img.height * s0); k.restore(); });
+    k.restore();
+    const ph = X.phrase; ph.textAlign = 'center'; ph.fillStyle = P.ink; ph.font = `800 64px ${SANS}`; ph.fillText(text, 540, sy + S + 100, 940);
+    const pages = books.reduce((a, b) => a + (+b.totalPages || 0), 0);
+    ph.font = `500 34px ${SANS}`; ph.fillStyle = P.soft; ph.fillText(`${books.length} kitap${pages ? ' · ' + pages.toLocaleString('tr-TR') + ' sayfa' : ''}`, 540, sy + S + 156);
+    let y = sy + S + 220; const rowH = Math.min(150, (H - 140 - y) / Math.min(6, books.length));
+    books.slice(0, 6).forEach((b, i) => { const cv = covers[i], th = rowH - 24, tw = th * Math.min(0.75, cv.ratio);
+      t.textAlign = 'right'; t.fillStyle = P.soft; t.font = `600 34px ${SANS}`; t.fillText(String(i + 1), 125, y + rowH / 2 + 12);
+      coverFlat(t, cv, 160, y + 12, tw, th, 8, 0.35);
+      t.textAlign = 'left'; t.fillStyle = P.ink; t.font = `700 40px ${SANS}`; t.fillText(b.title || '', 190 + tw, y + rowH / 2 - 4, 640 - tw);
+      t.fillStyle = P.soft; t.font = `500 30px ${SANS}`; if (b.author) t.fillText(b.author, 190 + tw, y + rowH / 2 + 38, 560 - tw);
+      if (b.totalPages) { t.textAlign = 'right'; t.fillText(`${b.totalPages} s.`, 1000, y + rowH / 2 + 12); }
+      y += rowH; });
+    if (books.length > 6) { t.textAlign = 'center'; t.fillStyle = P.soft; t.font = `600 32px ${SANS}`; t.fillText(`+${books.length - 6} kitap daha`, 540, y + 40); }
+    signature(t, P, o); L.cover = 'ok'; return L;
+  }
   let top;
   if (lay === 'buyuk') {
     const x = X.head; x.fillStyle = P.soft; x.font = `600 38px ${SANS}`; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
