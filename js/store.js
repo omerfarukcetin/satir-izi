@@ -24,6 +24,10 @@ export async function loadState() {
 }
 
 export const bookById = id => state.books.find(b => b.id === id) || null;
+/** Makaleler kitaplarla aynı kayıtta tutulur (type: 'makale'); kitap sayıları ve istatistikleri onları saymaz */
+export const isArticle = b => b?.type === 'makale';
+export const realBooks = () => state.books.filter(b => b.type !== 'makale');
+export const articles = () => state.books.filter(b => b.type === 'makale');
 export const highlightsOf = bookId => state.highlights.filter(h => h.bookId === bookId);
 export const notesOf = bookId => state.notes.filter(n => n.bookId === bookId);
 

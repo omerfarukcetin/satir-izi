@@ -3,7 +3,7 @@
 // Alıntı ve not: eklenme tarihine göre (toplu elle girişte seçilen tarih).
 import { el, compareTr, formatDate } from './utils.js';
 import { icon } from './icons.js';
-import { state } from './store.js';
+import { state, realBooks } from './store.js';
 import { refresh } from './router.js';
 import { pageHeader, emptyState, cover, button } from './ui.js';
 import { tagCounts } from './tags.js';
@@ -17,14 +17,14 @@ const ymOfDate = s => (/^\d{4}-\d{2}/.test(s || '') ? [Number(s.slice(0, 4)), Nu
 
 export function computeStats(year, month = null) {
   const inPeriod = ym => ym && ym[0] === year && (month === null || ym[1] === month);
-  const finished = state.books.filter(b => b.status === 'tamamlandi' && inPeriod(ymOfDate(b.endDate)));
+  const finished = realBooks().filter(b => b.status === 'tamamlandi' && inPeriod(ymOfDate(b.endDate)));
   const quotes = state.highlights.filter(h => inPeriod(ymOf(h.createdAt)));
   const notes = state.notes.filter(n => inPeriod(ymOf(n.createdAt)));
   const comments = quotes.filter(h => h.comment?.trim()).length;
   const pages = finished.reduce((t, b) => t + (b.totalPages || 0), 0);
   const noPages = finished.filter(b => !b.totalPages).length;
   const monthly = MONTHS.map((_, m) => ({
-    books: state.books.filter(b => b.status === 'tamamlandi' && (ymOfDate(b.endDate) || [])[0] === year && ymOfDate(b.endDate)[1] === m),
+    books: realBooks().filter(b => b.status === 'tamamlandi' && (ymOfDate(b.endDate) || [])[0] === year && ymOfDate(b.endDate)[1] === m),
     quotes: state.highlights.filter(h => { const ym = ymOf(h.createdAt); return ym && ym[0] === year && ym[1] === m; }).length,
   })).map(x => ({ books: x.books.length, pages: x.books.reduce((t, b) => t + (b.totalPages || 0), 0), quotes: x.quotes }));
   const authors = new Map(), cats = new Map();
@@ -38,7 +38,7 @@ export function computeStats(year, month = null) {
 
 export function yearsAvailable() {
   const ys = new Set([new Date().getFullYear()]);
-  state.books.forEach(b => { const ym = ymOfDate(b.endDate); if (ym) ys.add(ym[0]); });
+  realBooks().forEach(b => { const ym = ymOfDate(b.endDate); if (ym) ys.add(ym[0]); });
   state.highlights.forEach(h => { const ym = ymOf(h.createdAt); if (ym) ys.add(ym[0]); });
   return [...ys].sort((a, b) => b - a);
 }
@@ -99,7 +99,7 @@ export function statsView() {
     el('button', { type: 'button', class: 'chip-btn chip-sm', 'aria-pressed': String(k === view.metric), onclick: () => { view.metric = k; refresh(); } }, label)));
   const anyNotes = state.notes.length > 0;
 
-  const undated = state.books.filter(b => b.status === 'tamamlandi' && !b.endDate);
+  const undated = realBooks().filter(b => b.status === 'tamamlandi' && !b.endDate);
   const allYears = years.slice().sort((a, b) => b - a).map(yy => ({ y: yy, ...computeStats(yy) }));
 
   const bookList = s.finished.length ? el('div', { class: 'mini-books' }, [...s.finished].sort((a, b) => b.endDate.localeCompare(a.endDate)).map(b =>

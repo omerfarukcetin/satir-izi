@@ -73,7 +73,7 @@ export const startReading = (bookId, link) => withDb(async db => {
 export const listBooks = () => withDb(async db => {
   const books = await reqP(db.transaction('books').objectStore('books').getAll());
   const order = { okunuyor: 0, okunacak: 1, yarim: 2, tamamlandi: 3 };
-  return books.map(bookInfo).sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.title.localeCompare(b.title, 'tr'));
+  return books.filter(b => b.type !== 'makale').map(bookInfo).sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.title.localeCompare(b.title, 'tr'));
 }, []);
 
 export const getBook = id => withDb(async db => {

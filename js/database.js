@@ -52,6 +52,10 @@ export function makeBook(p = {}, now = nowISO()) {
   const cover = typeof p.cover === 'string' && (p.cover.startsWith('data:image/') || /^https:\/\/[^\s"'<>]{8,1000}$/.test(p.cover)) ? p.cover : '';
   return {
     id: typeof p.id === 'string' && p.id ? p.id : uid(),
+    // Kayıt türü: '' kitap, 'makale' makale/yazı. Makalede bağlantı (yalnızca http/https) ve yayın/site adı
+    type: p.type === 'makale' ? 'makale' : '',
+    url: typeof p.url === 'string' && /^https?:\/\/[^\s"'<>]{3,1500}$/i.test(p.url.trim()) ? p.url.trim() : '',
+    source: str(p.source, 160).trim(),
     title: str(p.title, 300).trim(),
     author: str(p.author, 200).trim(),
     publisher: str(p.publisher, 200).trim(),

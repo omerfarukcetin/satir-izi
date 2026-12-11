@@ -1475,3 +1475,12 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .year-dots{display:flex;justify-content:center;gap:7px;margin:8px 0 4px}
 .year-dot{width:9px;height:9px;border-radius:50%;border:0;padding:0;background:var(--line,#ccc);cursor:pointer}
 .year-dot[aria-current="true"]{background:var(--accent,#c8901a);width:22px;border-radius:5px}
+
+/* ---------- Makaleler ---------- */
+.kind-seg { grid-template-columns: 1fr 1fr; margin: -.2rem 0 .8rem; }
+.kind-seg .q-seg-btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; font-size: var(--t-body); }
+.kind-seg .kind-n { font-size: 11px; font-weight: 700; min-width: 1.4rem; padding: .05rem .4rem; border-radius: 999px; background: color-mix(in srgb, currentColor 14%, transparent); }
+.cover.cover-article { background: var(--surface-2); color: var(--green); border: 1px solid var(--line); }
+.cover-lg.cover-article { aspect-ratio: auto; height: auto; min-height: 0; width: 64px; height: 64px; border-radius: 16px; }
+.art-link { display: inline-flex; align-items: center; gap: .35rem; margin-top: .45rem; font-weight: 600; font-size: var(--t-meta); color: var(--green); text-decoration: none; max-width: 100%; overflow-wrap: anywhere; }
+.art-link:hover { text-decoration: underline; }

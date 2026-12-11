@@ -275,6 +275,13 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.47.0 — Makaleler
+
+- Kitaplarım’ın üstünde **Kitaplar · Makaleler** seçimi (son seçilen cihazda hatırlanır). Makaleler kitaplarla aynı kayıtta tutulur (`type: 'makale'`); alıntıları Alıntılar, Konular, Şahsiyetler, Harita, PDF ve “Arşivine sor”da kitap alıntıları gibi yer alır.
+- **Makale ekle** (Kitaplarım › Makaleler, Ekle menüsü ya da Kitap ekle menüsü): bağlantı, başlık, yazar, yayın/site, durum, okuduğum tarih ve not. Bağlantı yapıştırılınca site adı önerilir; yalnızca `http://` ve `https://` bağlantılar kabul edilir ve yeni sekmede açılır.
+- Makale eklenince **Metin yapıştır** penceresi açılır: altı çizilen kısımlar yapıştırılır, her paragraf ayrı alıntı olur, yapıştırılan sıra korunur. Otomatik analiz açıksa konu ve şahsiyet önerileri kitaplardaki gibi gelir.
+- Makalelerin kapağı, sayfa ilerlemesi, Story’si ve Sefer bağlantısı yoktur; Sefer’e makaleler gönderilmez. Kitap sayıları, istatistikler, dönem özetindeki başlanan/biten kitaplar ve Story’ler makaleleri saymaz.
+
 ### 3.39.2 — web'de konu ve şahsiyet sayfası
 
 - Geniş ekranda bir konu, şahsiyet ya da kategori açılınca alıntılar sayfayı boydan boya kaplamaz; Liste'deki gibi iki-üç sütun kart olarak dizilir. Telefon görünümü değişmedi.

@@ -2,7 +2,7 @@
 import { el } from './utils.js';
 import { icon } from './icons.js';
 import { getSetting } from './database.js';
-import { state, bookById } from './store.js';
+import { state, bookById, realBooks } from './store.js';
 import { button, cover, emptyState } from './ui.js';
 import { addBook } from './books.js';
 import { pendingCallout } from './review.js';
@@ -16,7 +16,7 @@ import { refresh } from './router.js';
 const BACKUP_REMINDER_DAYS = 14;
 
 export async function homeView() {
-  const reading = state.books.filter(b => b.status === 'okunuyor');
+  const reading = realBooks().filter(b => b.status === 'okunuyor');
   const total = state.highlights.length + state.notes.length;
 
   // 1) Başlık: yalnızca iki ana eylem ve tek satırlık "sor"
@@ -49,7 +49,7 @@ export async function homeView() {
   // 3) Tek satırlık sayılar (ayrıntı İstatistik sayfasında)
   const y = new Date().getFullYear(), ys = computeStats(y);
   const strip = el('a', { class: 'home-strip', href: '#/istatistik', 'aria-label': 'İstatistikleri aç' },
-    num(state.books.length, 'kitap'), num(state.highlights.length, 'alıntı'), num(ys.finished.length, `${y}'de biten`),
+    num(realBooks().length, 'kitap'), num(state.highlights.length, 'alıntı'), num(ys.finished.length, `${y}'de biten`),
     icon('chevron', { size: 18 }));
 
   // 4) Okumakta olduklarım: kısa satırlar

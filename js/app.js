@@ -1,4 +1,5 @@
 // Uygulama girişi: kabuk, navigasyon, yönlendirme, Service Worker ve başlatma.
+import { addArticle } from './articles.js';
 import { $, el, toast, choiceDialog } from './utils.js';
 import { icon } from './icons.js';
 import { openDB, onUpgradeBlocked, requestPersistence, getSetting, setSetting, notifyLocalChange } from './database.js';
@@ -34,7 +35,7 @@ if (SEFER_NAV) document.addEventListener('click', e => {
   const a = e.target.closest('a[href^="#/kitap/"]'); if (!a) return;
   const id = decodeURIComponent(a.getAttribute('href').slice(8));
   const b = (state.books || []).find(x => x.id === id);
-  if (!b || b.status !== 'okunuyor') return;
+  if (!b || b.status !== 'okunuyor' || b.type === 'makale') return;
   e.preventDefault(); e.stopPropagation();
   try { window.parent.postMessage({ type: 'si-openbook', id }, location.origin); } catch { location.hash = `#/kitap/${encodeURIComponent(id)}`; }
 }, true);
@@ -64,10 +65,12 @@ async function addMenu() {
     { value: 'manual', label: 'Elle alıntı yaz', description: 'Metni kendin yaz' },
     { value: 'batch', label: 'Toplu tara', description: 'Birden çok sayfanın fotoğrafı' },
     { value: 'book', label: 'Kitap ekle', description: 'Yeni, daha önce okunmuş ya da toplu' },
+    { value: 'article', label: 'Makale ekle', description: 'Okuduğun bir makale ya da yazı; alıntılarını yapıştırırsın' },
   ] });
   if (!v) return;
   if (v === 'scan') { location.hash = '#/tara'; return; }
   if (v === 'book') { await addBooksMenu(); return; }
+  if (v === 'article') { await addArticle(); return; }
   const id = await pickBook(v === 'batch' ? 'Hangi kitap için toplu tarama?' : 'Hangi kitaptan?');
   if (!id) return;
   if (v === 'batch') location.hash = `#/toplu?kitap=${encodeURIComponent(id)}`;

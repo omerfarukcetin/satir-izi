@@ -49,6 +49,8 @@ export function cover(book, size = 'md') {
     img.addEventListener('error', () => img.replaceWith(cover({ ...book, cover: '' }, size)), { once: true });
     return img;
   }
+  // Makale: kapak yerine sade bir belge simgesi
+  if (book?.type === 'makale') return el('div', { class: `cover cover-${size} cover-placeholder cover-article`, 'aria-hidden': 'true' }, icon('note', { size: ['xs', 'sm'].includes(size) ? 18 : 30 }));
   const initials = (book?.title || '?').trim().slice(0, 1).toLocaleUpperCase('tr');
   // Büyük boylarda kapaksız kitap: adı ve yazarıyla, kitaba özgü renkte sade bir kapak
   if (['tile', 'lg', 'shelf', 'now'].includes(size)) {
@@ -75,8 +77,8 @@ export function progressBar(book) {
     el('span', { class: 'muted small' }, `${p.read} / ${p.total} sayfa · %${p.pct}`));
 }
 
-export function statusChip(status) {
-  return el('span', { class: `chip status-${status}` }, statusLabel(status));
+export function statusChip(status, { article = false } = {}) {
+  return el('span', { class: `chip status-${status}` }, article ? ({ okunacak: 'Okunacak', okunuyor: 'Okunuyor', tamamlandi: 'Okundu', yarim: 'Yarım kaldı' })[status] || statusLabel(status) : statusLabel(status));
 }
 
 export function bookCard(book, highlightCount) {
@@ -96,7 +98,8 @@ export function bookCard(book, highlightCount) {
 export function highlightCard(h, { showBook = false, onEdit, open = false, quick = false } = {}) {
   const book = showBook ? bookById(h.bookId) : null;
   const meta = el('div', { class: 'hl-meta' },
-    el('span', { class: 'hl-page' }, h.page ? `Sayfa ${h.page}` : 'Sayfa yok'),
+    // Makale alıntısında sayfa yoksa rozet gösterilmez
+    h.page ? el('span', { class: 'hl-page' }, `Sayfa ${h.page}`) : bookById(h.bookId)?.type === 'makale' ? null : el('span', { class: 'hl-page' }, 'Sayfa yok'),
     ['diger', 'manuel', undefined, ''].includes(h.markType) ? null : el('span', { class: 'hl-mark' }, markLabel(h.markType)));
   // İşlemler: ⋯ menüsü (paylaş, kopyala, düzenle, analiz, sil). Alıntı sayfasında sık olanlar kartın altında simge satırı
   const doCopy = async () => {

@@ -1,6 +1,6 @@
 // Haftalık / aylık özet: dönem hesapları, cihazda hesaplanan bölümler ve eşitleme için doğrulama.
 // Özetler alıntı metni değil yalnızca kayıt kimliklerini saklar; metin her zaman kayıtlı alıntının kendisinden gösterilir.
-import { state, bookById } from './store.js';
+import { state, bookById, realBooks } from './store.js';
 import { inlineTags } from './links.js';
 
 const pad = n => String(n).padStart(2, '0');
@@ -92,8 +92,8 @@ export function computeLocal(p) {
   notes.forEach(n => bump(n.bookId, 'notes'));
   for (const [id, n] of pages) { if (!bookById(id)) continue; const e = per.get(id) || { id, quotes: 0, notes: 0, pages: 0 }; e.pages = n; per.set(id, e); }
   const books = [...per.values()].filter(b => bookById(b.id)).sort((a, b) => (b.quotes + b.notes) - (a.quotes + a.notes) || b.pages - a.pages);
-  const started = state.books.filter(b => b.startDate && b.startDate >= p.from && b.startDate < p.to).map(b => b.id);
-  const finished = state.books.filter(b => b.status === 'tamamlandi' && b.endDate && b.endDate >= p.from && b.endDate < p.to).map(b => b.id);
+  const started = realBooks().filter(b => b.startDate && b.startDate >= p.from && b.startDate < p.to).map(b => b.id);
+  const finished = realBooks().filter(b => b.status === 'tamamlandi' && b.endDate && b.endDate >= p.from && b.endDate < p.to).map(b => b.id);
   const tagMap = new Map();
   for (const x of [...highlights, ...notes]) for (const t of new Set(itemTags(x).map(s => s.trim()).filter(Boolean))) { const k = t.toLocaleLowerCase('tr'); const e = tagMap.get(k) || [t, 0]; e[1]++; tagMap.set(k, e); }
   const tags = [...tagMap.values()].sort((a, b) => b[1] - a[1]).slice(0, 8);
