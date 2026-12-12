@@ -591,7 +591,18 @@ export async function toAudioBuffer(input) {
   if (input instanceof Blob) { const ctx = new AudioContext(); try { return cleanVoice(await ctx.decodeAudioData(await input.arrayBuffer()), false); } finally { ctx.close(); } }
   const bin = atob(input.b64), n = bin.length >> 1, buf = ac.createBuffer(1, n, input.rate), ch = buf.getChannelData(0);
   for (let i = 0; i < n; i++) { let v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
-  return cleanVoice(buf, true);
+  return softenVoice(cleanVoice(buf, true));
+}
+/** Seslendirmedeki ince cızırtıyı yumuşatır: 8 kHz üstünü hafifçe keser (konuşma anlaşılırlığı korunur) */
+async function softenVoice(buf) {
+  try {
+    const O = window.OfflineAudioContext || window.webkitOfflineAudioContext, oc = new O(1, buf.length, buf.sampleRate);
+    const src = oc.createBufferSource(); src.buffer = buf;
+    const lp = oc.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(8000, buf.sampleRate / 2 - 500); lp.Q.value = 0.5;
+    const hp = oc.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 70; // uğultu ve tık sesleri
+    src.connect(hp); hp.connect(lp); lp.connect(oc.destination); src.start();
+    return await oc.startRendering();
+  } catch { return buf; }
 }
 /** Sesin sonunu temizler: konuşmadan sonra gelen kısa, kopuk ses parçacıklarını (seslendirme modelinin sondaki bozulmaları)
  *  ve uzun sessizliği keser; başta ve sonda yumuşak geçiş yapar (tık sesi olmasın) */
@@ -609,6 +620,11 @@ function cleanVoice(buf, dropBursts) {
   if (!seg.length) return buf;
   // 120 ms'den kısa boşlukla ayrılanlar aynı söz sayılır
   const m = [seg[0].slice()]; for (const s2 of seg.slice(1)) { const last = m[m.length - 1]; if ((s2[0] - last[1]) * 0.02 < 0.12) last[1] = s2[1]; else m.push(s2.slice()); }
+  // Sonda konuşmaya yapışık cızırtı: sıfır geçiş oranı çok yüksek (hışırtı) pencereler sondan geriye doğru atılır
+  if (dropBursts) { const zcr = w => { let z = 0; for (let i = w * win + 1, e = (w + 1) * win; i < e; i++) if ((d[i] >= 0) !== (d[i - 1] >= 0)) z++; return z / win; };
+    const last = m[m.length - 1]; let w = last[1] - 1, cut = 0;
+    while (w > last[0] && zcr(w) > 0.32) { w--; cut++; }
+    if (cut * 0.02 >= 0.2) last[1] = w + 1; }
   if (dropBursts) while (m.length > 1) { const L = m[m.length - 1], P = m[m.length - 2], len = (L[1] - L[0]) * 0.02, gap = (L[0] - P[1]) * 0.02;
     let mx = 0; for (let w = L[0]; w < L[1]; w++) mx = Math.max(mx, rms[w]);
     if ((len < 0.3 && gap > 0.35) || (len < 0.6 && gap > 0.8) || (mx < peak * 0.12 && gap > 0.3)) m.pop(); else break; }
