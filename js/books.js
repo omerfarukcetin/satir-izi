@@ -585,7 +585,7 @@ export function bookDetailView({ parts, params } = {}) {
   const notes = notesOf(book.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   // Künye: kapak, ad, yazar, durum ve ilerleme; ayrıntılar tek satırlık soluk bir yazıda
-  const detailLine = art ? [book.source, book.endDate && book.status === 'tamamlandi' ? `${formatDate(book.endDate)} okundu` : null].filter(Boolean).join(' · ')
+  const detailLine = art ? [book.source && !(safeUrl(book.url) && hostOf(book.url) === book.source) ? book.source : '', book.endDate && book.status === 'tamamlandi' ? `${formatDate(book.endDate)} okundu` : null].filter(Boolean).join(' · ')
     : [book.publisher, book.category, book.startDate ? `${formatDate(book.startDate)} başladı` : null, book.endDate ? `${formatDate(book.endDate)} bitti` : null].filter(Boolean).join(' · ');
   const editBook = async () => { if (await (art ? openArticleForm(book) : openBookForm(book))) { toast(art ? 'Makale güncellendi.' : 'Kitap güncellendi.'); refresh(); } };
   const link = art && safeUrl(book.url) ? el('a', { class: 'art-link', href: safeUrl(book.url), target: '_blank', rel: 'noopener noreferrer' }, icon('link', { size: 16 }), el('span', {}, hostOf(book.url) || 'Bağlantıyı aç')) : null;

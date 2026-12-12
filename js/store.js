@@ -42,7 +42,7 @@ const changed = () => db.notifyLocalChange();
 export async function saveBook(input) {
   const existing = input.id ? bookById(input.id) : null;
   const book = db.makeBook({ ...existing, ...input, r10: true, createdAt: existing?.createdAt, updatedAt: nowISO() });
-  if (!book.title || !book.author) throw new Error('Kitap adı ve yazar zorunludur.');
+  if (!book.title || (!book.author && book.type !== 'makale')) throw new Error(book.type === 'makale' ? 'Makale başlığı zorunludur.' : 'Kitap adı ve yazar zorunludur.');
   await db.put('books', book);
   upsert(state.books, book);
   changed();

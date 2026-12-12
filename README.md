@@ -275,6 +275,12 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.59.3 — sade alıntı kartı
+
+- Üst satırında gösterilecek bilgi olmayan alıntı kartında (ör. makale sayfasındaki sayfasız alıntılar) yıldız ve ⋯ ayrı bir satır kaplamaz; sağ üst köşeye yaslanır, metin hemen başlar.
+- Yazarı olmayan makale kaydedilebiliyor (yalnızca kitapta yazar zorunlu).
+- Makale sayfasında site adı bağlantıyla aynıysa iki kez yazılmaz.
+
 ### 3.59.2 — videolar Instagram'a gidiyor
 
 - Telefon tarayıcısının kaydettiği MP4 parçalı yazılıyor (`moov` içinde süre 0, örnekler `moof`/`mdat` parçalarında): galeri “0 sn” gösteriyor, Instagram “medyaya erişilemiyor” diyordu. Kayıt bitince video `js/mp4fix.js` ile tek parçalı, süresi yazılı sıradan MP4’e çevrilir (`moov` önde). Görüntü ve ses yeniden kodlanmaz; zaman damgaları aynı kalır. Bir hata olursa video olduğu gibi kullanılır.
