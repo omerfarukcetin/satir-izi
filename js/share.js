@@ -588,10 +588,38 @@ export function playCard(canvas, full, style, audio = null, { once = false, onEn
 /** Seslendirme: base64 PCM ya da kayıt dosyası → AudioBuffer */
 export async function toAudioBuffer(input) {
   const ac = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 24000);
-  if (input instanceof Blob) { const ctx = new AudioContext(); try { return await ctx.decodeAudioData(await input.arrayBuffer()); } finally { ctx.close(); } }
+  if (input instanceof Blob) { const ctx = new AudioContext(); try { return cleanVoice(await ctx.decodeAudioData(await input.arrayBuffer()), false); } finally { ctx.close(); } }
   const bin = atob(input.b64), n = bin.length >> 1, buf = ac.createBuffer(1, n, input.rate), ch = buf.getChannelData(0);
   for (let i = 0; i < n; i++) { let v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
-  return buf;
+  return cleanVoice(buf, true);
+}
+/** Sesin sonunu temizler: konuşmadan sonra gelen kısa, kopuk ses parçacıklarını (seslendirme modelinin sondaki bozulmaları)
+ *  ve uzun sessizliği keser; başta ve sonda yumuşak geçiş yapar (tık sesi olmasın) */
+function cleanVoice(buf, dropBursts) {
+  const sr = buf.sampleRate, d = buf.getChannelData(0), win = Math.round(sr * 0.02), nW = Math.floor(d.length / win);
+  if (nW < 10) return buf;
+  const rms = new Float32Array(nW); let peak = 0;
+  for (let w = 0; w < nW; w++) { let sum = 0; for (let i = w * win, e = i + win; i < e; i++) sum += d[i] * d[i]; rms[w] = Math.sqrt(sum / win); if (rms[w] > peak) peak = rms[w]; }
+  if (!peak) return buf;
+  const th = Math.max(0.008, peak * 0.06), on = w => rms[w] > th;
+  // konuşma bölümleri
+  const seg = []; let st = -1;
+  for (let w = 0; w < nW; w++) { if (on(w) && st < 0) st = w; if (!on(w) && st >= 0) { seg.push([st, w]); st = -1; } }
+  if (st >= 0) seg.push([st, nW]);
+  if (!seg.length) return buf;
+  // 120 ms'den kısa boşlukla ayrılanlar aynı söz sayılır
+  const m = [seg[0].slice()]; for (const s2 of seg.slice(1)) { const last = m[m.length - 1]; if ((s2[0] - last[1]) * 0.02 < 0.12) last[1] = s2[1]; else m.push(s2.slice()); }
+  if (dropBursts) while (m.length > 1) { const L = m[m.length - 1], P = m[m.length - 2], len = (L[1] - L[0]) * 0.02, gap = (L[0] - P[1]) * 0.02;
+    let mx = 0; for (let w = L[0]; w < L[1]; w++) mx = Math.max(mx, rms[w]);
+    if ((len < 0.3 && gap > 0.35) || (len < 0.6 && gap > 0.8) || (mx < peak * 0.12 && gap > 0.3)) m.pop(); else break; }
+  const endS = Math.min(d.length, (m[m.length - 1][1] * win) + Math.round(sr * 0.35)), startS = Math.max(0, m[0][0] * win - Math.round(sr * 0.05));
+  const len = endS - startS; if (len < sr * 0.2) return buf;
+  const out = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, sr).createBuffer(1, len, sr), o = out.getChannelData(0);
+  o.set(d.subarray(startS, endS));
+  const fi = Math.min(len, Math.round(sr * 0.01)), fo = Math.min(len, Math.round(sr * 0.12));
+  for (let i = 0; i < fi; i++) o[i] *= i / fi;
+  for (let i = 0; i < fo; i++) o[len - 1 - i] *= i / fo;
+  return out;
 }
 /** Hareketli kartı gerçek zamanda çizip video olarak kaydeder */
 export function recordCard(full, style, onProgress, audio = null, signal = null) {
@@ -884,7 +912,7 @@ export function openShareDialog(h, { voice = false } = {}) {
   const dlBtn = canShareFiles ? button('İndir', { icon: 'download', onClick: async () => { if (working || needCreate()) return; working = true; shareBtn.disabled = true; updBtns(); try { const { blob, name } = await output(); download(name, blob); toast(st.motion !== 'yok' ? 'Video indirildi.' : 'Kart indirildi.'); } catch (e) { toast('İndirilemedi: ' + (e.message || e), { type: 'error' }); } finally { working = false; shareBtn.disabled = false; updBtns(); } } }) : null;
   // ---- Seslendirme: yapay zekâ sesi ya da kendi sesin
   const voiceInfo = el('span', { class: 'muted small' });
-  const ttsText = () => vs.withTitle && (book.title || book.author) ? `${h.text}\n\n${[book.author, book.title].filter(Boolean).join(', ')}.` : h.text;
+  const ttsText = () => { const t = h.text.trim().replace(/\s+/g, ' '), end = /[.!?…"”»]$/.test(t) ? t : t + '.'; return vs.withTitle && (book.title || book.author) ? `${end} ${[book.author, book.title].filter(Boolean).join(', ')}.` : end; };
   const setBuf = (buf, key, label) => { voiceBuf = buf; voiceKey = key; voiceInfo.textContent = buf ? `${label} hazır (${Math.round(buf.duration)} sn).` : ''; listenBtn.hidden = !buf; render(); };
   const voiceErr = e => { const m = (e?.message || String(e)), hint = e?.hint || ''; voiceInfo.replaceChildren(el('span', { class: 'voice-err' }, m, hint ? el('small', {}, hint) : null)); toast(m, { type: 'error' }); };
   const curKey = () => [h.id, vs.voice, vs.style, vs.speed, ttsText()].join('|');
