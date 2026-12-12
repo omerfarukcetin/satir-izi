@@ -1,4 +1,5 @@
 // Kitap story görseli (1080×1920): "Sıradaki kitap…" gibi bir başlık ve estetik duran kapak
+import { fixRecordedVideo } from './mp4fix.js';
 import { el, toast, download, slugify } from './utils.js';
 import { button } from './ui.js';
 import { highlightsOf, state } from './store.js';
@@ -664,7 +665,7 @@ export function recordVideo(L, onProgress) {
     const c = layer(), x = c.getContext('2d'), tmp = layer(); frame(x, L, 0, tmp);
     const stream = c.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 }), parts = [];
     rec.ondataavailable = e => e.data.size && parts.push(e.data);
-    rec.onstop = () => { stream.getTracks().forEach(tr => tr.stop()); resolve(new Blob(parts, { type: type.split(';')[0] })); };
+    rec.onstop = () => { stream.getTracks().forEach(tr => tr.stop()); resolve(fixRecordedVideo(new Blob(parts, { type: type.split(';')[0] }))); };
     rec.onerror = e => reject(e.error || new Error('Kayıt yapılamadı.'));
     rec.start(250); const t0 = performance.now(), total = ANIM_SECONDS + 0.3;
     const loop = now => { const t = (now - t0) / 1000; frame(x, L, Math.min(t, ANIM_SECONDS), tmp); onProgress?.(Math.min(1, t / total)); if (t < total) requestAnimationFrame(loop); else rec.stop(); };

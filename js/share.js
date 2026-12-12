@@ -1,6 +1,7 @@
 // Alıntı kartı: alıntıyı kitap adı ve yazarla birlikte paylaşılabilir bir görsele çevirir (canvas, çevrimdışı çalışır).
 // Seçenekler: biçim, düzen, renk paleti, arka plan türü (degrade/düz/desen/kitap kapağı/kendi fotoğrafın), özel renkler,
 // yazı tipi, yazı boyutu, hizalama (sola/ortaya/sağa/iki yana) ve kartta görünecek bilgiler.
+import { fixRecordedVideo } from './mp4fix.js';
 import { el, toast, download, slugify, appName } from './utils.js';
 import { icon } from './icons.js';
 import { bookById } from './store.js';
@@ -694,7 +695,7 @@ export function recordCard(full, style, onProgress, audio = null, signal = null)
     rec.onstop = () => { stream.getTracks().forEach(tr => tr.stop()); vs.getTracks().forEach(tr => tr.stop()); ac?.close(); document.removeEventListener('visibilitychange', onVis); signal?.removeEventListener('abort', onAbort);
       if (aborted) return reject(Object.assign(new Error('İptal edildi.'), { name: 'AbortError' }));
       if (stalled) return reject(Object.assign(new Error('Kayıt sırasında görüntü takıldı.'), { name: 'Stalled' }));
-      resolve(new Blob(parts, { type: type.split(';')[0] })); };
+      resolve(fixRecordedVideo(new Blob(parts, { type: type.split(';')[0] }))); };
     rec.onerror = e => reject(e.error || new Error('Kayıt yapılamadı.'));
     rec.start(250); if (src) src.start(ac.currentTime + plan.lead); const t0 = performance.now(), total = plan.total + 0.2;
     const loop = now => { if (rec.state === 'inactive') return;

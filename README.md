@@ -275,6 +275,11 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.59.2 — videolar Instagram'a gidiyor
+
+- Telefon tarayıcısının kaydettiği MP4 parçalı yazılıyor (`moov` içinde süre 0, örnekler `moof`/`mdat` parçalarında): galeri “0 sn” gösteriyor, Instagram “medyaya erişilemiyor” diyordu. Kayıt bitince video `js/mp4fix.js` ile tek parçalı, süresi yazılı sıradan MP4’e çevrilir (`moov` önde). Görüntü ve ses yeniden kodlanmaz; zaman damgaları aynı kalır. Bir hata olursa video olduğu gibi kullanılır.
+- Alıntı kartı videosu ve kitap story videosu için geçerli.
+
 ### 3.59.1 — seslendirmenin sonundaki patlama
 
 - Yapay zekâ seslendirmesi bazen sona yüksek, kırpılmış bir gürültü ekliyordu (videonun son saniyesinde “cızırt”). Sesin son 0,8 saniyesinde konuşmanın olağan seviyesini belirgin aşan ya da kırpılan bölüm, ayrıca sessizlikle bitmeyen (son 160 ms’si hâlâ yüksek) seslerin sondaki parçası atılır; sondaki boşluk payı atılan parçaya taşmaz.
