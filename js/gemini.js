@@ -871,24 +871,49 @@ export const TTS_STYLES = [
   { id: 'hikaye', label: 'Hikâye anlatır gibi', p: 'sıcak bir hikâye anlatıcısı gibi, dinleyeni içine çeken bir sesle' },
   { id: 'fisilti', label: 'Fısıltıya yakın', p: 'yumuşak, alçak ve fısıltıya yakın bir sesle, gece okur gibi' },
 ];
-const TTS_MODELS = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
+const TTS_FALLBACK = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'];
 const ttsCache = new Map();
+let ttsModels = null;
+/** Anahtarın erişebildiği seslendirme modelleri (adında "tts" geçenler); çalışan model hatırlanır */
+async function ttsModelList(signal) {
+  if (ttsModels) return ttsModels;
+  let found = [];
+  try {
+    const data = await call('models?pageSize=1000', { signal });
+    found = (data?.models || []).filter(m => /tts/i.test(m.name) && (m.supportedGenerationMethods || ['generateContent']).includes('generateContent')).map(m => m.name.replace(/^models\//, ''));
+    const ver = n => parseFloat((/(\d+(?:\.\d+)?)/.exec(n) || [0, 0])[1]);
+    found.sort((x, y) => (/flash/.test(y) - /flash/.test(x)) || ver(y) - ver(x) || (/preview/.test(x) - /preview/.test(y)));
+  } catch { /* liste alınamazsa bilinen adlar denenir */ }
+  let saved = ''; try { saved = localStorage.getItem('satir-izi-tts-model') || ''; } catch { /* */ }
+  ttsModels = [...new Set([saved, ...found, ...TTS_FALLBACK].filter(Boolean))];
+  return ttsModels;
+}
 export async function speakText({ text, voice = 'Sulafat', style = 'sakin', speed = 'normal', signal }) {
   const key = [voice, style, speed, text].join('|'); if (ttsCache.has(key)) return ttsCache.get(key);
   const how = (TTS_STYLES.find(x => x.id === style) || TTS_STYLES[0]).p + (speed === 'yavas' ? ', normalden daha yavaş' : speed === 'hizli' ? ', biraz daha hızlı' : '');
   const prompt = `Aşağıdaki metni Türkçe, ${how} oku. Yalnızca metni oku, başka bir şey söyleme:\n\n${text}`;
+  // İki istek biçimi: yaygın olan (prebuiltVoiceConfig) ve yeni modellerin biçimi (voice + speech_metadata)
+  const bodies = [
+    { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } },
+    { contents: [{ role: 'user', parts: [{ text, speech_metadata: { style: `Türkçe, ${how}` } }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { voice } } } },
+  ];
   let lastErr;
-  for (const model of TTS_MODELS) {
-    try {
-      const data = await call(`models/${model}:generateContent`, { method: 'POST', signal, body: {
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
-      } });
-      const part = (data?.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
-      if (!part) throw new GeminiError('empty', 'Ses oluşturulamadı.', 'Biraz sonra tekrar deneyin.');
-      const rate = +(/rate=(\d+)/.exec(part.inlineData.mimeType || '')?.[1] || 24000);
-      const out = { b64: part.inlineData.data, rate }; ttsCache.set(key, out); return out;
-    } catch (e) { lastErr = e; if (!(e instanceof GeminiError) || !['not_found', 'bad_request', 'model'].some(c => (e.code || '').includes(c))) throw e; }
+  for (const model of await ttsModelList(signal)) {
+    for (const body of bodies) {
+      try {
+        const data = await call(`models/${model}:generateContent`, { method: 'POST', signal, body });
+        const part = (data?.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
+        if (!part) throw new GeminiError('empty', 'Model ses döndürmedi.');
+        const rate = +(/rate=(\d+)/.exec(part.inlineData.mimeType || '')?.[1] || 24000);
+        try { localStorage.setItem('satir-izi-tts-model', model); } catch { /* */ }
+        const out = { b64: part.inlineData.data, rate }; ttsCache.set(key, out); return out;
+      } catch (e) {
+        lastErr = e;
+        if (!(e instanceof GeminiError) || !['not_found', 'bad_request', 'model', 'empty', 'schema'].some(c => (e.code || '').includes(c))) throw e;
+        if ((e.code || '').includes('not_found')) break; // bu model yok: diğer biçimi denemeye gerek yok
+      }
+    }
   }
-  throw lastErr || new GeminiError('empty', 'Seslendirme modeli bulunamadı.');
+  try { localStorage.removeItem('satir-izi-tts-model'); } catch { /* */ }
+  throw new GeminiError(lastErr?.code || 'empty', 'Seslendirme yapılamadı: ' + (lastErr?.message || 'uygun model bulunamadı.'), lastErr?.hint || 'Anahtarının seslendirme (TTS) modellerine erişimi olmayabilir. Google AI Studio’da bir “tts” modelini deneyip çalıştığını kontrol et.');
 }

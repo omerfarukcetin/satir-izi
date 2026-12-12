@@ -579,11 +579,11 @@ export function cardVideoType(audio = false) {
 /** Önizlemede döngüyle oynatır; durdurma fonksiyonu döner */
 export function playCard(canvas, full, style, audio = null, { once = false, onEnd, mute = false } = {}) {
   const R = full._anim, plan = animPlan(R, style, audio?.duration || 0), x = canvas.getContext('2d'); let stop = false, t0 = performance.now(), src = null, ac = null;
-  if (audio && !mute) { ac = new (window.AudioContext || window.webkitAudioContext)(); src = ac.createBufferSource(); src.buffer = audio; src.connect(ac.destination); src.start(ac.currentTime + plan.lead); }
+  if (audio && !mute) { ac = audioCtx(); src = ac.createBufferSource(); src.buffer = audio; src.connect(ac.destination); src.start(ac.currentTime + plan.lead); }
   const loop = now => { if (stop) return; let t = (now - t0) / 1000;
-    if (t > plan.total + 0.6) { if (once) { animFrame(x, full, R, plan, plan.total); stop = true; ac?.close(); onEnd?.(); return; } t0 = now; t = 0; }
+    if (t > plan.total + 0.6) { if (once) { animFrame(x, full, R, plan, plan.total); stop = true; onEnd?.(); return; } t0 = now; t = 0; }
     animFrame(x, full, R, plan, Math.min(t, plan.total)); requestAnimationFrame(loop); };
-  requestAnimationFrame(loop); return () => { stop = true; try { src?.stop(); } catch { /* */ } ac?.close(); };
+  requestAnimationFrame(loop); return () => { stop = true; try { src?.stop(); } catch { /* */ } };
 }
 /** Seslendirme: base64 PCM ya da kayıt dosyası → AudioBuffer */
 export async function toAudioBuffer(input) {
@@ -601,7 +601,7 @@ export function recordCard(full, style, onProgress, audio = null, signal = null)
     const R = full._anim, plan = animPlan(R, style, audio?.duration || 0), c = document.createElement('canvas'); c.width = full.width; c.height = full.height;
     const x = c.getContext('2d'); animFrame(x, full, R, plan, 0);
     const vs = c.captureStream(30); let ac = null, src = null, stream = vs;
-    if (audio) { ac = new AudioContext(); const dest = ac.createMediaStreamDestination(); src = ac.createBufferSource(); src.buffer = audio; src.connect(dest); stream = new MediaStream([...vs.getVideoTracks(), ...dest.stream.getAudioTracks()]); }
+    if (audio) { ac = new AudioContext(); ac.resume().catch(() => {}); const dest = ac.createMediaStreamDestination(); src = ac.createBufferSource(); src.buffer = audio; src.connect(dest); stream = new MediaStream([...vs.getVideoTracks(), ...dest.stream.getAudioTracks()]); }
     const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000, ...(audio ? { audioBitsPerSecond: 128_000 } : {}) }), parts = [];
     rec.ondataavailable = e => e.data.size && parts.push(e.data);
     let stalled = false, aborted = false, last = 0;
@@ -629,6 +629,9 @@ function savePrefs(o) {
   try { const { photo, ...rest } = o; localStorage.setItem(PREF_KEY, JSON.stringify({ ...rest, bg: rest.bg === 'foto' ? 'renk' : rest.bg })); } catch { /* özel pencerede yazılamayabilir */ }
 }
 
+// Telefonlarda ses yalnızca dokunuş anında açılan ses bağlamıyla çalar: dokunur dokunmaz açılır, sonra kullanılır
+let AC = null;
+export function audioCtx() { if (!AC || AC.state === 'closed') AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume().catch(() => {}); return AC; }
 // ---- Arka planda seslendirme: pencere kapansa da sürer, biten ses saklanır ve haber verilir
 const VJOBS = new Map(); // anahtar → { state: 'busy' | 'done' | 'error', promise }
 let voiceView = null; // açık pencere: { key(), apply(key, pcm) }
@@ -825,6 +828,7 @@ export function openShareDialog(h, { voice = false } = {}) {
     const run = (tries) => recordCard(current, st.motion, q => { my.p = q; if (prep === my) updBtns(); }, vs.mode !== 'yok' ? voiceBuf : null, my.ctrl.signal)
       .catch(e => { if (e?.name === 'Stalled' && tries > 0 && !closed && prep === my) return waitVisible().then(() => { my.p = 0; return run(tries - 1); }); throw e; });
     my.promise = run(3).then(b => { my.blob = b; if (prep === my) updBtns(); return b; }, e => { if (prep === my) prep = null; updBtns(); throw e; });
+    my.promise.catch(() => {}); // arka plandaki kayıt iptal edilirse sessizce biter
     prep = my; updBtns(); return my;
   };
   const waitVisible = () => new Promise(r => { if (!document.hidden) return setTimeout(r, 300); const f = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', f); setTimeout(r, 400); } }; document.addEventListener('visibilitychange', f); });
@@ -869,12 +873,13 @@ export function openShareDialog(h, { voice = false } = {}) {
   const voiceInfo = el('span', { class: 'muted small' });
   const ttsText = () => vs.withTitle && (book.title || book.author) ? `${h.text}\n\n${[book.author, book.title].filter(Boolean).join(', ')}.` : h.text;
   const setBuf = (buf, key, label) => { voiceBuf = buf; voiceKey = key; voiceInfo.textContent = buf ? `${label} hazır (${Math.round(buf.duration)} sn).` : ''; listenBtn.hidden = !buf; render(); };
+  const voiceErr = e => { const m = (e?.message || String(e)), hint = e?.hint || ''; voiceInfo.replaceChildren(el('span', { class: 'voice-err' }, m, hint ? el('small', {}, hint) : null)); toast(m, { type: 'error' }); };
   const curKey = () => [h.id, vs.voice, vs.style, vs.speed, ttsText()].join('|');
   let closed = false;
   const waitJob = async (job, key) => {
     genBtn.disabled = true; voiceInfo.textContent = 'Ses oluşturuluyor… Bu ekranı kapatıp gezinebilirsin; hazır olunca haber vereceğim.';
     try { const pcm = await job.promise; if (!closed && curKey() === key && voiceKey !== key) setBuf(await toAudioBuffer(pcm), key, 'Ses'); }
-    catch (e) { if (!closed && curKey() === key) { voiceInfo.textContent = ''; toast('Ses oluşturulamadı: ' + (e.message || e) + (e.hint ? ' ' + e.hint : ''), { type: 'error' }); } }
+    catch (e) { if (!closed && curKey() === key) voiceErr(e); }
     finally { if (!closed) genBtn.disabled = false; }
   };
   /** Bu ayarlarla daha önce oluşturulmuş ya da oluşmakta olan ses varsa onu kullanır */
@@ -915,14 +920,16 @@ export function openShareDialog(h, { voice = false } = {}) {
   let sampleSrc = null, playingId = '';
   const stopSample = () => { try { sampleSrc?.stop(); } catch { /* */ } sampleSrc = null; playingId = ''; voiceList.querySelectorAll('.vplay').forEach(b => b.classList.remove('on')); };
   const playSample = async (v, btn) => {
+    audioCtx(); // dokunuş anında sesi aç
     if (playingId === v) return stopSample();
     stopSample(); let pcm = await sGet(v);
     if (!pcm) { if (!hasApiKey()) return toast('Örnekler için Ayarlar’dan Gemini API anahtarını gir.', { type: 'error' });
       btn.classList.add('busy'); try { pcm = await speakText({ text: SAMPLE, voice: v, style: vs.style, speed: vs.speed }); await sPut(v, pcm); }
-      catch (e) { btn.classList.remove('busy'); return toast('Örnek oluşturulamadı: ' + (e.message || e) + (e.hint ? ' ' + e.hint : ''), { type: 'error' }); }
+      catch (e) { btn.classList.remove('busy'); voiceErr(e); return; }
       btn.classList.remove('busy'); btn.closest('.vitem')?.classList.add('ready'); }
-    const buf = await toAudioBuffer(pcm), ac = new AudioContext(); sampleSrc = ac.createBufferSource(); sampleSrc.buffer = buf; sampleSrc.connect(ac.destination);
-    playingId = v; btn.classList.add('on'); sampleSrc.onended = () => { ac.close(); if (playingId === v) stopSample(); }; sampleSrc.start();
+    const ac = audioCtx(); await ac.resume().catch(() => {});
+    const buf = await toAudioBuffer(pcm); sampleSrc = ac.createBufferSource(); sampleSrc.buffer = buf; sampleSrc.connect(ac.destination);
+    playingId = v; btn.classList.add('on'); sampleSrc.onended = () => { if (playingId === v) stopSample(); }; sampleSrc.start();
   };
   const voiceList = el('div', { class: 'vlist', role: 'radiogroup', 'aria-label': 'Ses' });
   const drawVoices = async () => {

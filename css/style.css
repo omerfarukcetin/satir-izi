@@ -1505,3 +1505,5 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 
 .btn-progress{background:linear-gradient(90deg,rgba(255,255,255,.28) var(--p,0%),transparent var(--p,0%)),var(--accent,#c8901a)!important;font-variant-numeric:tabular-nums}
 .share-dialog .story-status{position:sticky;bottom:64px;z-index:2;background:var(--surface,#fff);padding:6px 10px;border-radius:10px;margin:6px 0}
+
+.voice-err{display:flex;flex-direction:column;gap:2px;color:#c2533b;font-weight:600}.voice-err small{color:var(--muted,#888);font-weight:500}
