@@ -641,9 +641,11 @@ async function vStoreGet(key) { try { const c = await caches.open('satir-izi-ses
 async function vStorePut(key, pcm) { try { const c = await caches.open('satir-izi-sesler-2'); await c.put(vPath(key), new Response(JSON.stringify(pcm), { headers: { 'Content-Type': 'application/json' } })); } catch { /* */ } }
 function startVoiceJob(key, req, h, title) {
   const old = VJOBS.get(key); if (old && old.state !== 'error') return old;
-  const job = { state: 'busy' };
+  let msPer = 45; try { msPer = +localStorage.getItem('satir-izi-tts-mspc') || 45; } catch { /* */ }
+  const job = { state: 'busy', started: Date.now(), expect: Math.max(4000, 2500 + req.text.length * msPer) };
   job.promise = speakText(req).then(async pcm => {
-    job.state = 'done'; await vStorePut(key, pcm);
+    job.state = 'done'; try { localStorage.setItem('satir-izi-tts-mspc', String(Math.round(Math.max(10, (Date.now() - job.started - 2500) / Math.max(1, req.text.length))))); } catch { /* */ }
+    await vStorePut(key, pcm);
     const here = voiceView && voiceView.key() === key;
     if (here) voiceView.apply(key, pcm);
     else {
@@ -832,14 +834,19 @@ export function openShareDialog(h, { voice = false } = {}) {
     prep = my; updBtns(); return my;
   };
   const waitVisible = () => new Promise(r => { if (!document.hidden) return setTimeout(r, 300); const f = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', f); setTimeout(r, 400); } }; document.addEventListener('visibilitychange', f); });
-  const schedulePrep = () => { clearTimeout(prepT); if (st.motion === 'yok') { prep = null; return; } prepT = setTimeout(startPrep, 1200); };
-  const baseLabel = () => canShareFiles ? (st.motion !== 'yok' ? 'Videoyu paylaş' : 'Paylaş') : (st.motion !== 'yok' ? 'Video indir' : 'PNG indir');
+  const schedulePrep = () => { clearTimeout(prepT); if (prep && !prepFresh()) { prep.ctrl.abort(); prep = null; } updBtns(); }; // ayar değişince eski video geçersiz; yenisi 'Videoyu oluştur' ile
+  const videoReady = () => st.motion !== 'yok' && prepFresh() && !!prep.blob;
+  const needCreate = () => st.motion !== 'yok' && !videoReady();
+  const baseLabel = () => needCreate() ? 'Videoyu oluştur' : canShareFiles ? (st.motion !== 'yok' ? 'Videoyu paylaş' : 'Paylaş') : (st.motion !== 'yok' ? 'Video indir' : 'PNG indir');
   const updBtns = () => {
     if (!shareBtn) return;
     const busy = st.motion !== 'yok' && prepFresh() && !prep.blob, pct = busy ? Math.round(prep.p * 100) : 0;
-    shareBtn.lastChild.textContent = busy && working ? `Hazırlanıyor %${pct}` : baseLabel();
-    shareBtn.classList.toggle('btn-progress', busy && working); shareBtn.style.setProperty('--p', pct + '%');
-    status.hidden = st.motion === 'yok' || !prepFresh(); status.textContent = !prepFresh() ? '' : prep.blob ? '✓ Video hazır, hemen paylaşabilirsin.' : `Video hazırlanıyor… %${pct} · Bu sırada ekranı kapatma ya da başka uygulamaya geçme.`;
+    shareBtn.lastChild.textContent = busy ? `Video oluşuyor %${pct}` : baseLabel();
+    shareBtn.classList.toggle('btn-progress', busy); shareBtn.style.setProperty('--p', pct + '%'); shareBtn.disabled = busy || working;
+    if (dlBtn) { dlBtn.hidden = needCreate(); }
+    const waitVoice = st.motion !== 'yok' && vs.mode !== 'yok' && !voiceBuf;
+    status.hidden = st.motion === 'yok'; status.textContent = busy ? `Video oluşuyor… %${pct} · Bu sırada ekranı kapatma ya da başka uygulamaya geçme.`
+      : videoReady() ? '✓ Video hazır, paylaşabilir ya da indirebilirsin.' : waitVoice ? 'Önce sesi oluştur, sonra “Videoyu oluştur”a bas.' : 'Ayarlar tamamsa “Videoyu oluştur”a bas.';
   };
   const output = async () => { // hareket seçiliyse video, değilse PNG
     if (st.motion !== 'yok' && current?._anim) { clearTimeout(prepT); const pj = startPrep(); updBtns(); const blob = pj.blob || await pj.promise; return { blob, name: vName(blob) }; }
@@ -849,10 +856,16 @@ export function openShareDialog(h, { voice = false } = {}) {
   let working = false;
   const shareFile = async (file) => navigator.share({ files: [file], title: book.title || 'Alıntı', text: `“${h.text.slice(0, 200)}${h.text.length > 200 ? '…' : ''}” — ${book.author || ''}, ${book.title || ''}` });
   const shareBtn = button(canShareFiles ? 'Paylaş' : 'PNG indir', { variant: 'primary', icon: canShareFiles ? 'share' : 'download', onClick: async () => {
-    if (working) return; working = true; shareBtn.disabled = true; updBtns();
+    if (working) return;
+    if (needCreate()) { // önce video oluşturulur; bitince düğme "Videoyu paylaş" olur
+      if (vs.mode !== 'yok' && !voiceBuf) return toast('Önce sesi oluştur ya da sesi “Sessiz” yap.', { type: 'error' });
+      const pj = startPrep(); if (!pj) return; pj.promise.then(() => toast('Video hazır.'), e => { if (e?.name !== 'AbortError') toast('Video oluşturulamadı: ' + (e.message || e), { type: 'error' }); });
+      return;
+    }
+    working = true; shareBtn.disabled = true; updBtns();
     let file = null;
     try {
-      const waited = st.motion !== 'yok' && !(prepFresh() && prep.blob);
+      const waited = false;
       const { blob, name } = await output();
       file = new File([blob], name, { type: blob.type });
       if (canShareFiles && navigator.canShare({ files: [file] })) {
@@ -868,7 +881,7 @@ export function openShareDialog(h, { voice = false } = {}) {
     }
     finally { working = false; shareBtn.disabled = false; updBtns(); }
   } });
-  const dlBtn = canShareFiles ? button('İndir', { icon: 'download', onClick: async () => { if (working) return; working = true; shareBtn.disabled = true; updBtns(); try { const { blob, name } = await output(); download(name, blob); toast(st.motion !== 'yok' ? 'Video indirildi.' : 'Kart indirildi.'); } catch (e) { toast('İndirilemedi: ' + (e.message || e), { type: 'error' }); } finally { working = false; shareBtn.disabled = false; updBtns(); } } }) : null;
+  const dlBtn = canShareFiles ? button('İndir', { icon: 'download', onClick: async () => { if (working || needCreate()) return; working = true; shareBtn.disabled = true; updBtns(); try { const { blob, name } = await output(); download(name, blob); toast(st.motion !== 'yok' ? 'Video indirildi.' : 'Kart indirildi.'); } catch (e) { toast('İndirilemedi: ' + (e.message || e), { type: 'error' }); } finally { working = false; shareBtn.disabled = false; updBtns(); } } }) : null;
   // ---- Seslendirme: yapay zekâ sesi ya da kendi sesin
   const voiceInfo = el('span', { class: 'muted small' });
   const ttsText = () => vs.withTitle && (book.title || book.author) ? `${h.text}\n\n${[book.author, book.title].filter(Boolean).join(', ')}.` : h.text;
@@ -877,7 +890,11 @@ export function openShareDialog(h, { voice = false } = {}) {
   const curKey = () => [h.id, vs.voice, vs.style, vs.speed, ttsText()].join('|');
   let closed = false;
   const waitJob = async (job, key) => {
-    genBtn.disabled = true; voiceInfo.textContent = 'Ses oluşturuluyor… Bu ekranı kapatıp gezinebilirsin; hazır olunca haber vereceğim.';
+    genBtn.disabled = true;
+    // Ses servisi ilerleme bildirmez: önceki işlerin hızından tahmini yüzde (bitince %100)
+    const tick = () => { if (closed || job.state !== 'busy') return; const p = Math.min(95, Math.round((Date.now() - job.started) / job.expect * 100));
+      voiceInfo.replaceChildren(el('span', { class: 'vprog' }, el('i', { style: `width:${p}%` })), ` Ses oluşturuluyor… %${p} · Bu ekranı kapatıp gezinebilirsin, hazır olunca haber vereceğim.`); setTimeout(tick, 250); };
+    tick();
     try { const pcm = await job.promise; if (!closed && curKey() === key && voiceKey !== key) setBuf(await toAudioBuffer(pcm), key, 'Ses'); }
     catch (e) { if (!closed && curKey() === key) voiceErr(e); }
     finally { if (!closed) genBtn.disabled = false; }

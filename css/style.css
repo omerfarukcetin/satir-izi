@@ -1507,3 +1507,5 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .share-dialog .story-status{position:sticky;bottom:64px;z-index:2;background:var(--surface,#fff);padding:6px 10px;border-radius:10px;margin:6px 0}
 
 .voice-err{display:flex;flex-direction:column;gap:2px;color:#c2533b;font-weight:600}.voice-err small{color:var(--muted,#888);font-weight:500}
+
+.vprog{display:inline-block;vertical-align:middle;width:70px;height:6px;border-radius:3px;background:var(--line,#ddd);overflow:hidden;margin-right:6px}.vprog i{display:block;height:100%;background:var(--accent,#c8901a);transition:width .25s}
