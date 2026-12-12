@@ -45,6 +45,8 @@ export const FONTS = [
   { id: 'serif', label: 'Klasik', css: (w, s) => SERIF(w, s) },
   { id: 'italic', label: 'İtalik', css: (w, s) => SERIF(w, s, true) },
 ];
+// Hareketli kart: video olarak paylaşılır
+export const MOTIONS = [{ id: 'yok', label: 'Görsel' }, { id: 'satir', label: 'Satır satır' }, { id: 'daktilo', label: 'Daktilo' }, { id: 'yavas', label: 'Yavaş belirme' }];
 export const SIZES = [{ id: 's', label: 'Küçük', k: 0.82 }, { id: 'm', label: 'Orta', k: 1 }, { id: 'l', label: 'Büyük', k: 1.2 }];
 // Kapak köşesi: genişliğe oranla yarıçap
 export const CORNERS = [{ id: 'keskin', label: 'Keskin', k: 0.008 }, { id: 'hafif', label: 'Hafif', k: 0.025 }, { id: 'yuvarlak', label: 'Yuvarlak', k: 0.06 }];
@@ -63,6 +65,7 @@ const presetFor = (p, hasCover) => ({ ...p.o, ...(hasCover ? {} : { layout: p.o.
 
 export const DEFAULTS = {
   format: 'post', layout: 'kapak', theme: 'kagit', bg: 'desen', align: 'center', font: 'serif', size: 'm', corner: 'hafif',
+  motion: 'yok',
   custom: null, // { bg: '#rrggbb', ink: '#rrggbb' | null } — seçilirse paletin yerine geçer
   show: { title: true, author: true, page: true, cover: true, brand: true },
 };
@@ -328,7 +331,7 @@ export function normalize(o = {}) {
   const n = { ...DEFAULTS, ...o, show: { ...DEFAULTS.show, ...(o.show || {}) } };
   if (o.cover === false) n.show.cover = false;
   if (o.cover === true) n.show.cover = true;
-  for (const [k, list] of [['format', FORMATS], ['layout', LAYOUTS], ['theme', [...THEMES, ...COVER_THEMES]], ['bg', BACKGROUNDS], ['align', ALIGNS], ['font', FONTS], ['size', SIZES], ['corner', CORNERS]])
+  for (const [k, list] of [['format', FORMATS], ['layout', LAYOUTS], ['theme', [...THEMES, ...COVER_THEMES]], ['bg', BACKGROUNDS], ['align', ALIGNS], ['font', FONTS], ['size', SIZES], ['corner', CORNERS], ['motion', MOTIONS]])
     if (!list.some(i => i.id === n[k])) n[k] = DEFAULTS[k];
   if (n.custom && !/^#[0-9a-f]{6}$/i.test(n.custom.bg || '')) n.custom = null;
   return n;
@@ -354,6 +357,7 @@ export async function drawCard(h, opts = {}) {
   c.dataset.palette = coverTheme ? (coverPal ? 'cover' : 'fallback') : 'preset';
   const x = c.getContext('2d');
   x.textBaseline = 'top';
+  const R = opts.anim ? { lines: [], cover: null, credit: null, mark: null, brand: null, bar: null } : null; // hareket için içerik bölgeleri
   let T = colors(o, coverPal);
   const onImage = !!((o.bg === 'kapak' && coverImg) || (o.bg === 'foto' && photo));
   drawBackground(x, F, o, T, o.bg === 'kapak' ? cov?.img : photo);
@@ -378,6 +382,7 @@ export async function drawCard(h, opts = {}) {
     x.strokeStyle = alpha(T.accent, 0.3); x.lineWidth = 3;
     x.strokeRect(pad / 2, pad / 2, F.w - pad, F.h - pad);
   }
+  if (R) { const b = document.createElement('canvas'); b.width = F.w; b.height = F.h; b.getContext('2d').drawImage(c, 0, 0); R.bg = b; }
   const align = o.align;
   const ax = align === 'center' ? 'center' : align === 'right' ? 'right' : 'left';
 
@@ -394,6 +399,7 @@ export async function drawCard(h, opts = {}) {
   };
   const drawCredit = (cb, X, Y, W, al) => {
     if (!cb.h) return;
+    if (R) R.credit = { x: X - 12, y: Y - 12, w: W + 24, h: cb.h + 24 };
     const bw = U * 0.08;
     x.fillStyle = T.accent;
     x.fillRect(al === 'center' ? X + (W - bw) / 2 : al === 'right' ? X + W - bw : X, Y, bw, 6);
@@ -406,6 +412,7 @@ export async function drawCard(h, opts = {}) {
   const brandH = o.show.brand ? U * 0.055 : 0;
   const drawBrand = () => {
     if (!o.show.brand) return;
+    if (R) R.brand = { x: A.x - 10, y: A.y + A.h - U * 0.04, w: A.w + 20, h: U * 0.05 };
     x.font = SANS(700, Math.round(U * 0.022)); x.fillStyle = T.soft; x.globalAlpha = 0.85; x.textBaseline = 'bottom'; x.textAlign = 'left';
     const t = 'Satır İzi', tw = x.measureText(t).width;
     x.fillText(t, ax === 'right' ? A.x : ax === 'center' ? A.x + (A.w - tw) / 2 : A.x + A.w - tw, A.y + A.h);
@@ -425,13 +432,15 @@ export async function drawCard(h, opts = {}) {
     if (lines.length > maxLines) { lines = lines.slice(0, maxLines); const L = lines[lines.length - 1]; L.t = L.t.replace(/\s+\S*$/, '') + ' …'; L.last = true; }
     return { size, lines, lh, h: lines.length * lh };
   };
-  const drawText = (tb, X, Y, W) => { x.fillStyle = T.ink; x.font = FONT(600, tb.size); let y = Y; for (const L of tb.lines) { drawLine(x, L, X, y, W, align); y += tb.lh; } };
+  const drawText = (tb, X, Y, W) => { x.fillStyle = T.ink; x.font = FONT(600, tb.size); let y = Y; for (const L of tb.lines) { drawLine(x, L, X, y, W, align); if (R) { const tw = Math.min(W, x.measureText(L.t).width), sx = align === 'center' ? X + (W - tw) / 2 : align === 'right' ? X + W - tw : X; R.lines.push({ x: X - 30, y: y - tb.lh * 0.12, w: W + 60, h: tb.lh, txt: L.t, sx: sx - 8, tw: (align === 'justify' && !L.last ? W : tw) + 24 }); } y += tb.lh; } };
   const quoteMark = (size, Y) => {
     x.fillStyle = T.accent; x.font = (o.font === 'sans' ? SANS : FONTS[1].css)(800, size); x.textAlign = 'left';
     const w = x.measureText('“').width;
+    if (R) R.mark = { x: A.x - size * 0.2, y: Y - size * 0.05, w: A.w + size * 0.4, h: size * 0.8 };
     x.fillText('“', ax === 'center' ? A.x + (A.w - w) / 2 : ax === 'right' ? A.x + A.w - w : A.x - size * 0.04, Y);
   };
 
+  const book2 = (cv2, X, Y, w, hh) => { if (R) { const m = w * 0.25; R.cover = { x: X - m, y: Y - m * 0.6, w: w + m * 2, h: hh + m * 1.6, first: Y < F.h * 0.4 }; } drawBook(x, cv2, X, Y, w, hh, T, CK); };
   const L = o.layout === 'kapak' && !coverImg ? 'ortali' : o.layout;
   const gap = U * 0.06;
   if (L === 'klasik' || L === 'kart' || L === 'minimal') {
@@ -458,10 +467,11 @@ export async function drawCard(h, opts = {}) {
     const tb = fit(textW, room);
     const ty = top + Math.max(0, (room - tb.h) / (L === 'minimal' ? 2 : 2.4));
     const tx = ax === 'right' ? A.x : A.x + bar + barGap;
+    if (bar && R) R.bar = { x: (ax === 'right' ? A.x + A.w - bar : A.x) - 4, y: ty, w: bar + 8, h: tb.h };
     if (bar) { x.fillStyle = T.accent; x.fillRect(ax === 'right' ? A.x + A.w - bar : A.x, ty + tb.lh * 0.12, bar, tb.h - tb.lh * 0.25); }
     drawText(tb, tx, ty, textW);
     if (cv) {
-      drawBook(x, cov, cv.x, cv.y, cv.w, cv.h, T, CK);
+      book2(cov, cv.x, cv.y, cv.w, cv.h);
       const tx2 = ax === 'right' ? A.x : cv.x + cv.w + U * 0.05, tw = A.w - cv.w - U * 0.05;
       drawCredit(cb, tx2, cv.y + Math.max(0, (cv.h - cb.h) / 2), tw, ax === 'center' ? 'left' : ax);
     } else drawCredit(cb, A.x, footerTop, A.w, ax);
@@ -479,7 +489,7 @@ export async function drawCard(h, opts = {}) {
     const ch = Math.round(U * ({ story: 0.52, square: 0.3, wide: 0.5 }[o.format] || 0.38));
     const cw = Math.round(ch * coverRatio(cov));
     if (o.format === 'wide') { // yatayda kapak solda, metin sağda
-      drawBook(x, cov, A.x, A.y + (A.h - brandH - ch) / 2, cw, ch, T, CK);
+      book2(cov, A.x, A.y + (A.h - brandH - ch) / 2, cw, ch);
       const X = A.x + cw + U * 0.08, W = A.w - cw - U * 0.08;
       const cb = creditBlock(W);
       const tb = fit(W, A.h - brandH - cb.h - gap, 60);
@@ -488,7 +498,7 @@ export async function drawCard(h, opts = {}) {
       drawCredit(cb, X, y, W, ax);
     } else {
       const cb = creditBlock(A.w);
-      drawBook(x, cov, ax === 'right' ? A.x + A.w - cw : ax === 'center' ? A.x + (A.w - cw) / 2 : A.x, A.y, cw, ch, T, CK);
+      book2(cov, ax === 'right' ? A.x + A.w - cw : ax === 'center' ? A.x + (A.w - cw) / 2 : A.x, A.y, cw, ch);
       const top = A.y + ch + U * 0.08, room = A.h - brandH - (top - A.y) - cb.h - gap;
       const tb = fit(A.w, room, 58);
       let y = top + Math.max(0, (room - tb.h) / 2.2);
@@ -497,7 +507,69 @@ export async function drawCard(h, opts = {}) {
     }
   }
   drawBrand();
+  if (R) { R.U = U; c._anim = R; }
   return c;
+}
+
+// ---- Hareket: kartın son hâli bölge bölge, sırayla ortaya çıkar
+function animPlan(R, style) {
+  const items = []; let t = 0.35;
+  const add = (r, kind, dur, gap = dur) => { if (!r) return; items.push({ r, kind, t0: t, dur }); t += gap; };
+  if (style === 'yavas') { // tüm içerik birlikte, yavaşça
+    const all = [R.mark, R.cover, R.bar, R.credit, R.brand, ...R.lines].filter(Boolean);
+    all.forEach(r => items.push({ r, kind: 'yavas', t0: 0.3, dur: 2.2 })); return { items, total: 0.3 + 2.2 + 2.8 };
+  }
+  if (R.cover && R.cover.first) add(R.cover, 'cover', 0.8, 0.55);
+  add(R.mark, 'fade', 0.45, 0.3);
+  const typing = style === 'daktilo';
+  R.lines.forEach(L => { const d = typing ? Math.min(1.4, 0.18 + (L.txt || '').length * 0.035) : 0.55; add(L, typing ? 'wipe' : 'line', d, typing ? d + 0.05 : 0.3); });
+  if (R.bar) items.push({ r: R.bar, kind: 'fade', t0: items.find(i => i.r === R.lines[0])?.t0 || t, dur: Math.max(0.6, t - (items.find(i => i.r === R.lines[0])?.t0 || t)) });
+  t += 0.25;
+  if (R.cover && !R.cover.first) add(R.cover, 'cover', 0.8, 0.3);
+  add(R.credit, 'line', 0.6, 0.35);
+  add(R.brand, 'fade', 0.5, 0.3);
+  return { items, total: t + 2.6 };
+}
+const easeOut = p => 1 - Math.pow(1 - Math.min(1, Math.max(0, p)), 3);
+function animFrame(x, full, R, plan, t) {
+  x.clearRect(0, 0, full.width, full.height); x.drawImage(R.bg, 0, 0);
+  const U = R.U;
+  for (const it of plan.items) {
+    const p = (t - it.t0) / it.dur; if (p <= 0) continue; const e = easeOut(p), r = it.r;
+    x.save();
+    if (it.kind === 'wipe') { // daktilo: satır soldan sağa yazılıyor gibi
+      const sx = r.sx ?? r.x, tw = r.tw ?? r.w; x.beginPath(); x.rect(r.x, r.y, sx - r.x + tw * Math.min(1, p), r.h); x.clip(); x.drawImage(full, 0, 0);
+    } else {
+      const dy = it.kind === 'line' ? (1 - e) * U * 0.025 : it.kind === 'cover' ? (1 - e) * U * 0.05 : it.kind === 'yavas' ? (1 - e) * U * 0.015 : 0;
+      x.globalAlpha = e; x.beginPath(); x.rect(r.x, r.y + dy, r.w, r.h); x.clip(); x.drawImage(full, 0, dy);
+    }
+    x.restore();
+  }
+}
+export function cardVideoType() {
+  if (typeof MediaRecorder === 'undefined') return null;
+  return ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => { try { return MediaRecorder.isTypeSupported(t); } catch { return false; } }) || null;
+}
+/** Önizlemede döngüyle oynatır; durdurma fonksiyonu döner */
+export function playCard(canvas, full, style) {
+  const R = full._anim, plan = animPlan(R, style), x = canvas.getContext('2d'); let stop = false, t0 = performance.now();
+  const loop = now => { if (stop) return; let t = (now - t0) / 1000; if (t > plan.total + 0.6) { t0 = now; t = 0; } animFrame(x, full, R, plan, Math.min(t, plan.total)); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop); return () => { stop = true; };
+}
+/** Hareketli kartı gerçek zamanda çizip video olarak kaydeder */
+export function recordCard(full, style, onProgress) {
+  return new Promise((resolve, reject) => {
+    const type = cardVideoType(); if (!type) return reject(new Error('Bu tarayıcı video kaydını desteklemiyor.'));
+    const R = full._anim, plan = animPlan(R, style), c = document.createElement('canvas'); c.width = full.width; c.height = full.height;
+    const x = c.getContext('2d'); animFrame(x, full, R, plan, 0);
+    const stream = c.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 }), parts = [];
+    rec.ondataavailable = e => e.data.size && parts.push(e.data);
+    rec.onstop = () => { stream.getTracks().forEach(tr => tr.stop()); resolve(new Blob(parts, { type: type.split(';')[0] })); };
+    rec.onerror = e => reject(e.error || new Error('Kayıt yapılamadı.'));
+    rec.start(250); const t0 = performance.now(), total = plan.total + 0.2;
+    const loop = now => { const t = (now - t0) / 1000; animFrame(x, full, R, plan, Math.min(t, plan.total)); onProgress?.(Math.min(1, t / total)); if (t < total) requestAnimationFrame(loop); else rec.stop(); };
+    requestAnimationFrame(loop);
+  });
 }
 
 const toBlob = c => new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error('Görsel hazırlanamadı.'))), 'image/png'));
@@ -514,16 +586,22 @@ export function openShareDialog(h) {
   if (st.layout === 'kapak' && !book.cover) st.layout = 'klasik';
   const preview = el('div', { class: 'share-preview' });
   const note = el('p', { class: 'muted small share-note', hidden: true });
-  let current = null, queued = false;
+  let current = null, queued = false, stopAnim = null;
+  const canMove = !!cardVideoType();
+  if (!canMove) st.motion = 'yok';
+  const status = el('p', { class: 'muted small story-status', hidden: true });
   const render = async () => {
     if (queued) return; queued = true;
     await new Promise(r => requestAnimationFrame(r)); queued = false;
-    const cv = await drawCard(h, st);
-    current = cv;
-    cv.classList.add('share-canvas');
-    cv.setAttribute('role', 'img');
-    cv.setAttribute('aria-label', 'Alıntı kartı önizlemesi');
-    preview.replaceChildren(cv);
+    const cv = await drawCard(h, { ...st, anim: st.motion !== 'yok' });
+    current = cv; stopAnim?.(); stopAnim = null;
+    let shown = cv;
+    if (st.motion !== 'yok' && cv._anim) { shown = document.createElement('canvas'); shown.width = cv.width; shown.height = cv.height; stopAnim = playCard(shown, cv, st.motion); }
+    shown.classList.add('share-canvas');
+    shown.setAttribute('role', 'img');
+    shown.setAttribute('aria-label', 'Alıntı kartı önizlemesi');
+    preview.replaceChildren(shown);
+    if (shareBtn) shareBtn.lastChild.textContent = canShareFiles ? (st.motion !== 'yok' ? 'Videoyu paylaş' : 'Paylaş') : (st.motion !== 'yok' ? 'Video indir' : 'PNG indir');
     const msgs = [];
     if (cv.dataset.cover === 'fail') msgs.push('Kitabın kapağı karta eklenemiyor: kapak, izin vermeyen bir siteden bağlantı olarak kaydedilmiş. Kitabı düzenleyip kapağı fotoğraf olarak yükleyebilirsin.');
     if (st.bg === 'foto' && !st.photo) msgs.push('Arka plan için “Fotoğraf seç”e dokun.');
@@ -658,30 +736,44 @@ export function openShareDialog(h) {
 
   const fileName = () => `satir-izi-${slugify(book.title || 'alinti')}${h.page ? '-s' + h.page : ''}.png`;
   const canShareFiles = !!(navigator.canShare && navigator.share);
+  const output = async () => { // hareket seçiliyse video, değilse PNG
+    if (st.motion !== 'yok' && current?._anim) {
+      stopAnim?.(); status.hidden = false; status.textContent = 'Video hazırlanıyor… %0';
+      try { const blob = await recordCard(current, st.motion, p => { status.textContent = `Video hazırlanıyor… %${Math.round(p * 100)}`; });
+        return { blob, name: fileName().replace(/\.png$/, blob.type.includes('mp4') ? '.mp4' : '.webm') }; }
+      finally { status.hidden = true; render(); }
+    }
+    return { blob: await toBlob(current), name: fileName() };
+  };
+  let working = false;
   const shareBtn = button(canShareFiles ? 'Paylaş' : 'PNG indir', { variant: 'primary', icon: canShareFiles ? 'share' : 'download', onClick: async () => {
+    if (working) return; working = true; shareBtn.disabled = true;
     try {
-      const blob = await toBlob(current);
-      const file = new File([blob], fileName(), { type: 'image/png' });
+      const { blob, name } = await output();
+      const file = new File([blob], name, { type: blob.type });
       if (canShareFiles && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: book.title || 'Alıntı', text: `“${h.text.slice(0, 200)}${h.text.length > 200 ? '…' : ''}” — ${book.author || ''}, ${book.title || ''}` });
-      } else { download(fileName(), blob); toast('Kart indirildi.'); }
+      } else { download(name, blob); toast(st.motion !== 'yok' ? 'Video indirildi.' : 'Kart indirildi.'); }
     } catch (e) { if (e?.name !== 'AbortError') toast('Paylaşılamadı: ' + (e.message || e), { type: 'error' }); }
+    finally { working = false; shareBtn.disabled = false; }
   } });
-  const dlBtn = canShareFiles ? button('İndir', { icon: 'download', onClick: async () => { download(fileName(), await toBlob(current)); toast('Kart indirildi.'); } }) : null;
+  const dlBtn = canShareFiles ? button('İndir', { icon: 'download', onClick: async () => { if (working) return; working = true; try { const { blob, name } = await output(); download(name, blob); toast(st.motion !== 'yok' ? 'Video indirildi.' : 'Kart indirildi.'); } catch (e) { toast('İndirilemedi: ' + (e.message || e), { type: 'error' }); } finally { working = false; } } }) : null;
   const resetBtn = button('Varsayılana dön', { variant: 'ghost', small: true, icon: 'rotateRight', onClick: () => {
     try { localStorage.removeItem(PREF_KEY); } catch { /* */ }
     dlg.close(); openShareDialog(h);
   } });
   const dlg = el('dialog', { class: 'dialog dialog-wide share-dialog' },
     el('div', { class: 'share-head' }, el('h2', {}, 'Alıntı kartı'), resetBtn),
-    preview, note,
-    el('div', { class: 'share-quick' }, presetBox, row('Biçim', seg(FORMATS, () => st.format, v => { st.format = v; }))),
+    preview, status, note,
+    el('div', { class: 'share-quick' }, presetBox, row('Biçim', seg(FORMATS, () => st.format, v => { st.format = v; })), canMove ? row('Hareket', seg(MOTIONS, () => st.motion, v => { st.motion = v; })) : null),
     el('details', { class: 'share-more' }, el('summary', {}, 'Özelleştir'), tabs, panels.duzen, panels.renk, panels.yazi),
     el('p', { class: 'muted small' }, canShareFiles ? 'Paylaş menüsünden WhatsApp, Instagram veya başka bir uygulamayı seçebilirsin. Seçimlerin bir sonraki kart için hatırlanır.' : 'Bu tarayıcı doğrudan paylaşımı desteklemiyor; kartı indirip istediğin yerde paylaşabilirsin. Seçimlerin bir sonraki kart için hatırlanır.'),
     el('div', { class: 'row-actions end sticky-actions' }, button('Kapat', { variant: 'ghost', onClick: () => dlg.close() }), dlBtn, shareBtn));
-  dlg.addEventListener('close', () => { if (st.photo?.src?.startsWith('blob:')) URL.revokeObjectURL(st.photo.src); dlg.remove(); });
+  dlg.addEventListener('close', () => { stopAnim?.(); if (st.photo?.src?.startsWith('blob:')) URL.revokeObjectURL(st.photo.src); dlg.remove(); });
   dlgRef = dlg;
   document.body.append(dlg);
   dlg.showModal();
   render();
 }
+// test ve hata ayıklama için: belirli bir andaki kare
+export function __frame(x, full, style, t) { animFrame(x, full, full._anim, animPlan(full._anim, style), t); }
