@@ -609,7 +609,30 @@ function savePrefs(o) {
   try { const { photo, ...rest } = o; localStorage.setItem(PREF_KEY, JSON.stringify({ ...rest, bg: rest.bg === 'foto' ? 'renk' : rest.bg })); } catch { /* özel pencerede yazılamayabilir */ }
 }
 
-export function openShareDialog(h) {
+// ---- Arka planda seslendirme: pencere kapansa da sürer, biten ses saklanır ve haber verilir
+const VJOBS = new Map(); // anahtar → { state: 'busy' | 'done' | 'error', promise }
+let voiceView = null; // açık pencere: { key(), apply(key, pcm) }
+const vHash = t => { let a = 5381, b = 52711; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = (a * 33) ^ c; b = (b * 33) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+const vPath = key => '/ses-alinti/' + vHash(key);
+async function vStoreGet(key) { try { const c = await caches.open('satir-izi-sesler'); const r = await c.match(vPath(key)); return r ? await r.json() : null; } catch { return null; } }
+async function vStorePut(key, pcm) { try { const c = await caches.open('satir-izi-sesler'); await c.put(vPath(key), new Response(JSON.stringify(pcm), { headers: { 'Content-Type': 'application/json' } })); } catch { /* */ } }
+function startVoiceJob(key, req, h, title) {
+  const old = VJOBS.get(key); if (old && old.state !== 'error') return old;
+  const job = { state: 'busy' };
+  job.promise = speakText(req).then(async pcm => {
+    job.state = 'done'; await vStorePut(key, pcm);
+    const here = voiceView && voiceView.key() === key;
+    if (here) voiceView.apply(key, pcm);
+    else {
+      toast(`“${title}” alıntısının sesi hazır.`, { action: () => openShareDialog(h, { voice: true }), actionLabel: 'Aç', duration: 12000 });
+      if (document.hidden && 'Notification' in window && Notification.permission === 'granted') navigator.serviceWorker?.ready.then(r => r.showNotification('Ses hazır', { body: `“${title}” alıntısının seslendirmesi tamamlandı.`, tag: 'ses-' + h.id, icon: 'assets/icons/icon-192.png' })).catch(() => {});
+    }
+    return pcm;
+  }, e => { job.state = 'error'; if (!(voiceView && voiceView.key() === key)) toast('Ses oluşturulamadı: ' + (e.message || e), { type: 'error' }); throw e; });
+  VJOBS.set(key, job); return job;
+}
+
+export function openShareDialog(h, { voice = false } = {}) {
   const book = bookById(h.bookId) || {};
   const st = loadPrefs();
   if (st.bg === 'kapak' && !book.cover) st.bg = 'renk';
@@ -618,7 +641,7 @@ export function openShareDialog(h) {
   const note = el('p', { class: 'muted small share-note', hidden: true });
   let current = null, queued = false, stopAnim = null, voiceBuf = null, voiceKey = '';
   const lsGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
-  const vs = { mode: 'yok', voice: lsGet('satir-izi-voice', 'Sulafat'), style: lsGet('satir-izi-voice-style', 'sakin'), speed: lsGet('satir-izi-voice-speed', 'normal'), withTitle: true };
+  const vs = { mode: voice || lsGet('satir-izi-voice-mode', 'yok') === 'ai' ? 'ai' : 'yok', voice: lsGet('satir-izi-voice', 'Sulafat'), style: lsGet('satir-izi-voice-style', 'sakin'), speed: lsGet('satir-izi-voice-speed', 'normal'), withTitle: true };
   const canMove = !!cardVideoType();
   if (!canMove) st.motion = 'yok';
   const status = el('p', { class: 'muted small story-status', hidden: true });
@@ -634,7 +657,8 @@ export function openShareDialog(h) {
     shown.setAttribute('role', 'img');
     shown.setAttribute('aria-label', 'Alıntı kartı önizlemesi');
     preview.replaceChildren(shown);
-    if (shareBtn) shareBtn.lastChild.textContent = canShareFiles ? (st.motion !== 'yok' ? 'Videoyu paylaş' : 'Paylaş') : (st.motion !== 'yok' ? 'Video indir' : 'PNG indir');
+    if (shareBtn) updBtns();
+    schedulePrep();
     const msgs = [];
     if (cv.dataset.cover === 'fail') msgs.push('Kitabın kapağı karta eklenemiyor: kapak, izin vermeyen bir siteden bağlantı olarak kaydedilmiş. Kitabı düzenleyip kapağı fotoğraf olarak yükleyebilirsin.');
     if (st.bg === 'foto' && !st.photo) msgs.push('Arka plan için “Fotoğraf seç”e dokun.');
@@ -769,40 +793,79 @@ export function openShareDialog(h) {
 
   const fileName = () => `satir-izi-${slugify(book.title || 'alinti')}${h.page ? '-s' + h.page : ''}.png`;
   const canShareFiles = !!(navigator.canShare && navigator.share);
+  // ---- Video, ayarlar durunca arka planda önceden hazırlanır; Paylaş'a basınca beklemeden gider
+  let prep = null, prepT = 0;
+  const vName = blob => fileName().replace(/\.png$/, blob.type.includes('mp4') ? '.mp4' : '.webm');
+  const cardSig = () => { const { photo, ...o } = st; return JSON.stringify([o, photo ? photo.src : '', vs.mode !== 'yok' ? voiceKey : '']); };
+  const prepFresh = () => prep && prep.sig === cardSig();
+  const startPrep = () => {
+    if (st.motion === 'yok' || !current?._anim || closed) return null; if (prepFresh()) return prep;
+    const my = { sig: cardSig(), p: 0, blob: null };
+    my.promise = recordCard(current, st.motion, q => { my.p = q; if (prep === my) updBtns(); }, vs.mode !== 'yok' ? voiceBuf : null)
+      .then(b => { my.blob = b; if (prep === my) updBtns(); return b; }, e => { if (prep === my) prep = null; updBtns(); throw e; });
+    prep = my; updBtns(); return my;
+  };
+  const schedulePrep = () => { clearTimeout(prepT); if (st.motion === 'yok') { prep = null; return; } prepT = setTimeout(startPrep, 1200); };
+  const baseLabel = () => canShareFiles ? (st.motion !== 'yok' ? 'Videoyu paylaş' : 'Paylaş') : (st.motion !== 'yok' ? 'Video indir' : 'PNG indir');
+  const updBtns = () => {
+    if (!shareBtn) return;
+    const busy = st.motion !== 'yok' && prepFresh() && !prep.blob, pct = busy ? Math.round(prep.p * 100) : 0;
+    shareBtn.lastChild.textContent = busy && working ? `Hazırlanıyor %${pct}` : baseLabel();
+    shareBtn.classList.toggle('btn-progress', busy && working); shareBtn.style.setProperty('--p', pct + '%');
+    status.hidden = st.motion === 'yok' || !prepFresh(); status.textContent = !prepFresh() ? '' : prep.blob ? '✓ Video hazır, hemen paylaşabilirsin.' : `Video arka planda hazırlanıyor… %${pct}`;
+  };
   const output = async () => { // hareket seçiliyse video, değilse PNG
-    if (st.motion !== 'yok' && current?._anim) {
-      stopAnim?.(); status.hidden = false; status.textContent = 'Video hazırlanıyor… %0';
-      try { const blob = await recordCard(current, st.motion, p => { status.textContent = `Video hazırlanıyor… %${Math.round(p * 100)}`; }, vs.mode !== 'yok' ? voiceBuf : null);
-        return { blob, name: fileName().replace(/\.png$/, blob.type.includes('mp4') ? '.mp4' : '.webm') }; }
-      finally { status.hidden = true; render(); }
-    }
+    if (st.motion !== 'yok' && current?._anim) { clearTimeout(prepT); const pj = startPrep(); updBtns(); const blob = pj.blob || await pj.promise; return { blob, name: vName(blob) }; }
     return { blob: await toBlob(current), name: fileName() };
   };
   let shownRef = null;
   let working = false;
+  const shareFile = async (file) => navigator.share({ files: [file], title: book.title || 'Alıntı', text: `“${h.text.slice(0, 200)}${h.text.length > 200 ? '…' : ''}” — ${book.author || ''}, ${book.title || ''}` });
   const shareBtn = button(canShareFiles ? 'Paylaş' : 'PNG indir', { variant: 'primary', icon: canShareFiles ? 'share' : 'download', onClick: async () => {
-    if (working) return; working = true; shareBtn.disabled = true;
+    if (working) return; working = true; shareBtn.disabled = true; updBtns();
+    let file = null;
     try {
+      const waited = st.motion !== 'yok' && !(prepFresh() && prep.blob);
       const { blob, name } = await output();
-      const file = new File([blob], name, { type: blob.type });
+      file = new File([blob], name, { type: blob.type });
       if (canShareFiles && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: book.title || 'Alıntı', text: `“${h.text.slice(0, 200)}${h.text.length > 200 ? '…' : ''}” — ${book.author || ''}, ${book.title || ''}` });
+        if (waited) { // uzun beklemeden sonra tarayıcı paylaşımı reddedebilir: tek dokunuşla paylaşılır
+          working = false; shareBtn.disabled = false; updBtns();
+          return toast('Video hazır.', { action: () => shareFile(file).catch(() => {}), actionLabel: 'Şimdi paylaş', duration: 15000 });
+        }
+        await shareFile(file);
       } else { download(name, blob); toast(st.motion !== 'yok' ? 'Video indirildi.' : 'Kart indirildi.'); }
-    } catch (e) { if (e?.name !== 'AbortError') toast('Paylaşılamadı: ' + (e.message || e), { type: 'error' }); }
-    finally { working = false; shareBtn.disabled = false; }
+    } catch (e) {
+      if (e?.name === 'NotAllowedError' && file) toast('Video hazır.', { action: () => shareFile(file).catch(() => {}), actionLabel: 'Şimdi paylaş', duration: 15000 });
+      else if (e?.name !== 'AbortError') toast('Paylaşılamadı: ' + (e.message || e), { type: 'error' });
+    }
+    finally { working = false; shareBtn.disabled = false; updBtns(); }
   } });
-  const dlBtn = canShareFiles ? button('İndir', { icon: 'download', onClick: async () => { if (working) return; working = true; try { const { blob, name } = await output(); download(name, blob); toast(st.motion !== 'yok' ? 'Video indirildi.' : 'Kart indirildi.'); } catch (e) { toast('İndirilemedi: ' + (e.message || e), { type: 'error' }); } finally { working = false; } } }) : null;
+  const dlBtn = canShareFiles ? button('İndir', { icon: 'download', onClick: async () => { if (working) return; working = true; shareBtn.disabled = true; updBtns(); try { const { blob, name } = await output(); download(name, blob); toast(st.motion !== 'yok' ? 'Video indirildi.' : 'Kart indirildi.'); } catch (e) { toast('İndirilemedi: ' + (e.message || e), { type: 'error' }); } finally { working = false; shareBtn.disabled = false; updBtns(); } } }) : null;
   // ---- Seslendirme: yapay zekâ sesi ya da kendi sesin
   const voiceInfo = el('span', { class: 'muted small' });
   const ttsText = () => vs.withTitle && (book.title || book.author) ? `${h.text}\n\n${[book.author, book.title].filter(Boolean).join(', ')}.` : h.text;
   const setBuf = (buf, key, label) => { voiceBuf = buf; voiceKey = key; voiceInfo.textContent = buf ? `${label} hazır (${Math.round(buf.duration)} sn).` : ''; listenBtn.hidden = !buf; render(); };
+  const curKey = () => [h.id, vs.voice, vs.style, vs.speed, ttsText()].join('|');
+  let closed = false;
+  const waitJob = async (job, key) => {
+    genBtn.disabled = true; voiceInfo.textContent = 'Ses oluşturuluyor… Bu ekranı kapatıp gezinebilirsin; hazır olunca haber vereceğim.';
+    try { const pcm = await job.promise; if (!closed && curKey() === key && voiceKey !== key) setBuf(await toAudioBuffer(pcm), key, 'Ses'); }
+    catch (e) { if (!closed && curKey() === key) { voiceInfo.textContent = ''; toast('Ses oluşturulamadı: ' + (e.message || e) + (e.hint ? ' ' + e.hint : ''), { type: 'error' }); } }
+    finally { if (!closed) genBtn.disabled = false; }
+  };
+  /** Bu ayarlarla daha önce oluşturulmuş ya da oluşmakta olan ses varsa onu kullanır */
+  const tryLoad = async () => {
+    if (vs.mode !== 'ai') return; const key = curKey(); if (voiceBuf && voiceKey === key) return;
+    const job = VJOBS.get(key); if (job?.state === 'busy') return waitJob(job, key);
+    const pcm = await vStoreGet(key); if (pcm && !closed && curKey() === key) setBuf(await toAudioBuffer(pcm), key, 'Ses');
+  };
   const makeAI = async () => {
     if (!hasApiKey()) return toast('Seslendirme için Ayarlar’dan Gemini API anahtarını gir.', { type: 'error' });
-    const key = [vs.voice, vs.style, vs.speed, ttsText()].join('|'); if (voiceBuf && voiceKey === key) return;
-    genBtn.disabled = true; voiceInfo.textContent = 'Ses oluşturuluyor…';
-    try { const pcm = await speakText({ text: ttsText(), voice: vs.voice, style: vs.style, speed: vs.speed }); setBuf(await toAudioBuffer(pcm), key, 'Ses'); }
-    catch (e) { voiceInfo.textContent = ''; toast('Ses oluşturulamadı: ' + (e.message || e) + (e.hint ? ' ' + e.hint : ''), { type: 'error' }); }
-    finally { genBtn.disabled = false; }
+    const key = curKey(); if (voiceBuf && voiceKey === key) return;
+    const stored = await vStoreGet(key); if (stored) return setBuf(await toAudioBuffer(stored), key, 'Ses');
+    if ('Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch { /* */ } }
+    waitJob(startVoiceJob(key, { text: ttsText(), voice: vs.voice, style: vs.style, speed: vs.speed }, h, book.title || 'Alıntı'), key);
   };
   const genBtn = button('Sesi oluştur', { small: true, icon: 'sparkle', onClick: makeAI });
   let micRec = null;
@@ -820,7 +883,7 @@ export function openShareDialog(h) {
     if (!voiceBuf || !shownRef || !current?._anim) return; stopAnim?.(); stopAnim = playCard(shownRef, current, st.motion, voiceBuf, { once: true, onEnd: () => render() });
   } });
   listenBtn.hidden = true;
-  const saveV = () => { try { localStorage.setItem('satir-izi-voice', vs.voice); localStorage.setItem('satir-izi-voice-style', vs.style); localStorage.setItem('satir-izi-voice-speed', vs.speed); } catch { /* */ } if (voiceBuf && vs.mode === 'ai') setBuf(null, '', ''); };
+  const saveV = () => { try { localStorage.setItem('satir-izi-voice', vs.voice); localStorage.setItem('satir-izi-voice-style', vs.style); localStorage.setItem('satir-izi-voice-speed', vs.speed); } catch { /* */ } if (vs.mode === 'ai') { if (voiceBuf) setBuf(null, '', ''); tryLoad(); } };
   // Ses listesi: her sesin örneği bir kez oluşturulur ve tarayıcıda saklanır; sonra hemen çalar
   const SAMPLE = 'Okumak, insanın kendi içine açılan bir penceredir.';
   const sKey = v => `/ses-ornek/${v}/${vs.style}/${vs.speed}`;
@@ -855,12 +918,12 @@ export function openShareDialog(h) {
     el('small', { class: 'muted' }, 'Her örnek ilk dinleyişte bir kez oluşturulur, sonra telefonunda saklanır. Yeşil noktalı seslerin örneği hazır.'),
     el('span', { class: 'field-label' }, 'Okuma tarzı'), miniSeg(TTS_STYLES.map(x => [x.id, x.label]), 'style'),
     el('span', { class: 'field-label' }, 'Hız'), miniSeg([['yavas', 'Yavaş'], ['normal', 'Normal'], ['hizli', 'Biraz hızlı']], 'speed'));
-  const titleCk = el('input', { type: 'checkbox', checked: true }); titleCk.onchange = () => { vs.withTitle = titleCk.checked; if (vs.mode === 'ai') setBuf(null, '', ''); };
-  const aiBox = el('div', { class: 'voice-box', hidden: true }, voiceChips, el('label', { class: 'check' }, titleCk, 'Sonunda yazarı ve kitap adını da oku'), el('div', { class: 'share-inline' }, genBtn));
+  const titleCk = el('input', { type: 'checkbox', checked: true }); titleCk.onchange = () => { vs.withTitle = titleCk.checked; if (vs.mode === 'ai') { setBuf(null, '', ''); tryLoad(); } };
+  const aiBox = el('div', { class: 'voice-box', hidden: vs.mode !== 'ai' }, voiceChips, el('label', { class: 'check' }, titleCk, 'Sonunda yazarı ve kitap adını da oku'), el('div', { class: 'share-inline' }, genBtn));
   const micBox = el('div', { class: 'voice-box', hidden: true }, el('p', { class: 'muted small' }, 'Kendi sesinle oku; yazı, kaydının uzunluğuna göre akar.'), el('div', { class: 'share-inline' }, recBtn));
   const modeSeg = el('div', { class: 'chips seg share-seg', role: 'group' }, ...[['yok', 'Sessiz'], ['ai', 'Yapay zekâ sesi'], ['mic', 'Kendi sesim']].map(([id, l]) => {
     const b = el('button', { type: 'button', class: 'chip-btn chip-sm', 'aria-pressed': String(vs.mode === id) }, l);
-    b.onclick = () => { vs.mode = id; modeSeg.querySelectorAll('button').forEach(z => z.setAttribute('aria-pressed', String(z === b))); aiBox.hidden = id !== 'ai'; micBox.hidden = id !== 'mic'; setBuf(null, '', ''); }; return b; }));
+    b.onclick = () => { vs.mode = id; try { localStorage.setItem('satir-izi-voice-mode', id === 'ai' ? 'ai' : 'yok'); } catch { /* */ } modeSeg.querySelectorAll('button').forEach(z => z.setAttribute('aria-pressed', String(z === b))); aiBox.hidden = id !== 'ai'; micBox.hidden = id !== 'mic'; setBuf(null, '', ''); tryLoad(); }; return b; }));
   const voiceRow = el('div', { class: 'share-row voice-row', hidden: st.motion === 'yok' }, el('span', { class: 'field-label' }, 'Ses'), el('div', {}, modeSeg, aiBox, micBox, el('div', { class: 'share-inline voice-status' }, voiceInfo, listenBtn)));
   const resetBtn = button('Varsayılana dön', { variant: 'ghost', small: true, icon: 'rotateRight', onClick: () => {
     try { localStorage.removeItem(PREF_KEY); } catch { /* */ }
@@ -873,11 +936,15 @@ export function openShareDialog(h) {
     el('details', { class: 'share-more' }, el('summary', {}, 'Özelleştir'), tabs, panels.duzen, panels.renk, panels.yazi),
     el('p', { class: 'muted small' }, canShareFiles ? 'Paylaş menüsünden WhatsApp, Instagram veya başka bir uygulamayı seçebilirsin. Seçimlerin bir sonraki kart için hatırlanır.' : 'Bu tarayıcı doğrudan paylaşımı desteklemiyor; kartı indirip istediğin yerde paylaşabilirsin. Seçimlerin bir sonraki kart için hatırlanır.'),
     el('div', { class: 'row-actions end sticky-actions' }, button('Kapat', { variant: 'ghost', onClick: () => dlg.close() }), dlBtn, shareBtn));
-  dlg.addEventListener('close', () => { stopAnim?.(); stopSample(); if (st.photo?.src?.startsWith('blob:')) URL.revokeObjectURL(st.photo.src); dlg.remove(); });
+  dlg.addEventListener('close', () => { closed = true; clearTimeout(prepT); prep = null; if (voiceView === myView) voiceView = null; stopAnim?.(); stopSample(); if (st.photo?.src?.startsWith('blob:')) URL.revokeObjectURL(st.photo.src); dlg.remove(); });
+  const myView = { key: curKey, apply: async (key, pcm) => { if (!closed && curKey() === key) setBuf(await toAudioBuffer(pcm), key, 'Ses'); } };
+  voiceView = myView;
+  if (voice && st.motion === 'yok') st.motion = 'satir';
   dlgRef = dlg;
   document.body.append(dlg);
   dlg.showModal();
   render();
+  tryLoad();
 }
 // test ve hata ayıklama için: belirli bir andaki kare
 export function __frame(x, full, style, t) { animFrame(x, full, full._anim, animPlan(full._anim, style), t); }

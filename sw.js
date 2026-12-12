@@ -2,7 +2,7 @@
 // Her yayında CACHE_VERSION değerini artırın; tarayıcı yeni dosyaları indirir ve kullanıcıya
 // "Yeni sürüm hazır" bildirimi gösterilir. Yalnızca uygulamanın kendi statik dosyaları önbelleğe alınır.
 // Gemini istekleri (farklı alan adı) ve API anahtarı hiçbir zaman önbelleğe girmez.
-const CACHE_VERSION = '3.51.0';
+const CACHE_VERSION = '3.52.0';
 const CACHE = `satir-izi-${CACHE_VERSION}`;
 const ASSETS = [
   './',
@@ -109,4 +109,13 @@ self.addEventListener('fetch', event => {
       return Response.error();
     }
   })());
+});
+
+// Bildirime dokununca açık pencereye geç, yoksa uygulamayı aç (ör. "Ses hazır")
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const w = list.find(c => c.url.includes(self.registration.scope)); if (w) return w.focus();
+    return self.clients.openWindow(self.registration.scope);
+  }));
 });

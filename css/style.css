@@ -1502,3 +1502,6 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .vplay{flex:none;width:40px;border:0;border-left:1px solid var(--line,#ddd);background:transparent;color:var(--accent,#c8901a);display:grid;place-items:center;cursor:pointer}
 .vplay.on{background:var(--accent,#c8901a);color:#fff}.vplay.busy{opacity:.5;animation:vpulse 1s infinite}
 @keyframes vpulse{50%{opacity:.2}}
+
+.btn-progress{background:linear-gradient(90deg,rgba(255,255,255,.28) var(--p,0%),transparent var(--p,0%)),var(--accent,#c8901a)!important;font-variant-numeric:tabular-nums}
+.share-dialog .story-status{position:sticky;bottom:64px;z-index:2;background:var(--surface,#fff);padding:6px 10px;border-radius:10px;margin:6px 0}
