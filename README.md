@@ -275,6 +275,13 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.59.1 — seslendirmenin sonundaki patlama
+
+- Yapay zekâ seslendirmesi bazen sona yüksek, kırpılmış bir gürültü ekliyordu (videonun son saniyesinde “cızırt”). Sesin son 0,8 saniyesinde konuşmanın olağan seviyesini belirgin aşan ya da kırpılan bölüm, ayrıca sessizlikle bitmeyen (son 160 ms’si hâlâ yüksek) seslerin sondaki parçası atılır; sondaki boşluk payı atılan parçaya taşmaz.
+- Ses tepe seviyesi 0,9 ile sınırlandı (filtreden sonra da): kırpılma bozulması olmaz.
+- Videoya giden sesin sonuna 1,5 sn sessizlik eklenir; kayıt biterken sesin son parçası kesilmez, ses izi görüntüyle birlikte biter.
+- Seslendirme yanıtı “yarıda kesildi” bilgisiyle gelirse bir kez daha istenir.
+
 ### 3.59.0 — Instagram ile paylaşım
 
 - **Ayarlar › Instagram:** kullanıcı adı (bağlantı da yapıştırılabilir, `@` ve adres ayıklanır) ve her paylaşıma eklenecek sabit etiketler. İkisi de eşitlenen ayarlardır.

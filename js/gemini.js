@@ -905,7 +905,10 @@ export async function speakText({ text, voice = 'Sulafat', style = 'sakin', spee
   for (const model of await ttsModelList(signal)) {
     for (const [fname, body] of bodies) {
       try {
-        const data = await call(`models/${model}:generateContent`, { method: 'POST', signal, body });
+        let data = await call(`models/${model}:generateContent`, { method: 'POST', signal, body });
+        // Ses yarıda kesildiyse (bitiş nedeni STOP değil) bir kez daha istenir; ikinci sonuç ne olursa kullanılır
+        const fr = data?.candidates?.[0]?.finishReason;
+        if (fr && fr !== 'STOP' && fr !== 'FINISH_REASON_UNSPECIFIED') data = await call(`models/${model}:generateContent`, { method: 'POST', signal, body }).catch(() => data);
         const part = (data?.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
         if (!part) throw new GeminiError('empty', 'Model ses döndürmedi.');
         const rate = +(/rate=(\d+)/.exec(part.inlineData.mimeType || '')?.[1] || 24000);

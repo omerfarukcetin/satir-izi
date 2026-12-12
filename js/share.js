@@ -599,7 +599,14 @@ export async function toAudioBuffer(input) {
   if (input instanceof Blob) { const ctx = new AudioContext(); try { return cleanVoice(await ctx.decodeAudioData(await input.arrayBuffer()), false); } finally { ctx.close(); } }
   const bin = atob(input.b64), n = bin.length >> 1, buf = ac.createBuffer(1, n, input.rate), ch = buf.getChannelData(0);
   for (let i = 0; i < n; i++) { let v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
-  return softenVoice(cleanVoice(buf, true));
+  return limitPeak(await softenVoice(cleanVoice(buf, true)));
+}
+/** Tepe seviyesi en çok 0,9: kırpılma (cızırtılı bozulma) olmasın */
+function limitPeak(buf) {
+  const o = buf.getChannelData(0); let mx = 0;
+  for (let i = 0; i < o.length; i++) { const a = Math.abs(o[i]); if (a > mx) mx = a; }
+  if (mx > 0.9) { const k = 0.9 / mx; for (let i = 0; i < o.length; i++) o[i] *= k; }
+  return buf;
 }
 /** Seslendirmedeki ince cızırtıyı yumuşatır: 8 kHz üstünü hafifçe keser (konuşma anlaşılırlığı korunur) */
 async function softenVoice(buf) {
@@ -633,10 +640,27 @@ function cleanVoice(buf, dropBursts) {
     const last = m[m.length - 1]; let w = last[1] - 1, cut = 0;
     while (w > last[0] && zcr(w) > 0.32) { w--; cut++; }
     if (cut * 0.02 >= 0.2) last[1] = w + 1; }
+  // Sonda ani, çok yüksek patlama (seslendirme modelinin bazen sona eklediği gürültü): son 0,8 sn'de konuşmanın
+  // olağan en yüksek seviyesini belirgin aşan ya da kırpılan (|x|≈1) pencereden itibaren kesilir
+  let cutAt = Infinity; // atılan sondaki gürültünün başladığı örnek: sondaki boşluk payı buraya taşmaz
+  if (dropBursts) {
+    const sp = []; for (const [a, b] of m) for (let w = a; w < b; w++) sp.push(rms[w]); sp.sort((p, q) => p - q);
+    const p95 = sp[Math.floor(sp.length * 0.95)] || peak, last = m[m.length - 1], from = Math.max(last[0], last[1] - 40);
+    const clip = w => { let c = 0; for (let i = w * win, e = (w + 1) * win; i < e; i++) if (Math.abs(d[i]) > 0.985) c++; return c; };
+    // Doğal biten seslendirmenin sonunda sessizlik olur; son 160 ms hâlâ yüksekse ses bir patlamayla ya da yarıda bitmiştir
+    const abrupt = last[1] >= nW - 1 && Math.max(...Array.from(rms.subarray(Math.max(0, nW - 8), nW))) > peak * 0.45;
+    for (let w = from; w < last[1]; w++) if (rms[w] > p95 * 1.25 || clip(w) > 3 || (abrupt && w >= nW - 8 && rms[w] > peak * 0.45)) {
+      let s = w; while (s > last[0] && rms[s - 1] > th) s--; // patlamaya yapışık kısmı da al: önceki sessizliğe kadar geri git
+      if ((w - s) * 0.02 > 0.5) s = w;                      // uzun bir sözse yalnızca patlamadan itibaren kes
+      if (s > last[0]) last[1] = s; else m.pop();
+      cutAt = s * win; break;
+    }
+    if (!m.length) return buf;
+  }
   if (dropBursts) while (m.length > 1) { const L = m[m.length - 1], P = m[m.length - 2], len = (L[1] - L[0]) * 0.02, gap = (L[0] - P[1]) * 0.02;
     let mx = 0; for (let w = L[0]; w < L[1]; w++) mx = Math.max(mx, rms[w]);
-    if ((len < 0.3 && gap > 0.35) || (len < 0.6 && gap > 0.8) || (mx < peak * 0.12 && gap > 0.3)) m.pop(); else break; }
-  const endS = Math.min(d.length, (m[m.length - 1][1] * win) + Math.round(sr * 0.35)), startS = Math.max(0, m[0][0] * win - Math.round(sr * 0.05));
+    if ((len < 0.3 && gap > 0.35) || (len < 0.6 && gap > 0.8) || (mx < peak * 0.12 && gap > 0.3)) { cutAt = Math.min(cutAt, L[0] * win); m.pop(); } else break; }
+  const endS = Math.min(d.length, cutAt, (m[m.length - 1][1] * win) + Math.round(sr * 0.35)), startS = Math.max(0, m[0][0] * win - Math.round(sr * 0.05));
   const len = endS - startS; if (len < sr * 0.2) return buf;
   const out = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, sr).createBuffer(1, len, sr), o = out.getChannelData(0);
   o.set(d.subarray(startS, endS));
@@ -646,6 +670,12 @@ function cleanVoice(buf, dropBursts) {
   return out;
 }
 /** Hareketli kartı gerçek zamanda çizip video olarak kaydeder */
+/** Sesin sonuna 1,5 sn sessizlik: kayıt durduğunda sesin son parçası kesilmesin, ses izi görüntüyle birlikte bitsin */
+function padded(buf, ac) {
+  const extra = Math.round(buf.sampleRate * 1.5), out = ac.createBuffer(buf.numberOfChannels, buf.length + extra, buf.sampleRate);
+  for (let c = 0; c < buf.numberOfChannels; c++) out.getChannelData(c).set(buf.getChannelData(c));
+  return out;
+}
 export function recordCard(full, style, onProgress, audio = null, signal = null) {
   return new Promise((resolve, reject) => {
     if (document.hidden) return reject(Object.assign(new Error('Uygulama arka planda; video kaydı yapılamadı.'), { name: 'Stalled' }));
@@ -653,7 +683,7 @@ export function recordCard(full, style, onProgress, audio = null, signal = null)
     const R = full._anim, plan = animPlan(R, style, audio?.duration || 0), c = document.createElement('canvas'); c.width = full.width; c.height = full.height;
     const x = c.getContext('2d'); animFrame(x, full, R, plan, 0);
     const vs = c.captureStream(30); let ac = null, src = null, stream = vs;
-    if (audio) { ac = new AudioContext(); ac.resume().catch(() => {}); const dest = ac.createMediaStreamDestination(); src = ac.createBufferSource(); src.buffer = audio; src.connect(dest); stream = new MediaStream([...vs.getVideoTracks(), ...dest.stream.getAudioTracks()]); }
+    if (audio) { ac = new AudioContext(); ac.resume().catch(() => {}); const dest = ac.createMediaStreamDestination(); src = ac.createBufferSource(); src.buffer = padded(audio, ac); src.connect(dest); stream = new MediaStream([...vs.getVideoTracks(), ...dest.stream.getAudioTracks()]); }
     const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000, ...(audio ? { audioBitsPerSecond: 128_000 } : {}) }), parts = [];
     rec.ondataavailable = e => e.data.size && parts.push(e.data);
     let stalled = false, aborted = false, last = 0;
