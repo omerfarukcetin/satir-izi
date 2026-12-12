@@ -1,6 +1,6 @@
 // Ortak yardımcılar. Bütün DOM üretimi textContent üzerinden yapılır; innerHTML kullanılmaz.
 
-export const APP_VERSION = '3.52.0';
+export const APP_VERSION = '3.53.0';
 
 // Uygulamanın görünen adı: Ayarlar'dan değiştirilebilir (varsayılan “Bir İki Satır”).
 // Eşzamanlı okunabilsin diye localStorage'da tutulur; Sefer de aynı anahtardan okur. Adres ve veriler değişmez.

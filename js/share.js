@@ -548,10 +548,19 @@ function animPlan(R, style, narr = 0) {
 const NARR_LEAD = 0.9;
 const easeOut = p => 1 - Math.pow(1 - Math.min(1, Math.max(0, p)), 3);
 function animFrame(x, full, R, plan, t) {
-  x.clearRect(0, 0, full.width, full.height); x.drawImage(R.bg, 0, 0);
-  const U = R.U;
+  // Biten bölgeler bir kez ara tuvale işlenir; her karede yalnızca hareket eden bölgeler çizilir (telefonda akıcı kalsın)
+  if (!plan.acc || t < (plan.lastT ?? 0)) { plan.acc = document.createElement('canvas'); plan.acc.width = full.width; plan.acc.height = full.height; plan.acc.getContext('2d').drawImage(R.bg, 0, 0); plan.done = new Set(); }
+  plan.lastT = t;
+  const ax = plan.acc.getContext('2d'), U = R.U, active = [];
   for (const it of plan.items) {
-    const p = (t - it.t0) / it.dur; if (p <= 0) continue; const e = easeOut(p), r = it.r;
+    if (plan.done.has(it)) continue;
+    const p = (t - it.t0) / it.dur; if (p <= 0) continue;
+    if (p >= 1) { const r = it.r, sx = it.kind === 'wipe' ? r.x : r.x; ax.save(); ax.beginPath(); ax.rect(sx, r.y, r.w, r.h); ax.clip(); ax.drawImage(full, 0, 0); ax.restore(); plan.done.add(it); continue; }
+    active.push([it, p]);
+  }
+  x.clearRect(0, 0, full.width, full.height); x.drawImage(plan.acc, 0, 0);
+  for (const [it, p] of active) {
+    const e = easeOut(p), r = it.r;
     x.save();
     if (it.kind === 'wipe') { // daktilo: satır soldan sağa yazılıyor gibi
       const sx = r.sx ?? r.x, tw = r.tw ?? r.w; x.beginPath(); x.rect(r.x, r.y, sx - r.x + tw * Math.min(1, p), r.h); x.clip(); x.drawImage(full, 0, 0);
@@ -585,8 +594,9 @@ export async function toAudioBuffer(input) {
   return buf;
 }
 /** Hareketli kartı gerçek zamanda çizip video olarak kaydeder */
-export function recordCard(full, style, onProgress, audio = null) {
+export function recordCard(full, style, onProgress, audio = null, signal = null) {
   return new Promise((resolve, reject) => {
+    if (document.hidden) return reject(Object.assign(new Error('Uygulama arka planda; video kaydı yapılamadı.'), { name: 'Stalled' }));
     const type = cardVideoType(!!audio); if (!type) return reject(new Error('Bu tarayıcı video kaydını desteklemiyor.'));
     const R = full._anim, plan = animPlan(R, style, audio?.duration || 0), c = document.createElement('canvas'); c.width = full.width; c.height = full.height;
     const x = c.getContext('2d'); animFrame(x, full, R, plan, 0);
@@ -594,10 +604,20 @@ export function recordCard(full, style, onProgress, audio = null) {
     if (audio) { ac = new AudioContext(); const dest = ac.createMediaStreamDestination(); src = ac.createBufferSource(); src.buffer = audio; src.connect(dest); stream = new MediaStream([...vs.getVideoTracks(), ...dest.stream.getAudioTracks()]); }
     const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000, ...(audio ? { audioBitsPerSecond: 128_000 } : {}) }), parts = [];
     rec.ondataavailable = e => e.data.size && parts.push(e.data);
-    rec.onstop = () => { stream.getTracks().forEach(tr => tr.stop()); vs.getTracks().forEach(tr => tr.stop()); ac?.close(); resolve(new Blob(parts, { type: type.split(';')[0] })); };
+    let stalled = false, aborted = false, last = 0;
+    const onVis = () => { if (document.hidden) { stalled = true; stop(); } };
+    const onAbort = () => { aborted = true; stop(); };
+    const stop = () => { if (rec.state !== 'inactive') rec.stop(); };
+    document.addEventListener('visibilitychange', onVis); signal?.addEventListener('abort', onAbort);
+    rec.onstop = () => { stream.getTracks().forEach(tr => tr.stop()); vs.getTracks().forEach(tr => tr.stop()); ac?.close(); document.removeEventListener('visibilitychange', onVis); signal?.removeEventListener('abort', onAbort);
+      if (aborted) return reject(Object.assign(new Error('İptal edildi.'), { name: 'AbortError' }));
+      if (stalled) return reject(Object.assign(new Error('Kayıt sırasında görüntü takıldı.'), { name: 'Stalled' }));
+      resolve(new Blob(parts, { type: type.split(';')[0] })); };
     rec.onerror = e => reject(e.error || new Error('Kayıt yapılamadı.'));
     rec.start(250); if (src) src.start(ac.currentTime + plan.lead); const t0 = performance.now(), total = plan.total + 0.2;
-    const loop = now => { const t = (now - t0) / 1000; animFrame(x, full, R, plan, Math.min(t, plan.total)); onProgress?.(Math.min(1, t / total)); if (t < total) requestAnimationFrame(loop); else rec.stop(); };
+    const loop = now => { if (rec.state === 'inactive') return;
+      if (last && now - last > 350) { stalled = true; return stop(); } // ekran kapandı ya da telefon yavaşladı: bu kayıt kullanılmaz
+      last = now; const t = (now - t0) / 1000; animFrame(x, full, R, plan, Math.min(t, plan.total)); onProgress?.(Math.min(1, t / total)); if (t < total) requestAnimationFrame(loop); else stop(); };
     requestAnimationFrame(loop);
   });
 }
@@ -800,11 +820,14 @@ export function openShareDialog(h, { voice = false } = {}) {
   const prepFresh = () => prep && prep.sig === cardSig();
   const startPrep = () => {
     if (st.motion === 'yok' || !current?._anim || closed) return null; if (prepFresh()) return prep;
-    const my = { sig: cardSig(), p: 0, blob: null };
-    my.promise = recordCard(current, st.motion, q => { my.p = q; if (prep === my) updBtns(); }, vs.mode !== 'yok' ? voiceBuf : null)
-      .then(b => { my.blob = b; if (prep === my) updBtns(); return b; }, e => { if (prep === my) prep = null; updBtns(); throw e; });
+    prep?.ctrl.abort(); // eski ayarlarla süren kayıt durdurulur
+    const my = { sig: cardSig(), p: 0, blob: null, ctrl: new AbortController() };
+    const run = (tries) => recordCard(current, st.motion, q => { my.p = q; if (prep === my) updBtns(); }, vs.mode !== 'yok' ? voiceBuf : null, my.ctrl.signal)
+      .catch(e => { if (e?.name === 'Stalled' && tries > 0 && !closed && prep === my) return waitVisible().then(() => { my.p = 0; return run(tries - 1); }); throw e; });
+    my.promise = run(3).then(b => { my.blob = b; if (prep === my) updBtns(); return b; }, e => { if (prep === my) prep = null; updBtns(); throw e; });
     prep = my; updBtns(); return my;
   };
+  const waitVisible = () => new Promise(r => { if (!document.hidden) return setTimeout(r, 300); const f = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', f); setTimeout(r, 400); } }; document.addEventListener('visibilitychange', f); });
   const schedulePrep = () => { clearTimeout(prepT); if (st.motion === 'yok') { prep = null; return; } prepT = setTimeout(startPrep, 1200); };
   const baseLabel = () => canShareFiles ? (st.motion !== 'yok' ? 'Videoyu paylaş' : 'Paylaş') : (st.motion !== 'yok' ? 'Video indir' : 'PNG indir');
   const updBtns = () => {
@@ -812,7 +835,7 @@ export function openShareDialog(h, { voice = false } = {}) {
     const busy = st.motion !== 'yok' && prepFresh() && !prep.blob, pct = busy ? Math.round(prep.p * 100) : 0;
     shareBtn.lastChild.textContent = busy && working ? `Hazırlanıyor %${pct}` : baseLabel();
     shareBtn.classList.toggle('btn-progress', busy && working); shareBtn.style.setProperty('--p', pct + '%');
-    status.hidden = st.motion === 'yok' || !prepFresh(); status.textContent = !prepFresh() ? '' : prep.blob ? '✓ Video hazır, hemen paylaşabilirsin.' : `Video arka planda hazırlanıyor… %${pct}`;
+    status.hidden = st.motion === 'yok' || !prepFresh(); status.textContent = !prepFresh() ? '' : prep.blob ? '✓ Video hazır, hemen paylaşabilirsin.' : `Video hazırlanıyor… %${pct} · Bu sırada ekranı kapatma ya da başka uygulamaya geçme.`;
   };
   const output = async () => { // hareket seçiliyse video, değilse PNG
     if (st.motion !== 'yok' && current?._anim) { clearTimeout(prepT); const pj = startPrep(); updBtns(); const blob = pj.blob || await pj.promise; return { blob, name: vName(blob) }; }
@@ -936,7 +959,7 @@ export function openShareDialog(h, { voice = false } = {}) {
     el('details', { class: 'share-more' }, el('summary', {}, 'Özelleştir'), tabs, panels.duzen, panels.renk, panels.yazi),
     el('p', { class: 'muted small' }, canShareFiles ? 'Paylaş menüsünden WhatsApp, Instagram veya başka bir uygulamayı seçebilirsin. Seçimlerin bir sonraki kart için hatırlanır.' : 'Bu tarayıcı doğrudan paylaşımı desteklemiyor; kartı indirip istediğin yerde paylaşabilirsin. Seçimlerin bir sonraki kart için hatırlanır.'),
     el('div', { class: 'row-actions end sticky-actions' }, button('Kapat', { variant: 'ghost', onClick: () => dlg.close() }), dlBtn, shareBtn));
-  dlg.addEventListener('close', () => { closed = true; clearTimeout(prepT); prep = null; if (voiceView === myView) voiceView = null; stopAnim?.(); stopSample(); if (st.photo?.src?.startsWith('blob:')) URL.revokeObjectURL(st.photo.src); dlg.remove(); });
+  dlg.addEventListener('close', () => { closed = true; clearTimeout(prepT); prep?.ctrl.abort(); prep = null; if (voiceView === myView) voiceView = null; stopAnim?.(); stopSample(); if (st.photo?.src?.startsWith('blob:')) URL.revokeObjectURL(st.photo.src); dlg.remove(); });
   const myView = { key: curKey, apply: async (key, pcm) => { if (!closed && curKey() === key) setBuf(await toAudioBuffer(pcm), key, 'Ses'); } };
   voiceView = myView;
   if (voice && st.motion === 'yok') st.motion = 'satir';
