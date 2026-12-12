@@ -8,6 +8,7 @@ import { applySuggestion, dismissSuggestion, reanalyze, catTone, findTopic } fro
 import { refresh } from './router.js';
 import { renderRich, relatedOf, linkChip } from './links.js';
 import { openShareDialog } from './share.js';
+import { setShared, setQueued } from './instagram.js';
 
 export function button(label, { icon: ic, onClick, variant = 'secondary', small = false, type = 'button', title, disabled, href, attrs = {} } = {}) {
   const cls = `btn btn-${variant}${small ? ' btn-small' : ''}`;
@@ -100,7 +101,9 @@ export function highlightCard(h, { showBook = false, onEdit, open = false, quick
   const meta = el('div', { class: 'hl-meta' },
     // Makale alıntısında sayfa yoksa rozet gösterilmez
     h.page ? el('span', { class: 'hl-page' }, `Sayfa ${h.page}`) : bookById(h.bookId)?.type === 'makale' ? null : el('span', { class: 'hl-page' }, 'Sayfa yok'),
-    ['diger', 'manuel', undefined, ''].includes(h.markType) ? null : el('span', { class: 'hl-mark' }, markLabel(h.markType)));
+    ['diger', 'manuel', undefined, ''].includes(h.markType) ? null : el('span', { class: 'hl-mark' }, markLabel(h.markType)),
+    h.sharedAt ? el('span', { class: 'hl-flag is-shared', title: 'Paylaşıldı: ' + formatDate(h.sharedAt) }, icon('check', { size: 13 }), 'Paylaşıldı')
+      : h.queuedAt ? el('a', { class: 'hl-flag is-queued', href: '#/paylasim', title: 'Paylaşım listesinde' }, icon('share', { size: 13 }), 'Sırada') : null);
   // İşlemler: ⋯ menüsü (paylaş, kopyala, düzenle, analiz, sil). Alıntı sayfasında sık olanlar kartın altında simge satırı
   const doCopy = async () => {
     const src = bookById(h.bookId);
@@ -114,11 +117,15 @@ export function highlightCard(h, { showBook = false, onEdit, open = false, quick
   const menu = async () => {
     const v = await choiceDialog({ title: 'Alıntı', options: [
       { value: 'share', label: 'Paylaş', description: 'Görsel kart ya da metin' },
+      h.sharedAt ? null : { value: 'queue', label: h.queuedAt ? 'Paylaşım listesinden çıkar' : 'Paylaşım listesine ekle', description: h.queuedAt ? null : 'Instagram’da sırayla paylaşmak için' },
+      { value: 'shared', label: h.sharedAt ? 'Paylaşıldı işaretini kaldır' : 'Paylaşıldı olarak işaretle' },
       { value: 'copy', label: 'Kopyala' },
       onEdit ? { value: 'edit', label: 'Düzenle' } : null,
       { value: 'ai', label: 'Yapay zekâ ile analiz et', description: 'Konu, şahsiyet ve ana fikir önerir' },
       { value: 'del', label: 'Sil', danger: true },
     ].filter(Boolean) });
+    if (v === 'queue') { await setQueued(h.id, !h.queuedAt); toast(h.queuedAt ? 'Paylaşım listesinden çıkarıldı.' : 'Paylaşım listesine eklendi.', h.queuedAt ? {} : { action: () => { location.hash = '#/paylasim'; }, actionLabel: 'Listeyi aç' }); refresh(); return; }
+    if (v === 'shared') { await setShared(h.id, !h.sharedAt); toast(h.sharedAt ? 'Paylaşıldı işareti kaldırıldı.' : 'Paylaşıldı olarak işaretlendi.'); refresh(); return; }
     if (v === 'share') openShareDialog(h); else if (v === 'copy') doCopy(); else if (v === 'edit') onEdit(h);
     else if (v === 'ai') { toast('Analiz ediliyor…'); await reanalyze(h); } else if (v === 'del') doDelete();
   };

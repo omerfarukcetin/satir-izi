@@ -5,6 +5,7 @@ import { el, toast, download, slugify, appName } from './utils.js';
 import { icon } from './icons.js';
 import { bookById } from './store.js';
 import { button } from './ui.js';
+import { igHandle, captionFor, copyCaption, afterShared } from './instagram.js';
 import { hasAlpha, cleanCoverEdges } from './scanner.js';
 import { speakText, TTS_VOICES, TTS_STYLES, hasApiKey } from './gemini.js';
 
@@ -414,10 +415,17 @@ export async function drawCard(h, opts = {}) {
   const drawBrand = () => {
     if (!o.show.brand) return;
     if (R) R.brand = { x: A.x - 10, y: A.y + A.h - U * 0.04, w: A.w + 20, h: U * 0.05 };
-    x.font = SANS(700, Math.round(U * 0.022)); x.fillStyle = T.soft; x.globalAlpha = 0.85; x.textBaseline = 'bottom'; x.textAlign = 'left';
-    const t = appName(), tw = x.measureText(t).width;
-    x.fillText(t, ax === 'right' ? A.x : ax === 'center' ? A.x + (A.w - tw) / 2 : A.x + A.w - tw, A.y + A.h);
-    x.globalAlpha = 1; x.textBaseline = 'top';
+    // İmza: iki satır simgesi + @hesap (Ayarlar › Instagram), yoksa uygulamanın adı
+    const fs = Math.round(U * 0.022);
+    x.font = SANS(700, fs); x.fillStyle = T.soft; x.globalAlpha = 0.85; x.textBaseline = 'bottom'; x.textAlign = 'left';
+    const hd = igHandle(), t = hd ? '@' + hd : appName(), mw = fs * 1.15, gap = fs * 0.5, tw = x.measureText(t).width + mw + gap;
+    const sx = ax === 'right' ? A.x : ax === 'center' ? A.x + (A.w - tw) / 2 : A.x + A.w - tw, by = A.y + A.h;
+    const lw = Math.max(2, fs * 0.2), y1 = by - fs * 0.62, y2 = by - fs * 0.22;
+    x.lineCap = 'round'; x.lineWidth = lw;
+    x.strokeStyle = T.soft; x.beginPath(); x.moveTo(sx + lw / 2, y1); x.lineTo(sx + mw - lw / 2, y1); x.stroke();
+    x.strokeStyle = T.accent; x.globalAlpha = 1; x.beginPath(); x.moveTo(sx + lw / 2, y2); x.lineTo(sx + mw * 0.58, y2); x.stroke();
+    x.globalAlpha = 0.85; x.fillText(t, sx + mw + gap, by);
+    x.globalAlpha = 1; x.textBaseline = 'top'; x.lineCap = 'butt';
   };
 
   // ---- alıntı metni: verilen alana sığacak en büyük boyut
@@ -851,7 +859,7 @@ export function openShareDialog(h, { voice = false } = {}) {
       book.cover ? row('Kapak köşesi', seg(CORNERS, () => st.corner, v => { st.corner = v; })) : null,
       row('Kartta görünsün', el('div', { class: 'share-checks' },
         show('title', 'Kitap adı'), show('author', 'Yazar'), show('page', 'Sayfa'),
-        book.cover ? show('cover', 'Küçük kapak') : null, show('brand', `“${appName()}” imzası`)))),
+        book.cover ? show('cover', 'Küçük kapak') : null, show('brand', igHandle() ? `@${igHandle()} imzası` : `“${appName()}” imzası`)))),
   };
   const tabs = el('div', { class: 'share-tabs', role: 'tablist' });
   for (const [k, label] of [['duzen', 'Düzen'], ['renk', 'Renk ve zemin'], ['yazi', 'Yazı']]) {
@@ -898,6 +906,12 @@ export function openShareDialog(h, { voice = false } = {}) {
   };
   let shownRef = null;
   let working = false;
+  // Instagram açıklaması: düzenlenebilir; Paylaş'a dokununca panoya kopyalanır (Instagram paylaşılan metni almaz)
+  const capBox = el('textarea', { class: 'share-caption', rows: 5, maxlength: 2200, 'aria-label': 'Instagram açıklaması' }, captionFor(h));
+  const capCopy = button('Kopyala', { small: true, icon: 'copy', onClick: async () => toast(await copyCaption(capBox.value) ? 'Açıklama panoya kopyalandı.' : 'Kopyalanamadı.') });
+  const capFold = el('details', { class: 'share-more share-cap' }, el('summary', {}, 'Instagram açıklaması'),
+    el('p', { class: 'muted small' }, 'Paylaş’a dokununca bu metin panoya kopyalanır; Instagram’da açıklama alanına yapıştır. Etiketleri Ayarlar › Instagram’dan değiştirebilirsin.'),
+    capBox, el('div', { class: 'row-actions end' }, capCopy));
   const shareFile = async (file) => navigator.share({ files: [file], title: book.title || 'Alıntı', text: `“${h.text.slice(0, 200)}${h.text.length > 200 ? '…' : ''}” — ${book.author || ''}, ${book.title || ''}` });
   const shareBtn = button(canShareFiles ? 'Paylaş' : 'PNG indir', { variant: 'primary', icon: canShareFiles ? 'share' : 'download', onClick: async () => {
     if (working) return;
@@ -908,6 +922,7 @@ export function openShareDialog(h, { voice = false } = {}) {
     }
     working = true; shareBtn.disabled = true; updBtns();
     let file = null;
+    const copied = canShareFiles ? await copyCaption(capBox.value).catch(() => false) : false;
     try {
       const waited = false;
       const { blob, name } = await output();
@@ -918,7 +933,9 @@ export function openShareDialog(h, { voice = false } = {}) {
           return toast('Video hazır.', { action: () => shareFile(file).catch(() => {}), actionLabel: 'Şimdi paylaş', duration: 15000 });
         }
         await shareFile(file);
-      } else { download(name, blob); toast(st.motion !== 'yok' ? 'Video indirildi.' : 'Kart indirildi.'); }
+        if (copied) toast('Açıklama panoya kopyalandı; Instagram’da yapıştır.', { duration: 6000 });
+        await afterShared(h);
+      } else { download(name, blob); toast(st.motion !== 'yok' ? 'Video indirildi.' : 'Kart indirildi.', { action: () => afterShared(h), actionLabel: 'Paylaşıldı say', duration: 10000 }); }
     } catch (e) {
       if (e?.name === 'NotAllowedError' && file) toast('Video hazır.', { action: () => shareFile(file).catch(() => {}), actionLabel: 'Şimdi paylaş', duration: 15000 });
       else if (e?.name !== 'AbortError') toast('Paylaşılamadı: ' + (e.message || e), { type: 'error' });
@@ -1025,6 +1042,7 @@ export function openShareDialog(h, { voice = false } = {}) {
     preview, status, note,
     el('div', { class: 'share-quick' }, presetBox, row('Biçim', seg(FORMATS, () => st.format, v => { st.format = v; })), canMove ? row('Hareket', seg(MOTIONS, () => st.motion, v => { st.motion = v; })) : null, canMove ? voiceRow : null),
     el('details', { class: 'share-more' }, el('summary', {}, 'Özelleştir'), tabs, panels.duzen, panels.renk, panels.yazi),
+    capFold,
     el('p', { class: 'muted small' }, canShareFiles ? 'Paylaş menüsünden WhatsApp, Instagram veya başka bir uygulamayı seçebilirsin. Seçimlerin bir sonraki kart için hatırlanır.' : 'Bu tarayıcı doğrudan paylaşımı desteklemiyor; kartı indirip istediğin yerde paylaşabilirsin. Seçimlerin bir sonraki kart için hatırlanır.'),
     el('div', { class: 'row-actions end sticky-actions' }, button('Kapat', { variant: 'ghost', onClick: () => dlg.close() }), dlBtn, shareBtn));
   dlg.addEventListener('close', () => { closed = true; clearTimeout(prepT); prep?.ctrl.abort(); prep = null; if (voiceView === myView) voiceView = null; stopAnim?.(); stopSample(); if (st.photo?.src?.startsWith('blob:')) URL.revokeObjectURL(st.photo.src); dlg.remove(); });

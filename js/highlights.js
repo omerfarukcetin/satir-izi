@@ -1,4 +1,5 @@
 // Alıntı düzenleme, Alıntılarım ekranı ve yapay zekâ sonuçlarının onay ekranı.
+import { queue } from './instagram.js';
 import { el, includesTr, comparePage, compareTr, toast, confirmDialog, choiceDialog, debounce, formatDate } from './utils.js';
 import { icon } from './icons.js';
 import { MARK_TYPES } from './database.js';
@@ -136,7 +137,7 @@ function topicMatch(h, v) {
   if (v.startsWith('k:')) return fold(h.categories?.[0]) === fold(v.slice(2));
   return (h.topics || []).some(t => fold(t) === fold(v));
 }
-const hlState = { q: '', book: '', fav: false, sort: 'new', limit: 60, tag: '', panel: false, topic: '' };
+const hlState = { q: '', book: '', fav: false, unshared: false, sort: 'new', limit: 60, tag: '', panel: false, topic: '' };
 
 export function highlightsView({ params } = {}) {
   if (params?.has('etiket')) { hlState.tag = params.get('etiket') || ''; hlState.limit = 60; }
@@ -147,6 +148,7 @@ export function highlightsView({ params } = {}) {
     let items = state.highlights.filter(h => {
       if (hlState.book && h.bookId !== hlState.book) return false;
       if (hlState.fav && !h.favorite) return false;
+      if (hlState.unshared && h.sharedAt) return false;
       if (hlState.tag && !hasTag(h, hlState.tag, 'comment')) return false;
       if (hlState.topic && !topicMatch(h, hlState.topic)) return false;
       if (!hlState.q) return true;
@@ -160,7 +162,7 @@ export function highlightsView({ params } = {}) {
     }[hlState.sort];
     items.sort(s);
     // Sayı yalnızca filtre/arama varken (toplam zaten başlıkta yazıyor)
-    const filtered = hlState.q || hlState.topic || hlState.book || hlState.fav || hlState.tag;
+    const filtered = hlState.q || hlState.topic || hlState.book || hlState.fav || hlState.unshared || hlState.tag;
     countEl.textContent = filtered ? `${items.length} sonuç` : ''; countEl.hidden = !filtered;
     const shown = items.slice(0, hlState.limit);
     const edit = async h => { if (await openHighlightEditor(h)) refresh(); };
@@ -177,6 +179,8 @@ export function highlightsView({ params } = {}) {
   sortSel.onchange = () => { hlState.sort = sortSel.value; draw(); };
   const favBtn = el('button', { type: 'button', class: 'chip-btn fav-toggle', 'aria-pressed': String(hlState.fav), 'aria-label': 'Yalnızca favoriler', title: 'Yalnızca favoriler' }, icon('star', { size: 16 }), el('span', { class: 'hide-narrow' }, 'Favoriler'));
   favBtn.onclick = () => { hlState.fav = !hlState.fav; favBtn.setAttribute('aria-pressed', String(hlState.fav)); draw(); };
+  const unBtn = el('button', { type: 'button', class: 'chip-btn', 'aria-pressed': String(hlState.unshared), title: 'Yalnızca paylaşılmamış alıntılar' }, icon('share', { size: 16 }), el('span', {}, 'Paylaşılmadı'));
+  unBtn.onclick = () => { hlState.unshared = !hlState.unshared; unBtn.setAttribute('aria-pressed', String(hlState.unshared)); draw(); };
   // Konu filtresi: arama altında yatay kaydırılan çipler (en çok alıntısı olan konular önde); "Diğer…" tam listeyi açar
   const tcount = new Map();
   for (const h of state.highlights) for (const t of h.topics || []) tcount.set(t, (tcount.get(t) || 0) + 1);
@@ -201,13 +205,14 @@ export function highlightsView({ params } = {}) {
   drawTopicChips();
   draw();
   // Araçlar ve filtreler tek "Filtre" düğmesinin altında; ekranda arama ve alıntılar öne çıkar
-  const active = () => (hlState.book ? 1 : 0) + (hlState.fav ? 1 : 0) + (hlState.sort !== 'new' ? 1 : 0);
+  const active = () => (hlState.book ? 1 : 0) + (hlState.fav ? 1 : 0) + (hlState.unshared ? 1 : 0) + (hlState.sort !== 'new' ? 1 : 0);
   const badge = el('span', { class: 'f-badge' });
   const setBadge = () => { const n = active(); badge.textContent = n ? String(n) : ''; badge.hidden = !n; };
-  [bookSel, sortSel].forEach(x => x.addEventListener('change', setBadge)); favBtn.addEventListener('click', setBadge); setBadge();
+  [bookSel, sortSel].forEach(x => x.addEventListener('change', setBadge)); favBtn.addEventListener('click', setBadge); unBtn.addEventListener('click', setBadge); setBadge();
   const panel = el('div', { class: 'hl-filter', hidden: !hlState.panel },
-    el('div', { class: 'toolbar' }, bookSel, sortSel, favBtn),
-    el('div', { class: 'hl-tools' }, button('Etiketler', { icon: 'note', small: true, variant: 'ghost', href: '#/etiketler' })));
+    el('div', { class: 'toolbar' }, bookSel, sortSel, favBtn, unBtn),
+    el('div', { class: 'hl-tools' }, button('Etiketler', { icon: 'note', small: true, variant: 'ghost', href: '#/etiketler' }),
+      button(`Paylaşım listesi${queue().length ? ` (${queue().length})` : ''}`, { icon: 'share', small: true, variant: 'ghost', href: '#/paylasim' })));
   const fBtn = el('button', { type: 'button', class: 'icon-btn f-btn', 'aria-expanded': String(!!hlState.panel), 'aria-label': 'Filtreler ve araçlar', title: 'Filtreler ve araçlar' }, icon('list', { size: 18 }), badge);
   fBtn.onclick = () => { hlState.panel = !hlState.panel; panel.hidden = !hlState.panel; fBtn.setAttribute('aria-expanded', String(hlState.panel)); };
   return el('section', {},

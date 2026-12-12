@@ -12,6 +12,7 @@ import { computeStats } from './stats.js';
 import { currentUser } from './sync.js';
 import { downloadBackup } from './backup.js';
 import { refresh } from './router.js';
+import { queue } from './instagram.js';
 
 const BACKUP_REMINDER_DAYS = 14;
 
@@ -77,7 +78,18 @@ export async function homeView() {
   if (older.length) drawRandom();
 
   return el('section', { class: 'home' },
-    hero, notice, strip, readingBlock, await digestHomeCard(), quotes, older.length ? randomBox : null);
+    hero, notice, strip, readingBlock, nextShare(), await digestHomeCard(), quotes, older.length ? randomBox : null);
+}
+
+/** Paylaşım listesinde sıradaki alıntı (liste boşsa görünmez) */
+function nextShare() {
+  const q = queue(); if (!q.length) return null;
+  const h = q[0], b = bookById(h.bookId);
+  return el('div', { class: 'card next-share' },
+    el('div', { class: 'ns-head' }, el('strong', {}, 'Sıradaki paylaşım'), el('a', { href: '#/paylasim', class: 'muted small' }, `Listede ${q.length}`)),
+    el('p', { class: 'ns-text' }, h.text.length > 160 ? h.text.slice(0, 160) + '…' : h.text),
+    el('div', { class: 'ns-foot' }, el('span', { class: 'muted small' }, [b?.title, b?.author].filter(Boolean).join(' · ')),
+      button('Hazırla', { small: true, variant: 'primary', icon: 'share', onClick: async () => (await import('./share.js')).openShareDialog(h) })));
 }
 
 function num(n, label) { return el('span', { class: 'hs-item' }, el('strong', {}, String(n)), el('span', {}, label)); }

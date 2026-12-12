@@ -1509,3 +1509,21 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .voice-err{display:flex;flex-direction:column;gap:2px;color:#c2533b;font-weight:600}.voice-err small{color:var(--muted,#888);font-weight:500}
 
 .vprog{display:inline-block;vertical-align:middle;width:70px;height:6px;border-radius:3px;background:var(--line,#ddd);overflow:hidden;margin-right:6px}.vprog i{display:block;height:100%;background:var(--accent,#c8901a);transition:width .25s}
+
+/* ---------- Instagram: paylaşım listesi, işaretler ---------- */
+.hl-flag { display: inline-flex; align-items: center; gap: .25rem; font-size: 11px; font-weight: 700; padding: .12rem .5rem; border-radius: 999px; text-decoration: none; }
+.hl-flag.is-shared { background: var(--green-soft); color: var(--green); }
+.hl-flag.is-queued { background: var(--earth-soft); color: var(--earth); }
+.sq-list { list-style: none; margin: .6rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+.sq-item { display: flex; align-items: flex-start; gap: .75rem; padding: .75rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.sq-n { flex: none; width: 1.8rem; height: 1.8rem; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 13px; background: var(--earth-soft); color: var(--earth); }
+.sq-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .25rem; }
+.sq-text { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.sq-acts { flex: none; display: flex; align-items: center; gap: .25rem; }
+.sq-done { margin-top: 1rem; }
+.sq-done summary { cursor: pointer; font-weight: 700; }
+.share-caption { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; line-height: 1.5; }
+.share-cap { margin-top: .5rem; }
+.next-share .ns-head, .next-share .ns-foot { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.next-share .ns-text { margin: .5rem 0; line-height: 1.5; }
+@media (max-width: 520px) { .sq-item { flex-wrap: wrap; } .sq-acts { width: 100%; justify-content: flex-end; } }

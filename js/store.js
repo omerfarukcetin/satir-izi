@@ -116,6 +116,17 @@ export async function deleteHighlight(id) {
   changed();
 }
 
+/** Alıntının birkaç alanını değiştirir (paylaşıldı işareti, paylaşım listesi…) */
+export async function patchHighlight(id, patch) {
+  const h = state.highlights.find(x => x.id === id);
+  if (!h) return null;
+  const updated = db.makeHighlight({ ...h, ...patch, updatedAt: nowISO() });
+  await db.put('highlights', updated);
+  upsert(state.highlights, updated);
+  changed();
+  return updated;
+}
+
 export async function toggleFavorite(id) {
   const h = state.highlights.find(x => x.id === id);
   if (!h) return null;

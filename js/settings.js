@@ -10,6 +10,7 @@ import { downloadBackup, parseBackup, applyRestore } from './backup.js';
 import { exportAll } from './export.js';
 import { accountCard } from './account.js';
 import * as sync from './sync.js';
+import { igHandle, igTags, saveIgSettings, DEFAULT_TAGS } from './instagram.js';
 
 // ---- Tema ve yazı boyutu (Sefer ile aynı seçenekler) ----
 // Temalar Sefer'dekiyle birebir: anahtar → [açık/koyu, palet, ad]. "auto" cihazın gece/gündüz moduna göre
@@ -324,6 +325,17 @@ export async function settingsView() {
       location.hash = '#/';
     } }));
 
+  // Instagram: kart imzasındaki hesap ve açıklamanın sabit etiketleri
+  hints['Instagram'] = igHandle() ? '@' + igHandle() : 'Hesap eklenmedi';
+  const igInp = el('input', { maxlength: 60, value: igHandle(), placeholder: 'kullaniciadi', 'aria-label': 'Instagram kullanıcı adı', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false' });
+  const tagInp = el('input', { maxlength: 300, value: igTags(), placeholder: DEFAULT_TAGS, 'aria-label': 'Sabit etiketler' });
+  const igCard = card('Instagram',
+    field('Kullanıcı adı', igInp, 'Paylaşım kartının altındaki imzada “@kullanıcıadı” görünür. Boş bırakırsan uygulamanın adı yazar.'),
+    field('Her paylaşıma eklenecek etiketler', tagInp, 'Açıklamanın sonuna eklenir; alıntının konuları, şahsiyetleri ve yazarı da etiket olur. Hiç istemiyorsan boş bırak.'),
+    el('div', { class: 'row-actions' },
+      button('Kaydet', { small: true, variant: 'primary', onClick: async () => { await saveIgSettings({ handle: igInp.value, tags: tagInp.value }); igInp.value = igHandle(); toast('Instagram ayarları kaydedildi.'); refresh(); } }),
+      button('Paylaşım listesi', { small: true, variant: 'ghost', icon: 'share', href: '#/paylasim' })),
+    el('p', { class: 'muted small' }, 'Uygulama Instagram’a kendiliğinden bir şey göndermez. Kartı hazırlayıp Paylaş’a dokunursun, telefonun paylaşım menüsünden Instagram’ı seçersin.'));
   // Uygulamanın görünen adı (menü, başlık, PDF ve Story imzası, Sefer'deki yazılar)
   hints['Uygulama adı'] = appName();
   const nameInp = el('input', { maxlength: 40, value: appName(), placeholder: DEFAULT_APP_NAME, 'aria-label': 'Uygulama adı' });
@@ -342,7 +354,7 @@ export async function settingsView() {
     pageHeader(embedded ? `${appName()} ayarları` : 'Ayarlar'),
     await accountCard(),
     // Sık kullanılanlar üstte; nadiren dokunulanlar "Gelişmiş" altında katlı
-    embedded ? null : appearance, gemini, digestCard, backup,
+    embedded ? null : appearance, gemini, igCard, digestCard, backup,
     el('details', { class: 'settings-adv', open: openSecs.has('__adv') },
       el('summary', {}, el('span', {}, 'Gelişmiş ', icon('chevron', { size: 14 })), el('span', { class: 'muted small' }, 'Tarama, Sefer bağlantısı, depolama, gizlilik, verileri silme')),
       el('div', { class: 'settings-adv-body' }, nameCard, scan, sefer, storage, embedded ? null : install, privacy, danger)),

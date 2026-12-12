@@ -1,5 +1,6 @@
 // Uygulama girişi: kabuk, navigasyon, yönlendirme, Service Worker ve başlatma.
 import { addArticle } from './articles.js';
+import { shareQueueView, loadIgSettings } from './instagram.js';
 import { $, el, toast, choiceDialog, appName, setAppNameLocal, DEFAULT_APP_NAME } from './utils.js';
 import { icon } from './icons.js';
 import { openDB, onUpgradeBlocked, requestPersistence, getSetting, setSetting, notifyLocalChange } from './database.js';
@@ -42,6 +43,7 @@ if (SEFER_NAV) document.addEventListener('click', e => {
 
 // Görünen ad eşitlenen ayardan alınır (başka cihazda değiştirildiyse burada da değişir)
 async function syncAppName() {
+  await loadIgSettings();
   const v = await getSetting('appName', null).catch(() => null);
   if (typeof v === 'string') setAppNameLocal(v || DEFAULT_APP_NAME); else document.title = appName();
   document.querySelectorAll('.nav-brand-name').forEach(e => { e.textContent = appName(); });
@@ -188,6 +190,7 @@ async function init() {
   router.register('ozetler', digestsView, 'home');
   router.register('ozet', digestView, 'home');
   router.register('alintilar', highlightsView, 'highlights');
+  router.register('paylasim', shareQueueView, 'highlights');
   router.register('ayarlar', settingsView, 'settings');
   router.setup($('#view'), markNav);
   await router.refresh({ keepScroll: false });

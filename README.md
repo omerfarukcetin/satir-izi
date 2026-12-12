@@ -275,6 +275,15 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.59.0 — Instagram ile paylaşım
+
+- **Ayarlar › Instagram:** kullanıcı adı (bağlantı da yapıştırılabilir, `@` ve adres ayıklanır) ve her paylaşıma eklenecek sabit etiketler. İkisi de eşitlenen ayarlardır.
+- **Kart imzası:** paylaşım kartının altında küçük iki satır simgesi ve `@kullanıcıadı` (kullanıcı adı yoksa uygulamanın adı).
+- **Hazır açıklama:** kart penceresinde düzenlenebilir “Instagram açıklaması”: alıntı, yazar, kitap, sayfa; alıntının konuları, şahsiyetleri ve yazarı etiket olur, sabit etiketler eklenir (en çok 2200 karakter, 30 etiket). Paylaş’a dokununca panoya kopyalanır; Instagram paylaşılan metni almadığı için açıklama alanına yapıştırılır.
+- **Paylaşıldı işareti:** kart paylaşılınca alıntı “Paylaşıldı” olarak işaretlenir (geri alınabilir); ⋯ menüsünden elle de işaretlenip kaldırılabilir. Alıntılar › Filtre’de “Paylaşılmadı” süzgeci.
+- **Paylaşım listesi** (`#/paylasim`): ⋯ › “Paylaşım listesine ekle” ile alıntılar sıraya girer; ana sayfada “Sıradaki paylaşım” kartı, tek dokunuşla kart hazırlanır. Paylaşılan alıntı listeden çıkar; “Paylaşılanlar” bölümü tarihleriyle durur.
+- Uygulama Instagram’a kendiliğinden bir şey göndermez; son adım telefonun Paylaş menüsünde kişinindir.
+
 ### 3.49.0 — Bir İki Satır
 
 - Uygulamanın görünen adı **Bir İki Satır** oldu: sayfa başlığı, menü, ana ekran adı (manifest), PDF ve Story imzası, Sefer’deki “… ayarları” düğmesi. Adres (`/satir-izi/`), repo ve veriler değişmedi; kurulu uygulama ve eşitleme olduğu gibi çalışır.

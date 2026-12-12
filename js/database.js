@@ -116,6 +116,8 @@ export function makeHighlight(p = {}, now = nowISO()) {
     autoCls: p.autoCls === true,                       // sınıflandırma yapay zekâ tarafından onaysız uygulandı
     links: strList(p.links).slice(0, 50), // ilgili alıntı/not kimlikleri (Obsidian tarzı bağlantı)
     favorite: p.favorite === true,
+    sharedAt: isoOr(p.sharedAt, ''),   // Instagram'da (ya da başka yerde) paylaşıldığı an
+    queuedAt: isoOr(p.queuedAt, ''),   // paylaşım listesine eklendiği an (sıra)
     source: ['tarama', 'manuel', 'eski', 'yedek'].includes(p.source) ? p.source : 'manuel',
     createdAt: isoOr(p.createdAt, now),
     updatedAt: isoOr(p.updatedAt, isoOr(p.createdAt, now)),
@@ -273,7 +275,7 @@ export async function getSetting(key, fallback = null) {
   return row === undefined ? fallback : row.value;
 }
 // Hesap eşitlemesine giren ayarlar ve yerel değişiklik bildirimi (sync.js dinler)
-export const SYNCED_SETTINGS = ['model', 'theme', 'fontSize', 'fontScale', 'followSefer', 'scanQuality', 'batchDelaySec', 'autoDigest', 'tagTaxonomy', 'categories', 'autoTag', 'topicTree', 'personLinks', 'autoApply', 'appName'];
+export const SYNCED_SETTINGS = ['model', 'theme', 'fontSize', 'fontScale', 'followSefer', 'scanQuality', 'batchDelaySec', 'autoDigest', 'tagTaxonomy', 'categories', 'autoTag', 'topicTree', 'personLinks', 'autoApply', 'appName', 'igHandle', 'igTags'];
 const changeListeners = new Set();
 export const onLocalChange = fn => { changeListeners.add(fn); return () => changeListeners.delete(fn); };
 export const notifyLocalChange = () => changeListeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
