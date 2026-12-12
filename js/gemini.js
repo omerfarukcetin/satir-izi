@@ -847,3 +847,29 @@ export function verifyDigest(raw, keyOf, bookOfKey) {
   const pick = [...new Set(list(raw?.secilen).filter(k => keyOf.has(k) && keyOf.get(k).kind === 'highlight').map(k => keyOf.get(k).id))].slice(0, 6);
   return { overview, books, themes, pick, dropped };
 }
+
+// ---- Seslendirme (TTS): alıntıyı seçilen sesle okur; ham PCM (16 bit, 24 kHz, tek kanal) döner
+export const TTS_VOICES = [
+  { id: 'Sulafat', label: 'Kadın, sıcak' }, { id: 'Kore', label: 'Kadın, net' },
+  { id: 'Charon', label: 'Erkek, sakin' }, { id: 'Orus', label: 'Erkek, tok' },
+];
+const TTS_MODELS = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
+const ttsCache = new Map();
+export async function speakText({ text, voice = 'Sulafat', signal }) {
+  const key = voice + '|' + text; if (ttsCache.has(key)) return ttsCache.get(key);
+  const prompt = `Aşağıdaki kitap alıntısını Türkçe, sakin, içten ve anlaşılır bir sesle, acele etmeden oku. Yalnızca metni oku, başka bir şey söyleme:\n\n${text}`;
+  let lastErr;
+  for (const model of TTS_MODELS) {
+    try {
+      const data = await call(`models/${model}:generateContent`, { method: 'POST', signal, body: {
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
+      } });
+      const part = (data?.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
+      if (!part) throw new GeminiError('empty', 'Ses oluşturulamadı.', 'Biraz sonra tekrar deneyin.');
+      const rate = +(/rate=(\d+)/.exec(part.inlineData.mimeType || '')?.[1] || 24000);
+      const out = { b64: part.inlineData.data, rate }; ttsCache.set(key, out); return out;
+    } catch (e) { lastErr = e; if (!(e instanceof GeminiError) || !['not_found', 'bad_request', 'model'].some(c => (e.code || '').includes(c))) throw e; }
+  }
+  throw lastErr || new GeminiError('empty', 'Seslendirme modeli bulunamadı.');
+}
