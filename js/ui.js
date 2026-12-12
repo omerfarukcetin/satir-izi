@@ -156,8 +156,8 @@ export function highlightCard(h, { showBook = false, onEdit, open = false, quick
   // Metne dokunmak da açar/kapatır (metin seçimi yapılıyorsa değil)
   text.addEventListener('click', () => { if (hasMore && !String(getSelection?.() || '')) setOpen(!card.classList.contains('is-open')); });
   const card = el('article', { class: 'hl-card' + (h.favorite ? ' is-fav' : '') + (open ? ' is-open' : '') + (quick ? ' has-quick' : '') },
-    // Üst satırda gösterilecek bilgi yoksa (ör. makale alıntısı) yıldız ve ⋯ köşeye yaslanır, metin hemen başlar
-    meta.childElementCount || book ? el('div', { class: 'hl-top' }, meta, actions) : el('div', { class: 'hl-top hl-top-solo' }, actions),
+    // Üst satır yalnızca sayfa/işaret bilgisi varsa; yıldız ve ⋯ alttaki “Ayrıntılar” satırında
+    meta.childElementCount ? el('div', { class: 'hl-top' }, meta) : null,
     book ? el('a', { class: 'hl-bookline', href: `#/kitap/${encodeURIComponent(book.id)}` }, icon('book', { size: 18 }),
       el('span', {}, el('b', {}, book.title), book.author ? el('small', {}, book.author) : null)) : null,
     text,
@@ -165,7 +165,7 @@ export function highlightCard(h, { showBook = false, onEdit, open = false, quick
     suggestRow(h, onEdit),
     detail,
     more,
-    toggle);
+    el('div', { class: 'hl-foot' + (toggle ? '' : ' no-toggle') }, toggle, actions));
   return card;
 }
 

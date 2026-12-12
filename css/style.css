@@ -1534,3 +1534,12 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .hl-top-solo .icon-btn { width: 38px; height: 38px; }
 .hl-top-solo + .hl-text, .hl-card .hl-top-solo ~ .hl-text { margin-top: .35rem; }
 .hl-top-solo .hl-actions { padding: 0; border: 0; gap: 0; }
+
+/* Alt satır: solda Ayrıntılar, sağda yıldız ve ⋯ */
+.hl-foot { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: .1rem -.45rem -.2rem 0; }
+.hl-foot.no-toggle { justify-content: flex-end; }
+.hl-foot .hl-expand { margin: 0; }
+.hl-foot .hl-tools .icon-btn { width: 40px; height: 40px; }
+.hl-card .hl-top + .hl-text { margin-top: .5rem; }
+.hl-card > .hl-text:first-child, .hl-card > .hl-bookline:first-child { margin-top: .15rem; }
+.hl-card.has-quick .hl-foot { justify-content: flex-end; }
