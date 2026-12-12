@@ -850,14 +850,33 @@ export function verifyDigest(raw, keyOf, bookOfKey) {
 
 // ---- Seslendirme (TTS): alıntıyı seçilen sesle okur; ham PCM (16 bit, 24 kHz, tek kanal) döner
 export const TTS_VOICES = [
-  { id: 'Sulafat', label: 'Kadın, sıcak' }, { id: 'Kore', label: 'Kadın, net' },
-  { id: 'Charon', label: 'Erkek, sakin' }, { id: 'Orus', label: 'Erkek, tok' },
+  // Kadın sesleri
+  { id: 'Sulafat', label: 'Sıcak', g: 'k' }, { id: 'Kore', label: 'Net, kararlı', g: 'k' }, { id: 'Vindemiatrix', label: 'Yumuşak, nazik', g: 'k' },
+  { id: 'Achernar', label: 'Hafif, alçak', g: 'k' }, { id: 'Gacrux', label: 'Olgun', g: 'k' }, { id: 'Despina', label: 'Akıcı', g: 'k' },
+  { id: 'Erinome', label: 'Berrak', g: 'k' }, { id: 'Aoede', label: 'Ferah', g: 'k' }, { id: 'Callirrhoe', label: 'Rahat', g: 'k' },
+  { id: 'Leda', label: 'Genç', g: 'k' }, { id: 'Zephyr', label: 'Parlak', g: 'k' }, { id: 'Autonoe', label: 'Canlı, parlak', g: 'k' },
+  { id: 'Laomedeia', label: 'Neşeli', g: 'k' }, { id: 'Pulcherrima', label: 'Atılgan', g: 'k' },
+  // Erkek sesleri
+  { id: 'Charon', label: 'Sakin, bilgilendirici', g: 'e' }, { id: 'Orus', label: 'Tok', g: 'e' }, { id: 'Gacrux', label: '', g: '' },
+  { id: 'Iapetus', label: 'Berrak', g: 'e' }, { id: 'Algieba', label: 'Akıcı', g: 'e' }, { id: 'Schedar', label: 'Dengeli', g: 'e' },
+  { id: 'Sadaltager', label: 'Bilgili', g: 'e' }, { id: 'Rasalgethi', label: 'Anlatıcı', g: 'e' }, { id: 'Alnilam', label: 'Kararlı', g: 'e' },
+  { id: 'Achird', label: 'Samimi', g: 'e' }, { id: 'Umbriel', label: 'Rahat', g: 'e' }, { id: 'Enceladus', label: 'Fısıltılı', g: 'e' },
+  { id: 'Algenib', label: 'Pürüzlü, kalın', g: 'e' }, { id: 'Zubenelgenubi', label: 'Gündelik', g: 'e' }, { id: 'Puck', label: 'Neşeli', g: 'e' },
+  { id: 'Sadachbia', label: 'Hareketli', g: 'e' }, { id: 'Fenrir', label: 'Heyecanlı', g: 'e' },
+].filter(v => v.g);
+export const TTS_STYLES = [
+  { id: 'sakin', label: 'Sakin', p: 'sakin, içten ve anlaşılır bir sesle, acele etmeden' },
+  { id: 'duygulu', label: 'Duygulu', p: 'duygulu, derinden hisseden ve etkileyici bir sesle, anlamlı duraklamalar yaparak' },
+  { id: 'vakur', label: 'Vakur', p: 'vakur, ağırbaşlı ve saygılı bir sesle, yavaş ve tane tane' },
+  { id: 'hikaye', label: 'Hikâye anlatır gibi', p: 'sıcak bir hikâye anlatıcısı gibi, dinleyeni içine çeken bir sesle' },
+  { id: 'fisilti', label: 'Fısıltıya yakın', p: 'yumuşak, alçak ve fısıltıya yakın bir sesle, gece okur gibi' },
 ];
 const TTS_MODELS = ['gemini-3.1-flash-tts-preview', 'gemini-2.5-flash-preview-tts'];
 const ttsCache = new Map();
-export async function speakText({ text, voice = 'Sulafat', signal }) {
-  const key = voice + '|' + text; if (ttsCache.has(key)) return ttsCache.get(key);
-  const prompt = `Aşağıdaki kitap alıntısını Türkçe, sakin, içten ve anlaşılır bir sesle, acele etmeden oku. Yalnızca metni oku, başka bir şey söyleme:\n\n${text}`;
+export async function speakText({ text, voice = 'Sulafat', style = 'sakin', speed = 'normal', signal }) {
+  const key = [voice, style, speed, text].join('|'); if (ttsCache.has(key)) return ttsCache.get(key);
+  const how = (TTS_STYLES.find(x => x.id === style) || TTS_STYLES[0]).p + (speed === 'yavas' ? ', normalden daha yavaş' : speed === 'hizli' ? ', biraz daha hızlı' : '');
+  const prompt = `Aşağıdaki metni Türkçe, ${how} oku. Yalnızca metni oku, başka bir şey söyleme:\n\n${text}`;
   let lastErr;
   for (const model of TTS_MODELS) {
     try {

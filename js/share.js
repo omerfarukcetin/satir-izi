@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 import { bookById } from './store.js';
 import { button } from './ui.js';
 import { hasAlpha, cleanCoverEdges } from './scanner.js';
-import { speakText, TTS_VOICES, hasApiKey } from './gemini.js';
+import { speakText, TTS_VOICES, TTS_STYLES, hasApiKey } from './gemini.js';
 
 export const FORMATS = [
   { id: 'post', label: 'Gönderi 4:5', w: 1080, h: 1350 },
@@ -617,7 +617,8 @@ export function openShareDialog(h) {
   const preview = el('div', { class: 'share-preview' });
   const note = el('p', { class: 'muted small share-note', hidden: true });
   let current = null, queued = false, stopAnim = null, voiceBuf = null, voiceKey = '';
-  const vs = { mode: 'yok', voice: localStorage.getItem('satir-izi-voice') || 'Sulafat', withTitle: true };
+  const lsGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
+  const vs = { mode: 'yok', voice: lsGet('satir-izi-voice', 'Sulafat'), style: lsGet('satir-izi-voice-style', 'sakin'), speed: lsGet('satir-izi-voice-speed', 'normal'), withTitle: true };
   const canMove = !!cardVideoType();
   if (!canMove) st.motion = 'yok';
   const status = el('p', { class: 'muted small story-status', hidden: true });
@@ -797,9 +798,9 @@ export function openShareDialog(h) {
   const setBuf = (buf, key, label) => { voiceBuf = buf; voiceKey = key; voiceInfo.textContent = buf ? `${label} hazır (${Math.round(buf.duration)} sn).` : ''; listenBtn.hidden = !buf; render(); };
   const makeAI = async () => {
     if (!hasApiKey()) return toast('Seslendirme için Ayarlar’dan Gemini API anahtarını gir.', { type: 'error' });
-    const key = vs.voice + '|' + ttsText(); if (voiceBuf && voiceKey === key) return;
+    const key = [vs.voice, vs.style, vs.speed, ttsText()].join('|'); if (voiceBuf && voiceKey === key) return;
     genBtn.disabled = true; voiceInfo.textContent = 'Ses oluşturuluyor…';
-    try { const pcm = await speakText({ text: ttsText(), voice: vs.voice }); setBuf(await toAudioBuffer(pcm), key, 'Ses'); }
+    try { const pcm = await speakText({ text: ttsText(), voice: vs.voice, style: vs.style, speed: vs.speed }); setBuf(await toAudioBuffer(pcm), key, 'Ses'); }
     catch (e) { voiceInfo.textContent = ''; toast('Ses oluşturulamadı: ' + (e.message || e) + (e.hint ? ' ' + e.hint : ''), { type: 'error' }); }
     finally { genBtn.disabled = false; }
   };
@@ -819,8 +820,41 @@ export function openShareDialog(h) {
     if (!voiceBuf || !shownRef || !current?._anim) return; stopAnim?.(); stopAnim = playCard(shownRef, current, st.motion, voiceBuf, { once: true, onEnd: () => render() });
   } });
   listenBtn.hidden = true;
-  const voiceChips = el('div', { class: 'chips seg share-seg', role: 'group' }, ...TTS_VOICES.map(v => { const b = el('button', { type: 'button', class: 'chip-btn chip-sm', 'aria-pressed': String(vs.voice === v.id) }, v.label);
-    b.onclick = () => { vs.voice = v.id; try { localStorage.setItem('satir-izi-voice', v.id); } catch { /* */ } voiceChips.querySelectorAll('button').forEach(z => z.setAttribute('aria-pressed', String(z === b))); if (voiceBuf && vs.mode === 'ai') setBuf(null, '', ''); }; return b; }));
+  const saveV = () => { try { localStorage.setItem('satir-izi-voice', vs.voice); localStorage.setItem('satir-izi-voice-style', vs.style); localStorage.setItem('satir-izi-voice-speed', vs.speed); } catch { /* */ } if (voiceBuf && vs.mode === 'ai') setBuf(null, '', ''); };
+  // Ses listesi: her sesin örneği bir kez oluşturulur ve tarayıcıda saklanır; sonra hemen çalar
+  const SAMPLE = 'Okumak, insanın kendi içine açılan bir penceredir.';
+  const sKey = v => `/ses-ornek/${v}/${vs.style}/${vs.speed}`;
+  const sGet = async v => { try { const c = await caches.open('satir-izi-sesler'); const r = await c.match(sKey(v)); return r ? await r.json() : null; } catch { return null; } };
+  const sPut = async (v, pcm) => { try { const c = await caches.open('satir-izi-sesler'); await c.put(sKey(v), new Response(JSON.stringify(pcm), { headers: { 'Content-Type': 'application/json' } })); } catch { /* */ } };
+  let sampleSrc = null, playingId = '';
+  const stopSample = () => { try { sampleSrc?.stop(); } catch { /* */ } sampleSrc = null; playingId = ''; voiceList.querySelectorAll('.vplay').forEach(b => b.classList.remove('on')); };
+  const playSample = async (v, btn) => {
+    if (playingId === v) return stopSample();
+    stopSample(); let pcm = await sGet(v);
+    if (!pcm) { if (!hasApiKey()) return toast('Örnekler için Ayarlar’dan Gemini API anahtarını gir.', { type: 'error' });
+      btn.classList.add('busy'); try { pcm = await speakText({ text: SAMPLE, voice: v, style: vs.style, speed: vs.speed }); await sPut(v, pcm); }
+      catch (e) { btn.classList.remove('busy'); return toast('Örnek oluşturulamadı: ' + (e.message || e) + (e.hint ? ' ' + e.hint : ''), { type: 'error' }); }
+      btn.classList.remove('busy'); btn.closest('.vitem')?.classList.add('ready'); }
+    const buf = await toAudioBuffer(pcm), ac = new AudioContext(); sampleSrc = ac.createBufferSource(); sampleSrc.buffer = buf; sampleSrc.connect(ac.destination);
+    playingId = v; btn.classList.add('on'); sampleSrc.onended = () => { ac.close(); if (playingId === v) stopSample(); }; sampleSrc.start();
+  };
+  const voiceList = el('div', { class: 'vlist', role: 'radiogroup', 'aria-label': 'Ses' });
+  const drawVoices = async () => {
+    const mk = v => { const pick = el('button', { type: 'button', class: 'vpick', role: 'radio', 'aria-checked': String(vs.voice === v.id) }, el('b', {}, v.label), el('small', {}, v.id));
+      pick.onclick = () => { vs.voice = v.id; voiceList.querySelectorAll('.vpick').forEach(z => z.setAttribute('aria-checked', String(z === pick))); saveV(); };
+      const play = el('button', { type: 'button', class: 'vplay', 'aria-label': `${v.label} sesini dinle`, title: 'Örnek dinle' }, icon('play', { size: 16 }));
+      play.onclick = () => playSample(v.id, play);
+      return el('div', { class: 'vitem', 'data-v': v.id }, pick, play); };
+    voiceList.replaceChildren(el('span', { class: 'vgh' }, 'Kadın sesleri'), ...TTS_VOICES.filter(v => v.g === 'k').map(mk), el('span', { class: 'vgh' }, 'Erkek sesleri'), ...TTS_VOICES.filter(v => v.g === 'e').map(mk));
+    for (const v of TTS_VOICES) if (await sGet(v.id)) voiceList.querySelector(`[data-v="${v.id}"]`)?.classList.add('ready');
+  };
+  drawVoices();
+  const miniSeg = (items, key) => { const w = el('div', { class: 'chips seg share-seg', role: 'group' }, ...items.map(([id, l]) => { const b = el('button', { type: 'button', class: 'chip-btn chip-sm', 'aria-pressed': String(vs[key] === id) }, l);
+    b.onclick = () => { vs[key] = id; w.querySelectorAll('button').forEach(z => z.setAttribute('aria-pressed', String(z === b))); saveV(); stopSample(); drawVoices(); }; return b; })); return w; };
+  const voiceChips = el('div', { class: 'voice-pick' }, el('span', { class: 'field-label' }, 'Ses (▶ ile örneğini dinle)'), voiceList,
+    el('small', { class: 'muted' }, 'Her örnek ilk dinleyişte bir kez oluşturulur, sonra telefonunda saklanır. Yeşil noktalı seslerin örneği hazır.'),
+    el('span', { class: 'field-label' }, 'Okuma tarzı'), miniSeg(TTS_STYLES.map(x => [x.id, x.label]), 'style'),
+    el('span', { class: 'field-label' }, 'Hız'), miniSeg([['yavas', 'Yavaş'], ['normal', 'Normal'], ['hizli', 'Biraz hızlı']], 'speed'));
   const titleCk = el('input', { type: 'checkbox', checked: true }); titleCk.onchange = () => { vs.withTitle = titleCk.checked; if (vs.mode === 'ai') setBuf(null, '', ''); };
   const aiBox = el('div', { class: 'voice-box', hidden: true }, voiceChips, el('label', { class: 'check' }, titleCk, 'Sonunda yazarı ve kitap adını da oku'), el('div', { class: 'share-inline' }, genBtn));
   const micBox = el('div', { class: 'voice-box', hidden: true }, el('p', { class: 'muted small' }, 'Kendi sesinle oku; yazı, kaydının uzunluğuna göre akar.'), el('div', { class: 'share-inline' }, recBtn));
@@ -839,7 +873,7 @@ export function openShareDialog(h) {
     el('details', { class: 'share-more' }, el('summary', {}, 'Özelleştir'), tabs, panels.duzen, panels.renk, panels.yazi),
     el('p', { class: 'muted small' }, canShareFiles ? 'Paylaş menüsünden WhatsApp, Instagram veya başka bir uygulamayı seçebilirsin. Seçimlerin bir sonraki kart için hatırlanır.' : 'Bu tarayıcı doğrudan paylaşımı desteklemiyor; kartı indirip istediğin yerde paylaşabilirsin. Seçimlerin bir sonraki kart için hatırlanır.'),
     el('div', { class: 'row-actions end sticky-actions' }, button('Kapat', { variant: 'ghost', onClick: () => dlg.close() }), dlBtn, shareBtn));
-  dlg.addEventListener('close', () => { stopAnim?.(); if (st.photo?.src?.startsWith('blob:')) URL.revokeObjectURL(st.photo.src); dlg.remove(); });
+  dlg.addEventListener('close', () => { stopAnim?.(); stopSample(); if (st.photo?.src?.startsWith('blob:')) URL.revokeObjectURL(st.photo.src); dlg.remove(); });
   dlgRef = dlg;
   document.body.append(dlg);
   dlg.showModal();
