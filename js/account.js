@@ -1,5 +1,5 @@
 // Hesap arayüzü: giriş/kayıt diyaloğu, şifre yenileme, hesap kartı, bulut yedekleri.
-import { el, toast, confirmDialog, choiceDialog, formatDate, APP_VERSION } from './utils.js';
+import { el, toast, confirmDialog, choiceDialog, formatDate, APP_VERSION, appName } from './utils.js';
 import { icon } from './icons.js';
 import { getSetting, setSetting } from './database.js';
 import { state } from './store.js';
@@ -33,7 +33,7 @@ export function openAuthDialog() {
     } }, icon('key'));
 
     const form = el('form', { class: 'form', novalidate: true },
-      el('div', { class: 'auth-brand' }, el('img', { src: 'assets/icons/icon-192.png', alt: '', width: 44, height: 44 }), el('strong', {}, 'Satır İzi')),
+      el('div', { class: 'auth-brand' }, el('img', { src: 'assets/icons/icon-192.png', alt: '', width: 44, height: 44 }), el('strong', {}, appName())),
       el('h2', {}, 'Hesabına giriş yap'),
       el('p', { class: 'muted' }, 'Emanet ve Sefer’de kullandığın hesapla giriş yapabilirsin. Kitapların, alıntıların, ayarların ve Gemini API anahtarın bütün cihazlarında eşitlenir.'),
       el('label', { class: 'field' }, el('span', { class: 'field-label' }, 'E-posta'), email),
@@ -127,7 +127,7 @@ export async function accountCard() {
   // Sefer'in içinde: hesap Sefer'le ortak (aynı Supabase oturumu). Ayrı giriş istenmez.
   if (document.documentElement.classList.contains('embedded')) {
     if (!user) {
-      card.append(el('p', { class: 'muted' }, 'Eşitleme için Sefer’de giriş yap; Satır İzi aynı hesabı kendiliğinden kullanır.'),
+      card.append(el('p', { class: 'muted' }, 'Eşitleme için Sefer’de giriş yap; bu uygulama aynı hesabı kendiliğinden kullanır.'),
         el('div', { class: 'row-actions' }, button('Sefer’de giriş yap', { small: true, variant: 'primary', icon: 'key', onClick: () => { try { window.parent.postMessage({ type: 'si-login' }, location.origin); } catch { openAuthDialog(); } } })));
       return card;
     }

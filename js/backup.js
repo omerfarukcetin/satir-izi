@@ -37,7 +37,7 @@ export function parseBackup(text) {
   }
 
   const v = raw.schemaVersion;
-  if (typeof v !== 'number') throw new Error('Bu dosya bir Satır İzi yedeği gibi görünmüyor.');
+  if (typeof v !== 'number') throw new Error('Bu dosya bu uygulamanın yedeği gibi görünmüyor.');
   if (v > BACKUP_SCHEMA_VERSION) throw new Error('Bu yedek uygulamanın daha yeni bir sürümüyle alınmış. Önce uygulamayı güncelleyin.');
   if (!Array.isArray(raw.books) || !Array.isArray(raw.highlights)) throw new Error('Yedek dosyasında kitap veya alıntı listesi eksik.');
 

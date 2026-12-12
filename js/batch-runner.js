@@ -1,6 +1,7 @@
 // Toplu tarama kuyruğu. Fotoğraflar sırayla (asla paralel değil), aralarında bekleme süresiyle taranır.
 // Kota dolması, geçersiz anahtar, bağlantı kopması gibi durumlarda iş duraklatılır; tamamlananlar kaybolmaz.
 // Uygulama arka plandayken tarayıcı işlemi durdurabilir; kesintisiz arka plan çalışması vaat edilmez.
+import { appName } from './utils.js';
 import { state, jobById, saveJob, getJobPhotos, savePhoto } from './store.js';
 import { extractHighlights } from './gemini.js';
 import { blobToBase64 } from './scanner.js';
@@ -44,7 +45,7 @@ export function summarize(photos) {
 }
 
 function setTitle(summary) {
-  document.title = summary ? `(${summary.done}/${summary.total}) Satır İzi` : 'Satır İzi';
+  document.title = summary ? `(${summary.done}/${summary.total}) ${appName()}` : appName();
 }
 
 /** İşi başlatır veya kaldığı yerden sürdürür. Aynı anda yalnızca bir iş çalışır. */

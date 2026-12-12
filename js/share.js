@@ -1,7 +1,7 @@
 // Alıntı kartı: alıntıyı kitap adı ve yazarla birlikte paylaşılabilir bir görsele çevirir (canvas, çevrimdışı çalışır).
 // Seçenekler: biçim, düzen, renk paleti, arka plan türü (degrade/düz/desen/kitap kapağı/kendi fotoğrafın), özel renkler,
 // yazı tipi, yazı boyutu, hizalama (sola/ortaya/sağa/iki yana) ve kartta görünecek bilgiler.
-import { el, toast, download, slugify } from './utils.js';
+import { el, toast, download, slugify, appName } from './utils.js';
 import { icon } from './icons.js';
 import { bookById } from './store.js';
 import { button } from './ui.js';
@@ -414,7 +414,7 @@ export async function drawCard(h, opts = {}) {
     if (!o.show.brand) return;
     if (R) R.brand = { x: A.x - 10, y: A.y + A.h - U * 0.04, w: A.w + 20, h: U * 0.05 };
     x.font = SANS(700, Math.round(U * 0.022)); x.fillStyle = T.soft; x.globalAlpha = 0.85; x.textBaseline = 'bottom'; x.textAlign = 'left';
-    const t = 'Satır İzi', tw = x.measureText(t).width;
+    const t = appName(), tw = x.measureText(t).width;
     x.fillText(t, ax === 'right' ? A.x : ax === 'center' ? A.x + (A.w - tw) / 2 : A.x + A.w - tw, A.y + A.h);
     x.globalAlpha = 1; x.textBaseline = 'top';
   };
@@ -725,7 +725,7 @@ export function openShareDialog(h) {
       book.cover ? row('Kapak köşesi', seg(CORNERS, () => st.corner, v => { st.corner = v; })) : null,
       row('Kartta görünsün', el('div', { class: 'share-checks' },
         show('title', 'Kitap adı'), show('author', 'Yazar'), show('page', 'Sayfa'),
-        book.cover ? show('cover', 'Küçük kapak') : null, show('brand', 'Satır İzi imzası')))),
+        book.cover ? show('cover', 'Küçük kapak') : null, show('brand', `“${appName()}” imzası`)))),
   };
   const tabs = el('div', { class: 'share-tabs', role: 'tablist' });
   for (const [k, label] of [['duzen', 'Düzen'], ['renk', 'Renk ve zemin'], ['yazi', 'Yazı']]) {

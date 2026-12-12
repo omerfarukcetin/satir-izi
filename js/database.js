@@ -186,7 +186,7 @@ export function openDB() {
       db.onversionchange = () => {
         db.close();
         dbPromise = null;
-        alert('Satır İzi başka bir sekmede güncellendi. Sayfa yenilenecek.');
+        alert('Uygulama başka bir sekmede güncellendi. Sayfa yenilenecek.');
         location.reload();
       };
       resolve(db);
@@ -273,7 +273,7 @@ export async function getSetting(key, fallback = null) {
   return row === undefined ? fallback : row.value;
 }
 // Hesap eşitlemesine giren ayarlar ve yerel değişiklik bildirimi (sync.js dinler)
-export const SYNCED_SETTINGS = ['model', 'theme', 'fontSize', 'fontScale', 'followSefer', 'scanQuality', 'batchDelaySec', 'autoDigest', 'tagTaxonomy', 'categories', 'autoTag', 'topicTree', 'personLinks', 'autoApply'];
+export const SYNCED_SETTINGS = ['model', 'theme', 'fontSize', 'fontScale', 'followSefer', 'scanQuality', 'batchDelaySec', 'autoDigest', 'tagTaxonomy', 'categories', 'autoTag', 'topicTree', 'personLinks', 'autoApply', 'appName'];
 const changeListeners = new Set();
 export const onLocalChange = fn => { changeListeners.add(fn); return () => changeListeners.delete(fn); };
 export const notifyLocalChange = () => changeListeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });

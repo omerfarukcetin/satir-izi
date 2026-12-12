@@ -875,7 +875,7 @@ export function openStreakStory(books) {
   const st = { theme: sv.theme || 'masa', showTitle: true, motion: !!sv.motion, sign: sv.sign || '', phrase: 'seri', custom: '', layout: 'klasik' };
   storyDialog({ heading: 'Okuma serisi', st, noLayout: true,
     phrases: { items: [{ id: 'seri', label: 'Her gün okuyorum' }, { id: 'ozel', label: 'Kendi yazım' }], titleLabel: 'Son 30 günün özetini yaz' },
-    empty: () => !data ? 'Sefer verisi bu tarayıcıda bulunamadı. Satır İzi’ni Sefer’in Kütüphane sekmesinden ya da Sefer’i kullandığın tarayıcıda aç.' : data.days.size ? null : 'Sefer’de henüz kitap okuma kaydı yok.',
+    empty: () => !data ? 'Sefer verisi bu tarayıcıda bulunamadı. Uygulamayı Sefer’in Kütüphane sekmesinden ya da Sefer’i kullandığın tarayıcıda aç.' : data.days.size ? null : 'Sefer’de henüz kitap okuma kaydı yok.',
     build: o => streakLayers(data, books, o), fileBase: () => `satir-izi-okuma-serisi-${data?.streak || 0}-gun`, shareTitle: () => `${data?.streak || 0} gündür okuyorum` });
 }
 

@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Satır İzi – Kitap Notları",
-  "short_name": "Satır İzi",
+  "name": "Bir İki Satır – Kitap Notları",
+  "short_name": "Bir İki Satır",
   "description": "Altını çizdiğin satırları yapay zekâ ile dijital arşivine aktar. Okudukların kaybolmasın.",
   "lang": "tr",
   "dir": "ltr",

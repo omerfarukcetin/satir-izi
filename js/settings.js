@@ -1,5 +1,5 @@
 // Ayarlar ekranı ve tema/yazı boyutu uygulama.
-import { el, APP_VERSION, toast, confirmDialog, choiceDialog, readFileAsText, formatBytes, formatDate } from './utils.js';
+import { el, APP_VERSION, appName, setAppNameLocal, DEFAULT_APP_NAME, toast, confirmDialog, choiceDialog, readFileAsText, formatBytes, formatDate } from './utils.js';
 import { icon } from './icons.js';
 import { getSetting, setSetting, wipeAll, requestPersistence, DEFAULT_MODEL } from './database.js';
 import { state, loadState } from './store.js';
@@ -202,7 +202,7 @@ export async function settingsView() {
     el('label', { class: 'check' }, followBox, el('span', {}, 'Sefer ile aynı olsun')),
     el('p', { class: 'muted small' }, embeddedNow ? 'Sefer’in içinden açtığın için görünüm Sefer’den alınıyor.'
       : locked ? 'Tema ve yazı boyutu Sefer’deki ayarlardan alınıyor; Sefer’de değiştirdiğinde burada da değişir.'
-        : followSefer && !hasSefer ? 'Bu cihazda Sefer henüz açılmamış; şimdilik buradaki ayarlar kullanılıyor.' : 'Satır İzi’nin kendi görünüm ayarları kullanılıyor.'),
+        : followSefer && !hasSefer ? 'Bu cihazda Sefer henüz açılmamış; şimdilik buradaki ayarlar kullanılıyor.' : 'Uygulamanın kendi görünüm ayarları kullanılıyor.'),
     el('span', { class: 'field-label' }, 'Tema'),
     themePicker(look.theme, async v => { await setSetting('theme', v); applyAppearance(); }, locked),
     el('span', { class: 'field-label seg-label' }, 'Yazı boyutu'),
@@ -274,7 +274,7 @@ export async function settingsView() {
   // --- Kurulum ---
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const install = card('Uygulamayı yükle',
-    standalone ? el('p', {}, 'Satır İzi uygulama olarak çalışıyor.') : el('div', {},
+    standalone ? el('p', {}, 'Uygulama olarak çalışıyor.') : el('div', {},
       installPrompt ? button('Ana ekrana ekle', { variant: 'primary', icon: 'download', onClick: async () => { await installPrompt.prompt(); installPrompt = null; refresh(); } }) : null,
       el('ul', { class: 'plain-list' },
         el('li', {}, el('strong', {}, 'Android (Chrome): '), 'menü ⋮ → “Ana ekrana ekle” veya “Uygulamayı yükle”.'),
@@ -296,7 +296,7 @@ export async function settingsView() {
   // --- Sefer ---
   const embedded = document.documentElement.classList.contains('embedded');
   const sefer = card('Sefer ile bağlantı',
-    el('p', {}, 'Satır İzi, Sefer’deki kitap okuma görevleriyle bağlantılıdır: Sefer’de bir görevi Satır İzi kitabına bağlarsan okuduğun sayfalar iki tarafta da görünür, Sefer’in Bugün ekranında günün alıntısı çıkar.'),
+    el('p', {}, 'Bu uygulama, Sefer’deki kitap okuma görevleriyle bağlantılıdır: Sefer’de bir görevi Satır İzi kitabına bağlarsan okuduğun sayfalar iki tarafta da görünür, Sefer’in Bugün ekranında günün alıntısı çıkar.'),
     embedded ? el('p', { class: 'muted small' }, 'Şu an Sefer’in içinden açıyorsun.') : button('Sefer’e geç', { icon: 'chevron', href: '../sefer/' }));
 
   // --- Tehlikeli bölge ---
@@ -324,15 +324,29 @@ export async function settingsView() {
       location.hash = '#/';
     } }));
 
+  // Uygulamanın görünen adı (menü, başlık, PDF ve Story imzası, Sefer'deki yazılar)
+  hints['Uygulama adı'] = appName();
+  const nameInp = el('input', { maxlength: 40, value: appName(), placeholder: DEFAULT_APP_NAME, 'aria-label': 'Uygulama adı' });
+  const saveName = async () => {
+    const n = setAppNameLocal(nameInp.value); nameInp.value = n;
+    await setSetting('appName', n === DEFAULT_APP_NAME ? '' : n);
+    document.querySelectorAll('.nav-brand-name').forEach(e => { e.textContent = n; });
+    try { window.parent?.postMessage({ type: 'si-name', name: n }, location.origin); } catch { /* */ }
+    toast(`Uygulamanın adı: ${n}`); refresh();
+  };
+  const nameCard = card('Uygulama adı',
+    el('div', { class: 'row-actions' }, nameInp, button('Kaydet', { small: true, variant: 'primary', onClick: saveName }),
+      appName() !== DEFAULT_APP_NAME ? button('Varsayılan', { small: true, variant: 'ghost', onClick: () => { nameInp.value = ''; saveName(); } }) : null),
+    el('p', { class: 'muted small' }, 'Menüde, sayfa başlığında, PDF ve Story imzasında ve Sefer’de bu ad görünür. Uygulamanın adresi ve verilerin değişmez. Telefonda ana ekrandaki simgenin altındaki ad, uygulamayı kaldırıp yeniden kurunca değişir.'));
   const sec = el('section', { class: 'settings' },
-    pageHeader(embedded ? 'Satır İzi ayarları' : 'Ayarlar'),
+    pageHeader(embedded ? `${appName()} ayarları` : 'Ayarlar'),
     await accountCard(),
     // Sık kullanılanlar üstte; nadiren dokunulanlar "Gelişmiş" altında katlı
     embedded ? null : appearance, gemini, digestCard, backup,
     el('details', { class: 'settings-adv', open: openSecs.has('__adv') },
       el('summary', {}, el('span', {}, 'Gelişmiş ', icon('chevron', { size: 14 })), el('span', { class: 'muted small' }, 'Tarama, Sefer bağlantısı, depolama, gizlilik, verileri silme')),
-      el('div', { class: 'settings-adv-body' }, scan, sefer, storage, embedded ? null : install, privacy, danger)),
-    el('p', { class: 'muted small center' }, `Satır İzi v${APP_VERSION} · Okudukların kaybolmasın.`));
+      el('div', { class: 'settings-adv-body' }, nameCard, scan, sefer, storage, embedded ? null : install, privacy, danger)),
+    el('p', { class: 'muted small center' }, `${appName()} v${APP_VERSION} · Okudukların kaybolmasın.`));
   const adv = sec.querySelector('.settings-adv');
   adv.addEventListener('toggle', () => { if (adv.open) openSecs.add('__adv'); else openSecs.delete('__adv'); });
   return sec;

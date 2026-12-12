@@ -726,7 +726,7 @@ function seferInfo(book) {
   if (!book.sefer) {
     if (book.status !== 'okunuyor') return null;
     return el('p', { class: 'muted small sefer-hint' }, icon('chevron', { size: 14 }),
-      'Bu kitabı Sefer’deki bir okuma görevine bağlarsan sayfa ilerlemen ve serin otomatik güncellenir. Sefer’de görevi aç → “Kitabı değiştir” → “Satır İzi’nden seç”. ',
+      'Bu kitabı Sefer’deki bir okuma görevine bağlarsan sayfa ilerlemen ve serin otomatik güncellenir. Sefer’de görevi aç → “Kitabı değiştir” → “Kütüphaneden seç”. ',
       el('a', { href: '../sefer/#bugun', target }, 'Sefer’i aç'));
   }
   const s = book.sefer;

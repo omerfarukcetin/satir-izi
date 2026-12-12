@@ -1,4 +1,4 @@
-# Satır İzi
+# Bir İki Satır (eski adıyla Satır İzi)
 
 **Okudukların kaybolmasın.**
 
@@ -274,6 +274,12 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 - Köprünün dışa açtığı işlevler değiştirilirken Sefer’deki çağrılar da güncellenmelidir.
 
 ## Sürüm geçmişi
+
+### 3.49.0 — Bir İki Satır
+
+- Uygulamanın görünen adı **Bir İki Satır** oldu: sayfa başlığı, menü, ana ekran adı (manifest), PDF ve Story imzası, Sefer’deki “… ayarları” düğmesi. Adres (`/satir-izi/`), repo ve veriler değişmedi; kurulu uygulama ve eşitleme olduğu gibi çalışır.
+- Ad **Ayarlar › Gelişmiş › Uygulama adı**’ndan değiştirilebilir (en çok 40 karakter, “Varsayılan” ile geri alınır). Ad eşitlenen ayarlar arasındadır; Sefer de aynı adı okur. Telefonda ana ekrandaki simgenin altındaki ad, uygulama yeniden kurulunca değişir.
+- Ada ek gelen cümleler (“…’nde”, “…’nin”) ada bağlı olmayacak biçimde yeniden yazıldı (“kütüphanede”, “uygulamanın”).
 
 ### 3.47.0 — Makaleler
 

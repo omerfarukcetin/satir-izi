@@ -1,6 +1,20 @@
 // Ortak yardımcılar. Bütün DOM üretimi textContent üzerinden yapılır; innerHTML kullanılmaz.
 
-export const APP_VERSION = '3.48.0';
+export const APP_VERSION = '3.49.0';
+
+// Uygulamanın görünen adı: Ayarlar'dan değiştirilebilir (varsayılan “Bir İki Satır”).
+// Eşzamanlı okunabilsin diye localStorage'da tutulur; Sefer de aynı anahtardan okur. Adres ve veriler değişmez.
+export const DEFAULT_APP_NAME = 'Bir İki Satır';
+export const APP_NAME_KEY = 'satir-izi-app-name';
+export function appName() {
+  try { const v = (localStorage.getItem(APP_NAME_KEY) || '').trim(); return v || DEFAULT_APP_NAME; } catch { return DEFAULT_APP_NAME; }
+}
+export function setAppNameLocal(v) {
+  const n = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  try { if (n && n !== DEFAULT_APP_NAME) localStorage.setItem(APP_NAME_KEY, n); else localStorage.removeItem(APP_NAME_KEY); } catch { /* */ }
+  document.title = appName();
+  return appName();
+}
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];

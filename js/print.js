@@ -1,7 +1,7 @@
 // PDF / yazdırma görünümü: bir kitabın ya da bir konunun, şahsiyetin, kategorinin, etiketin alıntıları
 // sade, baskıya uygun bir sayfada. PDF, tarayıcının "PDF olarak kaydet" özelliğiyle alınır (ek servis yok).
 // Adres: #/yazdir?kitap=<id> | konu=<ad> | kisi=<ad> | kategori=<ad> | etiket=<ad>
-import { el, toast } from './utils.js';
+import { el, toast, appName } from './utils.js';
 import { state } from './store.js';
 import { pageHeader, button, emptyState } from './ui.js';
 import { foldKey } from './gemini.js';
@@ -148,7 +148,7 @@ export function printView({ params } = {}) {
       summary,
       ...(body.length ? body : [el('p', {}, 'Alıntı yok.')]),
       related,
-      el('footer', { class: 'pd-foot' }, 'Satır İzi')].filter(Boolean)); // boş bölümler "null" yazısı olmasın
+      el('footer', { class: 'pd-foot' }, appName())].filter(Boolean)); // boş bölümler "null" yazısı olmasın
   };
   draw();
 

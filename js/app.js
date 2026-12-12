@@ -1,6 +1,6 @@
 // Uygulama girişi: kabuk, navigasyon, yönlendirme, Service Worker ve başlatma.
 import { addArticle } from './articles.js';
-import { $, el, toast, choiceDialog } from './utils.js';
+import { $, el, toast, choiceDialog, appName, setAppNameLocal, DEFAULT_APP_NAME } from './utils.js';
 import { icon } from './icons.js';
 import { openDB, onUpgradeBlocked, requestPersistence, getSetting, setSetting, notifyLocalChange } from './database.js';
 import { loadState, state } from './store.js';
@@ -39,6 +39,13 @@ if (SEFER_NAV) document.addEventListener('click', e => {
   e.preventDefault(); e.stopPropagation();
   try { window.parent.postMessage({ type: 'si-openbook', id }, location.origin); } catch { location.hash = `#/kitap/${encodeURIComponent(id)}`; }
 }, true);
+
+// Görünen ad eşitlenen ayardan alınır (başka cihazda değiştirildiyse burada da değişir)
+async function syncAppName() {
+  const v = await getSetting('appName', null).catch(() => null);
+  if (typeof v === 'string') setAppNameLocal(v || DEFAULT_APP_NAME); else document.title = appName();
+  document.querySelectorAll('.nav-brand-name').forEach(e => { e.textContent = appName(); });
+}
 
 const NAV = [
   { key: 'home', href: '#/', label: 'Ana Sayfa', short: 'Ana', icon: 'home' },
@@ -90,7 +97,7 @@ function buildNav() {
   const links = NAV.map(n => el('a', { class: `nav-link${n.primary ? ' nav-primary' : ''}`, href: n.href, dataset: { key: n.key } },
     el('span', { class: 'nav-icon' }, icon(n.icon, { size: 22 })), el('span', { class: 'nav-label' }, EMBEDDED && n.short ? n.short : n.label)));
   $('#nav').replaceChildren(...[
-    el('a', { class: 'nav-brand', href: '#/' }, el('img', { src: 'assets/icons/icon-192.png', alt: '', width: 36, height: 36 }), el('span', {}, 'Satır İzi')),
+    el('a', { class: 'nav-brand', href: '#/' }, el('img', { src: 'assets/icons/icon-192.png', alt: '', width: 36, height: 36 }), el('span', { class: 'nav-brand-name' }, appName())),
     el('div', { class: 'nav-links' }, links),
     EMBEDDED ? null : el('a', { class: 'nav-extra', href: '../sefer/', title: 'Sefer — günlük takip' }, el('span', { class: 'nav-icon' }, icon('chevron', { size: 18 })), el('span', {}, 'Sefer’e geç')),
   ].filter(Boolean));
@@ -117,7 +124,7 @@ function registerSW() {
     if (updateRequested && !reloading) { reloading = true; location.reload(); }
   });
   navigator.serviceWorker.register('./sw.js').then(reg => {
-    const prompt = worker => toast('Satır İzi’nin yeni sürümü hazır.', {
+    const prompt = worker => toast('Uygulamanın yeni sürümü hazır.', {
       actionLabel: 'Güncelle', duration: 0,
       action: () => { updateRequested = true; worker.postMessage({ type: 'SKIP_WAITING' }); },
     });
@@ -140,12 +147,13 @@ async function init() {
   window.addEventListener('online', () => { updateOnline(); router.refresh(); });
   window.addEventListener('offline', () => { updateOnline(); router.refresh(); });
 
-  onUpgradeBlocked(() => toast('Güncelleme için Satır İzi’nin açık olan diğer sekmelerini kapatın.', { duration: 0 }));
+  onUpgradeBlocked(() => toast('Güncelleme için uygulamanın açık olan diğer sekmelerini kapatın.', { duration: 0 }));
 
   try {
     await openDB();
     await applyAppearance();
     await loadState();
+    await syncAppName();
   } catch (e) {
     console.error(e);
     $('#view').replaceChildren(el('div', { class: 'callout callout-error' }, icon('alert'),
@@ -158,7 +166,7 @@ async function init() {
   const migrated = await getSetting('migratedFromV1Count', null);
   if (migrated && !(await getSetting('migrationNoticeShown', false))) {
     await setSetting('migrationNoticeShown', true);
-    toast(`Satır İzi güncellendi. ${migrated.books} kitap ve ${migrated.highlights} alıntın yeni yapıya taşındı.`, { duration: 9000 });
+    toast(`Uygulama güncellendi. ${migrated.books} kitap ve ${migrated.highlights} alıntın yeni yapıya taşındı.`, { duration: 9000 });
   }
 
   // Sefer içinde Özet yok: Kütüphane doğrudan Kitaplarım ile açılır (Özet, Kitaplarım ile aynı bilgileri gösteriyordu)
@@ -190,7 +198,7 @@ async function init() {
 
   // Hesap ve eşitleme (giriş yapılmamışsa yalnızca yerel çalışır)
   wireSync();
-  onRemoteApplied(async () => { await applyAppearance(); await loadCategories().catch(() => {}); router.refresh(); });
+  onRemoteApplied(async () => { await syncAppName(); await applyAppearance(); await loadCategories().catch(() => {}); router.refresh(); });
   let lastSyncState = '';
   onSyncChange(st => {
     const route = router.parse().parts[0] || '';
