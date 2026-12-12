@@ -275,6 +275,10 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.59.4 — alıntı metninde sol çizgi yok
+
+- Alıntı metninin solundaki dikey çizgi ve girinti kaldırıldı; kart zaten çerçeve. Metin, altındaki kategori satırıyla aynı hizadan başlar ve satıra daha çok kelime sığar.
+
 ### 3.59.3 — sade alıntı kartı
 
 - Üst satırında gösterilecek bilgi olmayan alıntı kartında (ör. makale sayfasındaki sayfasız alıntılar) yıldız ve ⋯ ayrı bir satır kaplamaz; sağ üst köşeye yaslanır, metin hemen başlar.

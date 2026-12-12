@@ -316,7 +316,7 @@ select { appearance: auto; }
 .hl-page { font-weight: 700; color: var(--green); }
 .hl-book { color: var(--muted); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
 .hl-text {
-  margin: .7rem 0 .8rem; padding-left: .9rem; border-left: 3px solid var(--green-soft);
+  margin: .7rem 0 .8rem; /* sol çizgi yok: kart zaten çerçeve; metin kategori satırıyla aynı hizada */
   font: 500 var(--t-item)/1.55 var(--serif); white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .hl-comment { background: var(--earth-soft); border-radius: 10px; padding: .6rem .8rem; margin: 0 0 .7rem; }
