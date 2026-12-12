@@ -891,21 +891,25 @@ async function ttsModelList(signal) {
 export async function speakText({ text, voice = 'Sulafat', style = 'sakin', speed = 'normal', signal }) {
   const key = [voice, style, speed, text].join('|'); if (ttsCache.has(key)) return ttsCache.get(key);
   const how = (TTS_STYLES.find(x => x.id === style) || TTS_STYLES[0]).p + (speed === 'yavas' ? ', normalden daha yavaş' : speed === 'hizli' ? ', biraz daha hızlı' : '');
-  const prompt = `Aşağıdaki metni Türkçe, ${how} oku. Yalnızca metni oku, başka bir şey söyleme:\n\n${text}`;
-  // İki istek biçimi: yaygın olan (prebuiltVoiceConfig) ve yeni modellerin biçimi (voice + speech_metadata)
+
+  // Talimat metnin içine konmaz (model onu da okuyordu): okuma tarzı ayrı alanda gider; desteklemeyen modelde yalnızca metin okunur
+  const voiceOld = { prebuiltVoiceConfig: { voiceName: voice } };
   const bodies = [
-    { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } },
-    { contents: [{ role: 'user', parts: [{ text, speech_metadata: { style: `Türkçe, ${how}` } }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { voice } } } },
+    ['meta', { contents: [{ role: 'user', parts: [{ text, speech_metadata: { style: `Türkçe, ${how}` } }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { voice } } } }],
+    ['meta-eski', { contents: [{ role: 'user', parts: [{ text, speech_metadata: { style: `Türkçe, ${how}` } }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: voiceOld } } }],
+    ['duz', { contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: voiceOld } } }],
   ];
+  let fmt = ''; try { fmt = localStorage.getItem('satir-izi-tts-fmt') || ''; } catch { /* */ }
+  if (fmt) bodies.sort((x, y) => (y[0] === fmt) - (x[0] === fmt));
   let lastErr;
   for (const model of await ttsModelList(signal)) {
-    for (const body of bodies) {
+    for (const [fname, body] of bodies) {
       try {
         const data = await call(`models/${model}:generateContent`, { method: 'POST', signal, body });
         const part = (data?.candidates?.[0]?.content?.parts || []).find(p => p.inlineData?.data);
         if (!part) throw new GeminiError('empty', 'Model ses döndürmedi.');
         const rate = +(/rate=(\d+)/.exec(part.inlineData.mimeType || '')?.[1] || 24000);
-        try { localStorage.setItem('satir-izi-tts-model', model); } catch { /* */ }
+        try { localStorage.setItem('satir-izi-tts-model', model); localStorage.setItem('satir-izi-tts-fmt', fname); } catch { /* */ }
         const out = { b64: part.inlineData.data, rate }; ttsCache.set(key, out); return out;
       } catch (e) {
         lastErr = e;

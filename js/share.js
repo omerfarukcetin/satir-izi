@@ -637,8 +637,8 @@ const VJOBS = new Map(); // anahtar → { state: 'busy' | 'done' | 'error', prom
 let voiceView = null; // açık pencere: { key(), apply(key, pcm) }
 const vHash = t => { let a = 5381, b = 52711; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = (a * 33) ^ c; b = (b * 33) ^ c; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 const vPath = key => '/ses-alinti/' + vHash(key);
-async function vStoreGet(key) { try { const c = await caches.open('satir-izi-sesler'); const r = await c.match(vPath(key)); return r ? await r.json() : null; } catch { return null; } }
-async function vStorePut(key, pcm) { try { const c = await caches.open('satir-izi-sesler'); await c.put(vPath(key), new Response(JSON.stringify(pcm), { headers: { 'Content-Type': 'application/json' } })); } catch { /* */ } }
+async function vStoreGet(key) { try { const c = await caches.open('satir-izi-sesler-2'); const r = await c.match(vPath(key)); return r ? await r.json() : null; } catch { return null; } }
+async function vStorePut(key, pcm) { try { const c = await caches.open('satir-izi-sesler-2'); await c.put(vPath(key), new Response(JSON.stringify(pcm), { headers: { 'Content-Type': 'application/json' } })); } catch { /* */ } }
 function startVoiceJob(key, req, h, title) {
   const old = VJOBS.get(key); if (old && old.state !== 'error') return old;
   const job = { state: 'busy' };
@@ -915,8 +915,8 @@ export function openShareDialog(h, { voice = false } = {}) {
   // Ses listesi: her sesin örneği bir kez oluşturulur ve tarayıcıda saklanır; sonra hemen çalar
   const SAMPLE = 'Okumak, insanın kendi içine açılan bir penceredir.';
   const sKey = v => `/ses-ornek/${v}/${vs.style}/${vs.speed}`;
-  const sGet = async v => { try { const c = await caches.open('satir-izi-sesler'); const r = await c.match(sKey(v)); return r ? await r.json() : null; } catch { return null; } };
-  const sPut = async (v, pcm) => { try { const c = await caches.open('satir-izi-sesler'); await c.put(sKey(v), new Response(JSON.stringify(pcm), { headers: { 'Content-Type': 'application/json' } })); } catch { /* */ } };
+  const sGet = async v => { try { const c = await caches.open('satir-izi-sesler-2'); const r = await c.match(sKey(v)); return r ? await r.json() : null; } catch { return null; } };
+  const sPut = async (v, pcm) => { try { const c = await caches.open('satir-izi-sesler-2'); await c.put(sKey(v), new Response(JSON.stringify(pcm), { headers: { 'Content-Type': 'application/json' } })); } catch { /* */ } };
   let sampleSrc = null, playingId = '';
   const stopSample = () => { try { sampleSrc?.stop(); } catch { /* */ } sampleSrc = null; playingId = ''; voiceList.querySelectorAll('.vplay').forEach(b => b.classList.remove('on')); };
   const playSample = async (v, btn) => {
