@@ -138,10 +138,47 @@ function radialBg(b, P, cy = 0.45, r = 0.8) {
   b.fillStyle = g; b.fillRect(0, 0, W, H);
 }
 
+// ---------------- canlı efektler (isteğe bağlı) ----------------
+const backOut = p => { p = clamp(p); const c = 1.70158; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
+const hookTimes = n => { const st = Math.min(0.2, 1.5 / Math.max(n, 1)); return Array.from({ length: n }, (_, i) => 0.1 + i * st); };
+/** Kanca cümlesi kelime kelime "çarparak" gelir (iri başlar, yerine oturur). y0: ilk satırın taban çizgisi */
+function hookSlam(x, lines, font, lh, y0, align, ax, t, colorOf, alphaMul = 1) {
+  x.font = font; x.textAlign = 'left'; const sp = x.measureText(' ').width;
+  const T = hookTimes(lines.reduce((n, l) => n + l.split(' ').length, 0)); let wi = 0;
+  lines.forEach((L, li) => {
+    const ws = L.split(' '), wls = ws.map(w => x.measureText(w).width), lw = wls.reduce((a, b) => a + b, 0) + sp * (ws.length - 1);
+    let px = align === 'center' ? ax - lw / 2 : ax; const y = y0 + li * lh;
+    ws.forEach((w, j) => {
+      const p = clamp((t - T[wi]) / 0.24);
+      if (p > 0) { const sc = 1 + 1.1 * (1 - backOut(p)), mid = lh * 0.3;
+        x.save(); x.globalAlpha *= alphaMul * clamp(p * 3); x.fillStyle = colorOf(li); x.translate(px + wls[j] / 2, y - mid); x.scale(sc, sc); x.fillText(w, -wls[j] / 2, mid); x.restore(); }
+      px += wls[j] + sp; wi++;
+    });
+  });
+}
+/** Çarpmalardan doğan sarsıntı (px) ve flaş (0-1) */
+function slamFx(t, n) {
+  const T = hookTimes(n); let sh = 0, fl = 0;
+  for (const st of T) { const d = t - (st + 0.17); if (d > 0) sh += 12 * Math.exp(-d * 16); }
+  const d0 = t - (T[0] + 0.17), dl = t - (T[T.length - 1] + 0.17);
+  if (d0 > 0) fl = 0.6 * Math.exp(-d0 * 9); if (dl > 0) fl = Math.max(fl, Math.exp(-dl * 7));
+  return { sh: Math.min(sh, 16), fl };
+}
+/** Kinetik kelime: okunduğu an hafifçe büyüyüp yerine oturur; vurgulu kelime daha çok büyür ve kısa bir an parlar */
+function kword(x, s, px, y, wl, dt, hl, glow) {
+  const p = clamp((dt + 0.12) / 0.38), glowOn = hl && dt > 0 && dt < 0.9;
+  if (p <= 0 || (p >= 1 && !glowOn)) { x.fillText(s, px, y); return; }
+  const sc = 1 + (hl ? 0.17 : 0.08) * Math.sin(Math.PI * p) * (1 - 0.4 * p);
+  x.save(); x.translate(px + wl / 2, y); x.scale(sc, sc);
+  if (glowOn) { x.shadowColor = glow; x.shadowBlur = 34 * (1 - dt / 0.9); }
+  x.fillText(s, -wl / 2, 0); x.restore();
+}
+
 /**
  * Reels animasyonunu hazırlar.
  * o: { style, theme, text, title, author, page, cov (prepCover çıktısı ya da null), brand, hook, highlights: [...],
- *      narr (seslendirme süresi, sn), speakFrac (sesin alıntıya düşen payı; sonda kitap adı okunuyorsa < 1) }
+ *      narr (seslendirme süresi, sn), speakFrac (sesin alıntıya düşen payı; sonda kitap adı okunuyorsa < 1),
+ *      fx (canlı efektler: kinetik yazı, kancada çarpma/sarsıntı/flaş, hafif kamera hareketi) }
  * Döner: { w, h, total, lead, outro, pages, draw(ctx, t) }
  */
 export function buildReel(o) {
@@ -160,10 +197,19 @@ export function buildReel(o) {
   const outro = o.narr && (o.speakFrac || 1) < 0.999 ? Math.max(lastT + 0.9, lead + o.narr * o.speakFrac) : Math.max(lastT + 1.6, speechEnd - 0.4);
   const total = Math.max(outro + 4.4, speechEnd + 1.0);
   const meta = { title: o.title || '', author: o.author || '', page: o.page ? `s. ${o.page}` : '', brand: o.brand || '', cov: o.cov || null };
-  const S = { words, pages, NP, hook, lead, t0, outro, total, meta, lastT, P };
+  const fx = !!o.fx, S = { words, pages, NP, hook, lead, t0, outro, total, meta, lastT, P, fx };
   const draw = style === 'r-sinema' ? sinema(S) : style === 'r-odak' ? odak(S) : panels(S, style.slice(2));
   const fadeTo = P.dark ? '#000000' : P.bg2;
-  return { w: W, h: H, total, lead, outro, pages: NP, draw: (x, t) => { draw(x, t); const ef = smooth((t - (total - 0.7)) / 0.7); if (ef > 0) { x.globalAlpha = 1; x.fillStyle = rgba(fadeTo, ef); x.fillRect(0, 0, W, H); } } };
+  const nHook = hook ? hook.split(/\s+/).length : 0;
+  const camera = t => { // açılışta içeri yakınlaşma + sarsıntı, sonra yavaş nefes alan yakınlık
+    if (hook && t < lead) { const { sh, fl } = slamFx(t, nHook); return { z: 1.07 - 0.04 * ease(t / lead), dx: sh * Math.sin(t * 97), dy: sh * Math.cos(t * 83), fl }; }
+    return { z: 1.03 + 0.01 * Math.sin((t - lead) * 0.6), dx: 0, dy: 0, fl: 0 };
+  };
+  return { w: W, h: H, total, lead, outro, pages: NP, draw: (x, t) => {
+    if (fx) { const c = camera(t); x.save(); x.translate(W / 2 + c.dx, H / 2 + c.dy); x.scale(c.z, c.z); x.translate(-W / 2, -H / 2); draw(x, t); x.restore();
+      if (c.fl > 0.01) { x.globalAlpha = 1; x.fillStyle = P.dark ? `rgba(255,255,255,${0.3 * c.fl})` : rgba(P.acc, 0.16 * c.fl); x.fillRect(0, 0, W, H); } }
+    else draw(x, t);
+    const ef = smooth((t - (total - 0.7)) / 0.7); if (ef > 0) { x.globalAlpha = 1; x.fillStyle = rgba(fadeTo, ef); x.fillRect(0, 0, W, H); } } };
 }
 
 // ---------------- 1) Sinematik ----------------
@@ -188,7 +234,9 @@ function sinema(S) {
       if (S.hook) {
         const lh = 128, y0 = 960 - hookLines.length * lh / 2 + 70, accFrom = Math.max(1, Math.ceil(hookLines.length / 2));
         x.font = SANS(800, 100); x.textAlign = 'center';
-        hookLines.forEach((L, i) => { const p = ease((t + 0.2 - i * 0.18) / 0.45); x.globalAlpha = p * out; x.fillStyle = i >= accFrom && hookLines.length > 1 ? ACC : INK; x.fillText(L, W / 2, y0 + i * lh + (1 - p) * 60); });
+        if (S.fx) hookSlam(x, hookLines, SANS(800, 100), lh, y0, 'center', W / 2, t, i => (i >= accFrom && hookLines.length > 1 ? ACC : INK), out);
+        else hookLines.forEach((L, i) => { const p = ease((t + 0.2 - i * 0.18) / 0.45); x.globalAlpha = p * out; x.fillStyle = i >= accFrom && hookLines.length > 1 ? ACC : INK; x.fillText(L, W / 2, y0 + i * lh + (1 - p) * 60); });
+        x.textAlign = 'center';
         const yb = y0 + hookLines.length * lh - 40, lw = 160 * ease((t - 0.9) / 0.5);
         x.globalAlpha = out; x.fillStyle = ACC; x.fillRect(W / 2 - lw / 2, yb, lw, 5);
         x.globalAlpha = ease((t - 1.1) / 0.5) * out * 0.8; x.fillStyle = INK; x.font = SANS(500, 32);
@@ -221,7 +269,7 @@ function sinema(S) {
         let px = (W - ln.w) / 2; const y = top + li * L.lh + L.size;
         ln.items.forEach(({ i, wl }, j) => {
           const w = words[i], q = ease((t - w.t + 0.12) / 0.28);
-          x.globalAlpha = (unreadA + (1 - unreadA) * q) * ca; x.fillStyle = w.hl ? ACC : INK; x.fillText(w.w, px, y - 6 * (1 - q) * (q > 0));
+          x.globalAlpha = (unreadA + (1 - unreadA) * q) * ca; x.fillStyle = w.hl ? ACC : INK; S.fx ? kword(x, w.w, px, y - 10 * (1 - q) * (q > 0), wl, t - w.t, w.hl, ACC) : x.fillText(w.w, px, y - 6 * (1 - q) * (q > 0));
           if (w.hl && q > 0) { const nx = ln.items[j + 1], ext = nx && words[nx.i].hl ? L.sp : 0; x.globalAlpha = 0.7 * ca; x.fillRect(px, y + L.size * 0.2, (wl + ext) * ease((t - w.t + 0.05) / 0.4), 4); }
           px += wl + L.sp;
         });
@@ -272,7 +320,9 @@ function odak(S) {
       if (S.hook) {
         const lh = 130, y0 = 940 - hookLines.length * lh / 2 + 100, accFrom = Math.max(1, Math.ceil(hookLines.length / 2));
         x.font = SANS(800, 112);
-        hookLines.forEach((L, i) => { const p = ease((t + 0.15 - i * 0.16) / 0.4); x.globalAlpha = p * out; x.fillStyle = i >= accFrom && hookLines.length > 1 ? ACC : INK; x.fillText(L, LX - (1 - p) * 80, y0 + i * lh); });
+        if (S.fx) hookSlam(x, hookLines, SANS(800, 112), lh, y0, 'left', LX, t, i => (i >= accFrom && hookLines.length > 1 ? ACC : INK), out);
+        else hookLines.forEach((L, i) => { const p = ease((t + 0.15 - i * 0.16) / 0.4); x.globalAlpha = p * out; x.fillStyle = i >= accFrom && hookLines.length > 1 ? ACC : INK; x.fillText(L, LX - (1 - p) * 80, y0 + i * lh); });
+        x.textAlign = 'left';
         x.globalAlpha = ease((t - 0.9) / 0.5) * out; x.fillStyle = ACC; x.fillRect(LX, y0 + hookLines.length * lh - 50, 120, 8);
         x.fillStyle = rgba(INK, 0.75); x.font = SANS(600, 30); x.fillText(trunc(x, [meta.author, meta.title].filter(Boolean).join(' · '), MW), LX, y0 + hookLines.length * lh + 20);
       } else {
@@ -303,7 +353,7 @@ function odak(S) {
         ln.items.forEach(({ i, wl }) => {
           const w = words[i], q = ease((t - w.t + 0.1) / 0.25);
           x.globalAlpha = (unreadA + (1 - unreadA) * q) * ca; x.fillStyle = w.hl && q > 0 ? ACC : INK;
-          x.fillText(w.w, px, y + 14 * (1 - q) * (q > 0)); px += wl + L.sp;
+          S.fx ? kword(x, w.w, px, y + 18 * (1 - q) * (q > 0), wl, t - w.t, w.hl, ACC) : x.fillText(w.w, px, y + 14 * (1 - q) * (q > 0)); px += wl + L.sp;
         });
       });
       x.globalAlpha = 1;
@@ -408,7 +458,7 @@ function panels(S, kind) {
       if (K) { x.fillStyle = P.mark; x.fillRect(p.px - 4, p.y - sz * 0.52, ww + 8, sz * 0.66); }
       else if (C) { x.fillStyle = P.mark; rr(x, p.px - 8, p.y - sz * 0.9, ww + 16, sz * 1.18, 12); x.fill(); }
       else wavy(x, p.px, p.y + sz * 0.2, ww); }
-    for (const p of pos) { const w = words[p.i], q = ease((t - w.t + 0.12) / 0.3); x.fillStyle = mix(P.unread, w.hl ? P.key : P.ink, q); x.fillText(w.w, p.px, p.y); }
+    for (const p of pos) { const w = words[p.i], q = ease((t - w.t + 0.12) / 0.3); x.fillStyle = mix(P.unread, w.hl ? P.key : P.ink, q); S.fx ? kword(x, w.w, p.px, p.y, p.wl, t - w.t, w.hl, rgba(P.sAcc, 0.7)) : x.fillText(w.w, p.px, p.y); }
   }
   function introPage(x, t) {
     let y = 150; x.textAlign = 'center';
@@ -416,13 +466,15 @@ function panels(S, kind) {
     if (meta.cov) { const cw = S.hook ? 250 : 380; drawCover(x, meta.cov, (PW - cw) / 2, y, cw); y += coverSize(meta.cov, cw)[1] + 110; } else y = 520;
     if (S.hook) {
       const f = SANS(800, 78), lines = wrapPlain(x, S.hook, f, PW - 2 * MARG), lh = 104, hlFrom = Math.max(1, Math.ceil(lines.length / 2));
+      const nw = S.hook.split(/\s+/).length, markAt = S.fx ? hookTimes(nw)[nw - 1] + 0.2 : 0.35;
       x.font = f;
       lines.forEach((l, i) => { const yy = y + i * lh, on = i >= hlFrom && lines.length > 1;
-        if (on) { const tw = x.measureText(l).width, q = ease((t - 0.35 - (i - hlFrom) * 0.2) / 0.5);
+        if (on) { const tw = x.measureText(l).width, q = ease((t - markAt - (i - hlFrom) * 0.2) / 0.5);
           if (K) { x.fillStyle = P.mark; x.fillRect((PW - tw) / 2 - 6, yy - 44, (tw + 12) * q, 54); }
           else if (C) { x.fillStyle = P.mark; rr(x, (PW - tw) / 2 - 12, yy - 70, (tw + 24) * q, 92, 16); x.fill(); }
           else if (q > 0) wavy(x, (PW - tw) / 2, yy + 18, tw * q); }
-        x.fillStyle = on && !K ? P.key : P.ink; x.font = f; x.textAlign = 'center'; x.fillText(l, PW / 2, yy); });
+        if (!S.fx) { x.fillStyle = on && !K ? P.key : P.ink; x.font = f; x.textAlign = 'center'; x.fillText(l, PW / 2, yy); } });
+      if (S.fx) hookSlam(x, lines, f, lh, y, 'center', PW / 2, t, i => (i >= hlFrom && lines.length > 1 && !K ? P.key : P.ink));
       y += lines.length * lh + 30;
       x.fillStyle = P.faint; x.font = SANS(500, 26); spaced(x, trunc(x, (meta.author || meta.title).toLocaleUpperCase('tr'), 620), PW / 2, y, 5);
     } else {
@@ -481,7 +533,7 @@ function panels(S, kind) {
     if (oldC) { x.save(); x.globalAlpha = 1 - q; x.translate(PX + PW / 2, PY + PH / 2 - q * 700); x.rotate(-0.05 * q); x.drawImage(oldC, -PW / 2, -PH / 2); x.restore(); }
   }
   return (x, t) => {
-    x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.drawImage(bg, 0, 0);
+    x.globalAlpha = 1; x.drawImage(bg, 0, 0);
     let cur = 0; for (let k = 1; k < NPAGE; k++) if (t >= SW[k] - TR / 2) cur = k;
     const p = cur > 0 ? (t - (SW[cur] - TR / 2)) / TR : 1;
     const nowC = renderPage(pageCv, cur, t);

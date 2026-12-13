@@ -275,6 +275,12 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.63.0 — Reels'te canlı efektler
+
+- Reels ayarlarında **Canlı efektler** (varsayılan açık): kelimeler okundukları an hafifçe zıplayıp yerine oturur, vurgulu ifade biraz daha büyür ve kısa bir an parlar.
+- **Açılışta vuruş:** açılış cümlesi kelime kelime iri gelip yerine "çarpar"; her çarpmada ekran hafifçe sarsılır, ilk ve son kelimede flaş patlar, görüntü içeri doğru yakınlaşır. Sonrasında kamera yavaşça nefes alır gibi hareket eder.
+- Beş şablon ve altı rengin hepsinde çalışır; kapatılınca videolar eskisi gibi sade olur.
+
 ### 3.62.0 — yeni Reels şablonları ve renkler
 
 - İki yeni şablon: **Odak** (tam ekran iri yazı, üstte hikâye çubukları, köşede silik sayfa numarası, sayfalar yukarı kayarak değişir) ve **Defter** (çizgili, spiralli defter yaprağı; yazı satırların üstünde, vurgular el çizimi dalgalı alt çizgiyle, yaprak yukarı kalkarak değişir).

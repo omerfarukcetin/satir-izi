@@ -71,6 +71,7 @@ const presetFor = (p, hasCover) => ({ ...p.o, ...(hasCover ? {} : { layout: p.o.
 export const DEFAULTS = {
   format: 'post', layout: 'kapak', theme: 'kagit', bg: 'desen', align: 'center', font: 'serif', size: 'm', corner: 'hafif',
   motion: 'yok', reelTheme: '', // Reels rengi ('' = şablonun kendi rengi)
+  reelFx: true, // Reels canlı efektleri: kinetik yazı, açılışta çarpma/sarsıntı/flaş
   custom: null, // { bg: '#rrggbb', ink: '#rrggbb' | null } — seçilirse paletin yerine geçer
   show: { title: true, author: true, page: true, cover: true, brand: true },
 };
@@ -339,6 +340,7 @@ export function normalize(o = {}) {
   for (const [k, list] of [['format', FORMATS], ['layout', LAYOUTS], ['theme', [...THEMES, ...COVER_THEMES]], ['bg', BACKGROUNDS], ['align', ALIGNS], ['font', FONTS], ['size', SIZES], ['corner', CORNERS], ['motion', MOTIONS]])
     if (!list.some(i => i.id === n[k])) n[k] = DEFAULTS[k];
   if (n.reelTheme && !REEL_THEMES.some(t => t.id === n.reelTheme)) n.reelTheme = '';
+  n.reelFx = n.reelFx !== false;
   if (n.custom && !/^#[0-9a-f]{6}$/i.test(n.custom.bg || '')) n.custom = null;
   return n;
 }
@@ -766,7 +768,7 @@ export function openShareDialog(h, { voice = false } = {}) {
     await document.fonts.load('800 100px "Plus Jakarta Sans"', 'ŞĞİ şğı').catch(() => null);
     const narr = vs.mode !== 'yok' && voiceBuf ? voiceBuf.duration : 0;
     const qLen = h.text.trim().replace(/\s+/g, ' ').length, speakFrac = narr && vs.mode === 'ai' ? Math.min(1, qLen / Math.max(qLen, ttsText().length)) : 1;
-    return buildReel({ style: st.motion, theme: st.reelTheme, text: h.text, title: st.show.title ? book.title || '' : '', author: st.show.author ? book.author || '' : '', page: st.show.page ? h.page : '',
+    return buildReel({ style: st.motion, theme: st.reelTheme, fx: st.reelFx, text: h.text, title: st.show.title ? book.title || '' : '', author: st.show.author ? book.author || '' : '', page: st.show.page ? h.page : '',
       cov: st.show.cover ? reelCover : null, brand: st.show.brand ? (igHandle() ? '@' + igHandle() : appName()) : '', hook: rh.hook, highlights: rh.hl, narr, speakFrac });
   };
   const lsGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
@@ -783,7 +785,7 @@ export function openShareDialog(h, { voice = false } = {}) {
     let shown = cv; reel = null;
     if (isReel(st.motion)) { reel = await makeReel(); shown = document.createElement('canvas'); stopAnim = playReel(shown, reel); }
     else if (st.motion !== 'yok' && cv._anim) { shown = document.createElement('canvas'); shown.width = cv.width; shown.height = cv.height; stopAnim = playCard(shown, cv, st.motion, vs.mode !== 'yok' ? voiceBuf : null, { mute: true }); }
-    shownRef = shown; voiceRow.hidden = st.motion === 'yok'; reelBox.hidden = !isReel(st.motion); drawReelSw(); if (dlgRef) syncControls();
+    shownRef = shown; voiceRow.hidden = st.motion === 'yok'; reelBox.hidden = !isReel(st.motion); drawReelSw(); fxCk.checked = st.reelFx; if (dlgRef) syncControls();
     shown.classList.add('share-canvas');
     shown.setAttribute('role', 'img');
     shown.setAttribute('aria-label', 'Alıntı kartı önizlemesi');
@@ -1118,9 +1120,12 @@ export function openShareDialog(h, { voice = false } = {}) {
       return b;
     }));
   }
+  const fxCk = el('input', { type: 'checkbox', checked: st.reelFx });
+  fxCk.addEventListener('change', () => { st.reelFx = fxCk.checked; render(); });
+  const fxCheck = el('label', { class: 'check' }, fxCk, 'Canlı efektler (kelimeler zıplar, açılış cümlesi çarparak gelir)');
   const reelBox = el('div', { class: 'share-row reel-row', hidden: !isReel(st.motion) }, el('span', { class: 'field-label' }, 'Reels ayarları'),
     el('div', { class: 'reel-box' },
-      el('label', { class: 'field-label small' }, 'Renk'), reelSw,
+      el('label', { class: 'field-label small' }, 'Renk'), reelSw, fxCheck,
       el('label', { class: 'field-label small' }, 'Açılış cümlesi (ilk 2 saniye, isteğe bağlı)'), hookIn,
       el('label', { class: 'field-label small' }, 'Vurgulanacak ifadeler'), hlIn,
       el('div', { class: 'share-inline' }, aiHintBtn),
