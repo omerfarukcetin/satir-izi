@@ -7,7 +7,7 @@ import { extractHighlights } from './gemini.js';
 import { blobToBase64 } from './scanner.js';
 
 // Bu hatalarda sıradaki fotoğraflar da başarısız olacağı için işi duraklat
-const STOP_CODES = new Set(['quota', 'no_free_tier', 'invalid_key', 'forbidden', 'region', 'model_not_found',
+const STOP_CODES = new Set(['quota', 'quota_minute', 'no_free_tier', 'invalid_key', 'forbidden', 'region', 'model_not_found',
   'unsupported_model', 'offline', 'network', 'no_key', 'bad_model_id']);
 export const MAX_ATTEMPTS = 3;
 

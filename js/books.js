@@ -111,7 +111,7 @@ function autoFillBox({ f, more, hasCover, setCover }) {
     } catch (e) {
       if (e.code === 'aborted') { busy(false); return; }
       if (e.code === 'bad_url') { say(e.full, 'error'); busy(false); return; }
-      why = e.code === 'quota' || e.code === 'no_free_tier' ? 'Gemini kotası dolu' : 'Sayfa Gemini ile okunamadı';
+      why = e.code === 'quota' || e.code === 'quota_minute' || e.code === 'no_free_tier' ? 'Gemini kotası dolu' : 'Sayfa Gemini ile okunamadı';
     }
     try {
       if (info && (info.title || info.author || info.isbn)) {

@@ -275,6 +275,11 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.60.1 — kota uyarısı daha açık
+
+- Gemini 429 hatası artık ayrıştırılıyor: **dakikalık** sınır (“… saniye bekleyip tekrar deneyin”) ile **günlük** kota ayrı söylenir; hangi modelin dolduğu yazılır. Günlük kotanın ne zaman yenileneceği cihazın saatiyle verilir (Türkiye’de kışın 11:00, yazın 10:00; iki saatten azsa kaç dakika kaldığı da).
+- Toplu taramada dakikalık sınır da işi duraklatır (sınırsız yeniden deneme yok).
+
 ### 3.59.5 — yıldız ve ⋯ alt satırda
 
 - Alıntı kartında yıldız ve ⋯ artık en altta, “Ayrıntılar” ile aynı satırda (solda Ayrıntılar, sağda yıldız ve ⋯; Ayrıntılar yoksa yalnız sağda). Üst satır yalnızca sayfa numarası gibi bir bilgi varsa görünür; yoksa kart doğrudan metinle başlar.

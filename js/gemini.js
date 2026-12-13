@@ -141,6 +141,19 @@ async function call(path, { method = 'GET', body, signal, key } = {}) {
   return data;
 }
 
+/** Ücretsiz günlük kota Pasifik saatiyle gece yarısı yenilenir: bunu cihazın saatiyle söyle (ör. "bugün 11:00'de") */
+export function quotaResetText(now = new Date()) {
+  try {
+    const pt = new Date(now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }));
+    const next = new Date(pt); next.setHours(24, 0, 0, 0);
+    const at = new Date(now.getTime() + (next - pt));
+    const hm = at.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+    const sameDay = at.toDateString() === now.toDateString();
+    const mins = Math.round((at - now) / 60000);
+    return `${sameDay ? 'bugün' : 'yarın'} ${hm}’de${mins <= 120 ? ` (yaklaşık ${mins} dakika sonra)` : ''}`;
+  } catch { return 'Pasifik saatiyle gece yarısı'; }
+}
+
 function mapHttpError(status, data) {
   const msg = String(data?.error?.message || '');
   const reasons = JSON.stringify(data?.error?.details || []);
@@ -162,7 +175,15 @@ function mapHttpError(status, data) {
   if (status === 429) {
     if (/limit:\s*0\b/.test(msg))
       return new GeminiError('no_free_tier', 'Bu model ücretsiz katmanda kullanılamıyor.', 'Ayarlardan ücretsiz katmanda açık başka bir model seçin. Ücretli kullanıma uygulama kendiliğinden geçmez.');
-    return new GeminiError('quota', 'Ücretsiz kullanım kotası doldu.', 'Bir süre bekleyip tekrar deneyin; günlük kota gece yarısı (Pasifik saati) yenilenir.');
+    // Hangi sınır doldu: dakikalık mı günlük mü, hangi model; ne zaman yenilenir
+    const det = JSON.stringify(data?.error?.details || []);
+    const model = (msg.match(/model:\s*([\w.\-]+)/) || [])[1] || '';
+    const retry = Number((det.match(/"retryDelay":"(\d+(?:\.\d+)?)s"/) || msg.match(/retry in ([\d.]+)s/i) || [])[1] || 0);
+    const daily = /PerDay/i.test(det) || /per\s*day|daily/i.test(msg);
+    const who = model ? ` (${model})` : '';
+    if (!daily && (/PerMinute/i.test(det) || retry && retry < 120))
+      return new GeminiError('quota_minute', `Dakikalık istek sınırı doldu${who}.`, `${Math.max(5, Math.ceil(retry || 60))} saniye kadar bekleyip tekrar deneyin. Çok sayıda alıntı aynı anda analiz edilince olur.`);
+    return new GeminiError('quota', `Bugünkü ücretsiz kullanım kotası doldu${who}.`, `Günlük kota ${quotaResetText()} yenilenir. O zamana kadar yapay zekâ özellikleri çalışmaz; uygulamanın geri kalanı çalışır.`);
   }
   if (status >= 500)
     return new GeminiError('server', 'Gemini sunucusu şu an yanıt veremiyor.', 'Birkaç dakika sonra tekrar deneyin.');
