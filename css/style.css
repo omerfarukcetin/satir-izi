@@ -1564,3 +1564,6 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .wr{border:1px solid var(--line,#ddd);background:var(--surface,#fff);color:inherit;border-radius:8px;padding:8px 0;font:inherit;font-weight:700;cursor:pointer;min-width:0}
 .wr[aria-pressed="true"]{background:var(--accent,#c8901a);border-color:var(--accent,#c8901a);color:#fff}
 .wposter-edit{display:flex;gap:12px;align-items:center}.wposter-actions{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.reel-box{display:grid;gap:6px}
+.reel-box .input{width:100%;box-sizing:border-box;font:inherit}
+.reel-box .field-label.small{font-size:12px;margin:4px 0 0}

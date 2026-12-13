@@ -275,6 +275,13 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.61.0 — Reels şablonları
+
+- Alıntı kartında yeni **Reels** satırı: **Sinematik** (koyu zemin, altın vurgular, ilerleme çubuğu), **Sayfa çevir** (kitap sayfası, sayfa çevirme, fosforlu kalem) ve **Kaydır** (karusel kartları, sayfa noktaları). Videolar her zaman dikey 9:16.
+- Alıntı cümlelere göre sayfalara bölünür (uzun cümle virgülden, kısa sayfa komşusuyla birleşir). Kelimeler okunuş hızıyla belirginleşir; seslendirme seçiliyse sesle aynı anda ilerler, sonda kitap adı okunurken kapanış sayfası gelir.
+- **Açılış cümlesi** (ilk 2 saniye) ve **vurgulanacak ifadeler** elle yazılabilir ya da “Yapay zekâyla öner” ile Gemini’den alınır; öneride vurgular yalnızca alıntıda harfi harfine geçenlerden seçilir. Bu ayarlar alıntıya özel, yalnızca cihazda saklanır.
+- Kapanış: kapak, sayfa, kitap adı, yazar, “Kaydet • Paylaş” ve imza. Kayıt, mevcut video kaydı ve MP4 düzeltmesiyle yapılır (`recordAnim`). Kod: `js/reels.js`.
+
 ### 3.60.1 — kota uyarısı daha açık
 
 - Gemini 429 hatası artık ayrıştırılıyor: **dakikalık** sınır (“… saniye bekleyip tekrar deneyin”) ile **günlük** kota ayrı söylenir; hangi modelin dolduğu yazılır. Günlük kotanın ne zaman yenileneceği cihazın saatiyle verilir (Türkiye’de kışın 11:00, yazın 10:00; iki saatten azsa kaç dakika kaldığı da).

@@ -8,7 +8,8 @@ import { bookById } from './store.js';
 import { button } from './ui.js';
 import { igHandle, captionFor, copyCaption, afterShared } from './instagram.js';
 import { hasAlpha, cleanCoverEdges } from './scanner.js';
-import { speakText, TTS_VOICES, TTS_STYLES, hasApiKey } from './gemini.js';
+import { speakText, TTS_VOICES, TTS_STYLES, hasApiKey, reelHints } from './gemini.js';
+import { REEL_STYLES, isReel, buildReel, playReel } from './reels.js';
 
 export const FORMATS = [
   { id: 'post', label: 'Gönderi 4:5', w: 1080, h: 1350 },
@@ -49,7 +50,8 @@ export const FONTS = [
   { id: 'italic', label: 'İtalik', css: (w, s) => SERIF(w, s, true) },
 ];
 // Hareketli kart: video olarak paylaşılır
-export const MOTIONS = [{ id: 'yok', label: 'Görsel' }, { id: 'satir', label: 'Satır satır' }, { id: 'daktilo', label: 'Daktilo' }, { id: 'yavas', label: 'Yavaş belirme' }];
+export const MOTIONS = [{ id: 'yok', label: 'Görsel' }, { id: 'satir', label: 'Satır satır' }, { id: 'daktilo', label: 'Daktilo' }, { id: 'yavas', label: 'Yavaş belirme' },
+  ...REEL_STYLES.map(r => ({ ...r, reel: true }))]; // Reels: 9:16, sayfa sayfa (reels.js)
 export const SIZES = [{ id: 's', label: 'Küçük', k: 0.82 }, { id: 'm', label: 'Orta', k: 1 }, { id: 'l', label: 'Büyük', k: 1.2 }];
 // Kapak köşesi: genişliğe oranla yarıçap
 export const CORNERS = [{ id: 'keskin', label: 'Keskin', k: 0.008 }, { id: 'hafif', label: 'Hafif', k: 0.025 }, { id: 'yuvarlak', label: 'Yuvarlak', k: 0.06 }];
@@ -678,11 +680,16 @@ function padded(buf, ac) {
   return out;
 }
 export function recordCard(full, style, onProgress, audio = null, signal = null) {
+  const R = full._anim, plan = animPlan(R, style, audio?.duration || 0);
+  return recordAnim({ w: full.width, h: full.height, total: plan.total, lead: plan.lead, draw: (x, t) => animFrame(x, full, R, plan, t) }, onProgress, audio, signal);
+}
+/** Herhangi bir animasyonu ({ w, h, total, lead, draw(ctx, t) }) gerçek zamanda çizip video olarak kaydeder */
+export function recordAnim(A, onProgress, audio = null, signal = null) {
   return new Promise((resolve, reject) => {
     if (document.hidden) return reject(Object.assign(new Error('Uygulama arka planda; video kaydı yapılamadı.'), { name: 'Stalled' }));
     const type = cardVideoType(!!audio); if (!type) return reject(new Error('Bu tarayıcı video kaydını desteklemiyor.'));
-    const R = full._anim, plan = animPlan(R, style, audio?.duration || 0), c = document.createElement('canvas'); c.width = full.width; c.height = full.height;
-    const x = c.getContext('2d'); animFrame(x, full, R, plan, 0);
+    const c = document.createElement('canvas'); c.width = A.w; c.height = A.h;
+    const x = c.getContext('2d'); A.draw(x, 0);
     const vs = c.captureStream(30); let ac = null, src = null, stream = vs;
     if (audio) { ac = new AudioContext(); ac.resume().catch(() => {}); const dest = ac.createMediaStreamDestination(); src = ac.createBufferSource(); src.buffer = padded(audio, ac); src.connect(dest); stream = new MediaStream([...vs.getVideoTracks(), ...dest.stream.getAudioTracks()]); }
     const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000, ...(audio ? { audioBitsPerSecond: 128_000 } : {}) }), parts = [];
@@ -697,10 +704,10 @@ export function recordCard(full, style, onProgress, audio = null, signal = null)
       if (stalled) return reject(Object.assign(new Error('Kayıt sırasında görüntü takıldı.'), { name: 'Stalled' }));
       resolve(fixRecordedVideo(new Blob(parts, { type: type.split(';')[0] }))); };
     rec.onerror = e => reject(e.error || new Error('Kayıt yapılamadı.'));
-    rec.start(250); if (src) src.start(ac.currentTime + plan.lead); const t0 = performance.now(), total = plan.total + 0.2;
+    rec.start(250); if (src) src.start(ac.currentTime + A.lead); const t0 = performance.now(), total = A.total + 0.2;
     const loop = now => { if (rec.state === 'inactive') return;
       if (last && now - last > 350) { stalled = true; return stop(); } // ekran kapandı ya da telefon yavaşladı: bu kayıt kullanılmaz
-      last = now; const t = (now - t0) / 1000; animFrame(x, full, R, plan, Math.min(t, plan.total)); onProgress?.(Math.min(1, t / total)); if (t < total) requestAnimationFrame(loop); else stop(); };
+      last = now; const t = (now - t0) / 1000; A.draw(x, Math.min(t, A.total)); onProgress?.(Math.min(1, t / total)); if (t < total) requestAnimationFrame(loop); else stop(); };
     requestAnimationFrame(loop);
   });
 }
@@ -747,7 +754,20 @@ export function openShareDialog(h, { voice = false } = {}) {
   if (st.layout === 'kapak' && !book.cover) st.layout = 'klasik';
   const preview = el('div', { class: 'share-preview' });
   const note = el('p', { class: 'muted small share-note', hidden: true });
-  let current = null, queued = false, stopAnim = null, voiceBuf = null, voiceKey = '';
+  let current = null, queued = false, stopAnim = null, voiceBuf = null, voiceKey = '', reel = null;
+  // Reels: açılış cümlesi ve vurgular alıntıya özel saklanır (yalnızca bu cihazda)
+  const RH_KEY = 'satir-izi-reel:' + h.id;
+  const rh = (() => { try { const v = JSON.parse(localStorage.getItem(RH_KEY) || 'null'); if (v && typeof v === 'object') return { hook: String(v.hook || ''), hl: Array.isArray(v.hl) ? v.hl.map(String) : [] }; } catch { /* */ } return { hook: '', hl: [] }; })();
+  const saveRH = () => { try { localStorage.setItem(RH_KEY, JSON.stringify(rh)); } catch { /* */ } };
+  let reelCover;
+  const makeReel = async () => {
+    if (reelCover === undefined) { const img = book.cover ? await loadCover(book.cover) : null; reelCover = img ? prepCover(img) : null; }
+    await document.fonts.load('800 100px "Plus Jakarta Sans"', 'ŞĞİ şğı').catch(() => null);
+    const narr = vs.mode !== 'yok' && voiceBuf ? voiceBuf.duration : 0;
+    const qLen = h.text.trim().replace(/\s+/g, ' ').length, speakFrac = narr && vs.mode === 'ai' ? Math.min(1, qLen / Math.max(qLen, ttsText().length)) : 1;
+    return buildReel({ style: st.motion, text: h.text, title: st.show.title ? book.title || '' : '', author: st.show.author ? book.author || '' : '', page: st.show.page ? h.page : '',
+      cov: st.show.cover ? reelCover : null, brand: st.show.brand ? (igHandle() ? '@' + igHandle() : appName()) : '', hook: rh.hook, highlights: rh.hl, narr, speakFrac });
+  };
   const lsGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
   const vs = { mode: voice || lsGet('satir-izi-voice-mode', 'yok') === 'ai' ? 'ai' : 'yok', voice: lsGet('satir-izi-voice', 'Sulafat'), style: lsGet('satir-izi-voice-style', 'sakin'), speed: lsGet('satir-izi-voice-speed', 'normal'), withTitle: true };
   const canMove = !!cardVideoType();
@@ -757,10 +777,12 @@ export function openShareDialog(h, { voice = false } = {}) {
     if (queued) return; queued = true;
     await new Promise(r => requestAnimationFrame(r)); queued = false;
     const cv = await drawCard(h, { ...st, anim: st.motion !== 'yok' });
+    if (closed) return;
     current = cv; stopAnim?.(); stopAnim = null;
-    let shown = cv;
-    if (st.motion !== 'yok' && cv._anim) { shown = document.createElement('canvas'); shown.width = cv.width; shown.height = cv.height; stopAnim = playCard(shown, cv, st.motion, vs.mode !== 'yok' ? voiceBuf : null, { mute: true }); }
-    shownRef = shown; voiceRow.hidden = st.motion === 'yok';
+    let shown = cv; reel = null;
+    if (isReel(st.motion)) { reel = await makeReel(); shown = document.createElement('canvas'); stopAnim = playReel(shown, reel); }
+    else if (st.motion !== 'yok' && cv._anim) { shown = document.createElement('canvas'); shown.width = cv.width; shown.height = cv.height; stopAnim = playCard(shown, cv, st.motion, vs.mode !== 'yok' ? voiceBuf : null, { mute: true }); }
+    shownRef = shown; voiceRow.hidden = st.motion === 'yok'; reelBox.hidden = !isReel(st.motion); if (dlgRef) syncControls();
     shown.classList.add('share-canvas');
     shown.setAttribute('role', 'img');
     shown.setAttribute('aria-label', 'Alıntı kartı önizlemesi');
@@ -904,13 +926,14 @@ export function openShareDialog(h, { voice = false } = {}) {
   // ---- Video, ayarlar durunca arka planda önceden hazırlanır; Paylaş'a basınca beklemeden gider
   let prep = null, prepT = 0;
   const vName = blob => fileName().replace(/\.png$/, blob.type.includes('mp4') ? '.mp4' : '.webm');
-  const cardSig = () => { const { photo, ...o } = st; return JSON.stringify([o, photo ? photo.src : '', vs.mode !== 'yok' ? voiceKey : '']); };
+  const cardSig = () => { const { photo, ...o } = st; return JSON.stringify([o, photo ? photo.src : '', vs.mode !== 'yok' ? voiceKey : '', isReel(st.motion) ? rh : '']); };
   const prepFresh = () => prep && prep.sig === cardSig();
   const startPrep = () => {
-    if (st.motion === 'yok' || !current?._anim || closed) return null; if (prepFresh()) return prep;
+    if (st.motion === 'yok' || !(isReel(st.motion) ? reel : current?._anim) || closed) return null; if (prepFresh()) return prep;
     prep?.ctrl.abort(); // eski ayarlarla süren kayıt durdurulur
     const my = { sig: cardSig(), p: 0, blob: null, ctrl: new AbortController() };
-    const run = (tries) => recordCard(current, st.motion, q => { my.p = q; if (prep === my) updBtns(); }, vs.mode !== 'yok' ? voiceBuf : null, my.ctrl.signal)
+    const anim = reel, onP = q => { my.p = q; if (prep === my) updBtns(); }, au = vs.mode !== 'yok' ? voiceBuf : null;
+    const run = (tries) => (anim ? recordAnim(anim, onP, au, my.ctrl.signal) : recordCard(current, st.motion, onP, au, my.ctrl.signal))
       .catch(e => { if (e?.name === 'Stalled' && tries > 0 && !closed && prep === my) return waitVisible().then(() => { my.p = 0; return run(tries - 1); }); throw e; });
     my.promise = run(3).then(b => { my.blob = b; if (prep === my) updBtns(); return b; }, e => { if (prep === my) prep = null; updBtns(); throw e; });
     my.promise.catch(() => {}); // arka plandaki kayıt iptal edilirse sessizce biter
@@ -932,7 +955,7 @@ export function openShareDialog(h, { voice = false } = {}) {
       : videoReady() ? '✓ Video hazır, paylaşabilir ya da indirebilirsin.' : waitVoice ? 'Önce sesi oluştur, sonra “Videoyu oluştur”a bas.' : 'Ayarlar tamamsa “Videoyu oluştur”a bas.';
   };
   const output = async () => { // hareket seçiliyse video, değilse PNG
-    if (st.motion !== 'yok' && current?._anim) { clearTimeout(prepT); const pj = startPrep(); updBtns(); const blob = pj.blob || await pj.promise; return { blob, name: vName(blob) }; }
+    if (st.motion !== 'yok' && (isReel(st.motion) ? reel : current?._anim)) { clearTimeout(prepT); const pj = startPrep(); updBtns(); const blob = pj.blob || await pj.promise; return { blob, name: vName(blob) }; }
     return { blob: await toBlob(current), name: fileName() };
   };
   let shownRef = null;
@@ -1017,7 +1040,9 @@ export function openShareDialog(h, { voice = false } = {}) {
     } catch { toast('Mikrofona erişilemedi. Tarayıcıdan mikrofon izni ver.', { type: 'error' }); }
   } });
   const listenBtn = button('Dinle', { small: true, variant: 'ghost', icon: 'play', onClick: () => {
-    if (!voiceBuf || !shownRef || !current?._anim) return; stopAnim?.(); stopAnim = playCard(shownRef, current, st.motion, voiceBuf, { once: true, onEnd: () => render() });
+    if (!voiceBuf || !shownRef) return;
+    if (reel) { stopAnim?.(); stopAnim = playReel(shownRef, reel, { audio: voiceBuf, ac: audioCtx(), once: true, onEnd: () => render() }); return; }
+    if (!current?._anim) return; stopAnim?.(); stopAnim = playCard(shownRef, current, st.motion, voiceBuf, { once: true, onEnd: () => render() });
   } });
   listenBtn.hidden = true;
   const saveV = () => { try { localStorage.setItem('satir-izi-voice', vs.voice); localStorage.setItem('satir-izi-voice-style', vs.style); localStorage.setItem('satir-izi-voice-speed', vs.speed); } catch { /* */ } if (vs.mode === 'ai') { if (voiceBuf) setBuf(null, '', ''); tryLoad(); } };
@@ -1064,6 +1089,28 @@ export function openShareDialog(h, { voice = false } = {}) {
     const b = el('button', { type: 'button', class: 'chip-btn chip-sm', 'aria-pressed': String(vs.mode === id) }, l);
     b.onclick = () => { vs.mode = id; try { localStorage.setItem('satir-izi-voice-mode', id === 'ai' ? 'ai' : 'yok'); } catch { /* */ } modeSeg.querySelectorAll('button').forEach(z => z.setAttribute('aria-pressed', String(z === b))); aiBox.hidden = id !== 'ai'; micBox.hidden = id !== 'mic'; setBuf(null, '', ''); tryLoad(); }; return b; }));
   const voiceRow = el('div', { class: 'share-row voice-row', hidden: st.motion === 'yok' }, el('span', { class: 'field-label' }, 'Ses'), el('div', {}, modeSeg, aiBox, micBox, el('div', { class: 'share-inline voice-status' }, voiceInfo, listenBtn)));
+  // ---- Reels ayarları: açılış cümlesi + vurgulanacak ifadeler (elle ya da yapay zekâ önerisiyle)
+  let rhT = 0;
+  const rhChanged = () => { saveRH(); clearTimeout(rhT); rhT = setTimeout(render, 500); };
+  const hookIn = el('input', { type: 'text', class: 'input', maxlength: 90, placeholder: 'Örn. Bu satırlar sana ne düşündürüyor?', value: rh.hook, 'aria-label': 'Açılış cümlesi' });
+  hookIn.addEventListener('input', () => { rh.hook = hookIn.value.trim(); rhChanged(); });
+  const hlIn = el('textarea', { class: 'input', rows: 2, placeholder: 'Her satıra bir ifade (alıntıda geçtiği gibi)', 'aria-label': 'Vurgulanacak ifadeler' }, rh.hl.join('\n'));
+  hlIn.addEventListener('input', () => { rh.hl = hlIn.value.split(/\n|;/).map(v => v.trim()).filter(Boolean); rhChanged(); });
+  const aiHintBtn = button('Yapay zekâyla öner', { small: true, icon: 'sparkle', onClick: async () => {
+    if (!hasApiKey()) return toast('Öneri için Ayarlar’dan Gemini API anahtarını gir.', { type: 'error' });
+    aiHintBtn.disabled = true; aiHintBtn.lastChild.textContent = 'Öneriliyor…';
+    try { const r = await reelHints({ text: h.text, title: book.title, author: book.author });
+      if (r.hook) { rh.hook = r.hook; hookIn.value = r.hook; } rh.hl = r.highlights; hlIn.value = r.highlights.join('\n'); saveRH(); render();
+      if (!r.highlights.length) toast('Vurgu bulunamadı; istersen elle yazabilirsin.'); }
+    catch (e) { toast('Öneri alınamadı: ' + (e.message || e), { type: 'error' }); }
+    finally { aiHintBtn.disabled = false; aiHintBtn.lastChild.textContent = 'Yapay zekâyla öner'; }
+  } });
+  const reelBox = el('div', { class: 'share-row reel-row', hidden: !isReel(st.motion) }, el('span', { class: 'field-label' }, 'Reels ayarları'),
+    el('div', { class: 'reel-box' },
+      el('label', { class: 'field-label small' }, 'Açılış cümlesi (ilk 2 saniye, isteğe bağlı)'), hookIn,
+      el('label', { class: 'field-label small' }, 'Vurgulanacak ifadeler'), hlIn,
+      el('div', { class: 'share-inline' }, aiHintBtn),
+      el('small', { class: 'muted' }, 'Reels videoları dikey (9:16) hazırlanır; alıntı cümlelere göre sayfalara bölünür. Seslendirme seçersen kelimeler sesle birlikte ilerler.')));
   const resetBtn = button('Varsayılana dön', { variant: 'ghost', small: true, icon: 'rotateRight', onClick: () => {
     try { localStorage.removeItem(PREF_KEY); } catch { /* */ }
     dlg.close(); openShareDialog(h);
@@ -1071,7 +1118,8 @@ export function openShareDialog(h, { voice = false } = {}) {
   const dlg = el('dialog', { class: 'dialog dialog-wide share-dialog' },
     el('div', { class: 'share-head' }, el('h2', {}, 'Alıntı kartı'), resetBtn),
     preview, status, note,
-    el('div', { class: 'share-quick' }, presetBox, row('Biçim', seg(FORMATS, () => st.format, v => { st.format = v; })), canMove ? row('Hareket', seg(MOTIONS, () => st.motion, v => { st.motion = v; })) : null, canMove ? voiceRow : null),
+    el('div', { class: 'share-quick' }, presetBox, row('Biçim', seg(FORMATS, () => st.format, v => { st.format = v; })), canMove ? row('Hareket', seg(MOTIONS.filter(m => !m.reel), () => st.motion, v => { st.motion = v; })) : null,
+      canMove ? row('Reels', seg(MOTIONS.filter(m => m.reel), () => st.motion, v => { st.motion = v; })) : null, canMove ? reelBox : null, canMove ? voiceRow : null),
     el('details', { class: 'share-more' }, el('summary', {}, 'Özelleştir'), tabs, panels.duzen, panels.renk, panels.yazi),
     capFold,
     el('p', { class: 'muted small' }, canShareFiles ? 'Paylaş menüsünden WhatsApp, Instagram veya başka bir uygulamayı seçebilirsin. Seçimlerin bir sonraki kart için hatırlanır.' : 'Bu tarayıcı doğrudan paylaşımı desteklemiyor; kartı indirip istediğin yerde paylaşabilirsin. Seçimlerin bir sonraki kart için hatırlanır.'),
