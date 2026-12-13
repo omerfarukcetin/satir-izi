@@ -240,12 +240,14 @@ export function openBookForm(book = null, { past = false } = {}) {
       const today = new Date().toISOString().slice(0, 10);
       if (f.status.value === 'okunuyor' && !f.startDate.value) f.startDate.value = today;
       if (f.status.value === 'tamamlandi') {
-        if (!f.endDate.value) f.endDate.value = today;
+        // Bugünün tarihi önerilir ama gizli kalmaz: alan açılır, eskiden okunduysa değiştirilir ya da silinir
+        if (!f.endDate.value) { f.endDate.value = today; more.open = true; endHint.hidden = false; }
         if (f.totalPages.value && !f.readPages.value) f.readPages.value = f.totalPages.value;
       }
     };
 
     const error = el('p', { class: 'form-error', role: 'alert', hidden: true });
+    const endHint = el('p', { class: 'muted small', hidden: true }, 'Bugünün tarihi yazıldı. Kitabı daha önce okuduysan bitirdiğin tarihi seç ya da boş bırak; tarihsiz kitap aylık istatistiğe girmez.');
     let result = null;
     const more = el('details', { class: 'more-fields', open: !!book || past });
     const auto = autoFillBox({
@@ -271,7 +273,9 @@ export function openBookForm(book = null, { past = false } = {}) {
           field('Toplam sayfa', f.totalPages),
           field('Okunan sayfa', f.readPages, b.sefer ? 'Sefer’e bağlı: okunan sayfa Sefer’deki kayıtlardan gelir.' : undefined),
           field('Başlama tarihi', f.startDate),
-          field('Bitirme tarihi', f.endDate),
+          el('div', { class: 'field-wrap' }, field('Bitirme tarihi', f.endDate),
+            endHint,
+            el('button', { type: 'button', class: 'linkish small', onclick: () => { f.endDate.value = ''; endHint.hidden = true; } }, 'Tarihini bilmiyorum (boş bırak)')),
           field('Puan', f.rating)),
         field('Kişisel değerlendirme', f.review)),
       error,

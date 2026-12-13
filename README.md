@@ -275,6 +275,10 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.63.1 — eskiden okunan kitap bu aya sayılmasın
+
+- Kitap formunda durum “Tamamlandı” yapılınca bitirme tarihine bugün yazılıyordu ama alan kapalı “Diğer alanlar” bölümünde kaldığı için görünmüyordu; eskiden okunan kitap bu ay bitirilmiş sayılıyordu. Artık bölüm açılır, “Bugünün tarihi yazıldı…” uyarısı çıkar ve **Tarihini bilmiyorum (boş bırak)** düğmesiyle tarih silinebilir. Tarihsiz tamamlanan kitap aylık istatistiğe ve Story’lere girmez (İstatistik’te sayısı ayrıca yazar).
+
 ### 3.63.0 — Reels'te canlı efektler
 
 - Reels ayarlarında **Canlı efektler** (varsayılan açık): kelimeler okundukları an hafifçe zıplayıp yerine oturur, vurgulu ifade biraz daha büyür ve kısa bir an parlar.
