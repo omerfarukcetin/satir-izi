@@ -23,6 +23,7 @@ import { scanView } from './scan.js';
 import { settingsView, applyAppearance } from './settings.js';
 import { initSync, onSyncChange, onRemoteApplied } from './sync.js';
 import { printView } from './print.js';
+import { watchView } from './watch.js';
 import { wireSync } from './account.js';
 
 // Sefer içinde (iframe) açıldıysa gömülü düzen
@@ -53,11 +54,12 @@ const NAV = [
   { key: 'home', href: '#/', label: 'Ana Sayfa', short: 'Ana', icon: 'home' },
   { key: 'books', href: '#/kitaplar', label: 'Kitaplarım', short: 'Kitaplar', icon: 'books' },
   { key: 'highlights', href: '#/alintilar', label: 'Alıntılar', icon: 'quote' },
+  { key: 'watch', href: '#/izlediklerim', label: 'İzlediklerim', short: 'İzlenen', icon: 'film' },
   { key: 'settings', href: '#/ayarlar', label: 'Ayarlar', icon: 'settings' },
 ];
 
 // Tek "Ekle" düğmesi (Tara sekmesinin yerine): fotoğraftan, elle, toplu, yeni kitap
-const FAB_HIDE = new Set(['tara', 'toplu', 'onay', 'yazdir', 'ayarlar', 'sor', 'harita']);
+const FAB_HIDE = new Set(['tara', 'toplu', 'onay', 'yazdir', 'ayarlar', 'sor', 'harita', 'izlediklerim']);
 async function pickBook(title) {
   const order = { okunuyor: 0, okunacak: 1, yarim: 2, tamamlandi: 3 };
   const books = [...state.books].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || String(b.updatedAt).localeCompare(String(a.updatedAt)));
@@ -191,6 +193,7 @@ async function init() {
   router.register('ozet', digestView, 'home');
   router.register('alintilar', highlightsView, 'highlights');
   router.register('paylasim', shareQueueView, 'highlights');
+  router.register('izlediklerim', watchView, 'watch');
   router.register('ayarlar', settingsView, 'settings');
   router.setup($('#view'), markNav);
   await router.refresh({ keepScroll: false });

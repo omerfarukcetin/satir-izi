@@ -112,7 +112,7 @@ img { max-width: 100%; }
   padding-bottom: env(safe-area-inset-bottom);
 }
 .nav-brand { display: none; }
-.nav-links { display: grid; grid-template-columns: repeat(4, 1fr); height: var(--nav-h); max-width: 560px; margin: 0 auto; }
+.nav-links { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: var(--nav-h); max-width: 560px; margin: 0 auto; }
 .nav-link {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   color: var(--muted); text-decoration: none; font-size: var(--t-tiny); font-weight: 600; min-width: 0;
@@ -543,7 +543,7 @@ dialog .sticky-actions { bottom: 0; background: var(--surface); padding: .6rem 0
 .embedded .shell { padding-bottom: 1rem; margin-left: 0; }
 .embedded .nav { position: sticky; top: 0; bottom: auto; width: auto; border-top: 0; border-right: 0; border-bottom: 1px solid var(--line); padding: 0; background: color-mix(in srgb, var(--surface) 94%, transparent); display: block; }
 .embedded .nav-brand, .embedded .nav-extra { display: none !important; }
-.embedded .nav-links { display: grid !important; grid-template-columns: repeat(5, 1fr); flex-direction: row; height: 52px; max-width: 720px; margin: 0 auto; gap: 0; }
+.embedded .nav-links { display: grid !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); flex-direction: row; height: 52px; max-width: 720px; margin: 0 auto; gap: 0; }
 .embedded .nav-link { flex-direction: row; justify-content: center; gap: .35rem; font-size: var(--t-meta); padding: 0; border-radius: 0; }
 .embedded .nav-link .nav-icon, .embedded .nav-primary .nav-icon { width: auto; height: auto; background: none !important; color: inherit; }
 .embedded .nav-link[aria-current="page"] { background: none; box-shadow: inset 0 -2px 0 var(--accent); }
@@ -1543,3 +1543,24 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .hl-card .hl-top + .hl-text { margin-top: .5rem; }
 .hl-card > .hl-text:first-child, .hl-card > .hl-bookline:first-child { margin-top: .15rem; }
 .hl-card.has-quick .hl-foot { justify-content: flex-end; }
+
+/* İzlediklerim */
+.wseg{margin-top:10px;flex-wrap:wrap}.wseg-n{margin-left:6px;font-size:.75em;opacity:.75;font-variant-numeric:tabular-nums}
+.wsum{margin:2px 0 6px}
+.wlist{display:grid;gap:8px;margin-top:12px}
+.wrow{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:var(--surface,#fff);border:1px solid var(--line,#e5e5e5);cursor:pointer}
+.wrow:focus-visible{outline:2px solid var(--accent,#c8901a);outline-offset:2px}
+.wbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.wbody strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wposter{flex:none;object-fit:cover;border-radius:8px;background:var(--surface-2,#eee)}
+.wposter-sm{width:44px;height:64px}.wposter-md{width:96px;height:140px}
+.wposter-ph{display:grid;place-items:center;align-content:center;gap:6px;color:rgba(255,255,255,.9);text-align:center;padding:6px;font-weight:700;font-size:.8rem;line-height:1.2;overflow:hidden}
+.wposter-ph.tone-0{background:#3b4a6b}.wposter-ph.tone-1{background:#6b3b4a}.wposter-ph.tone-2{background:#2f5d50}.wposter-ph.tone-3{background:#5a4a2f}.wposter-ph.tone-4{background:#4a3b6b}.wposter-ph.tone-5{background:#2f4f5d}
+.wplus{flex:none;border:1px solid var(--accent,#c8901a);background:transparent;color:var(--accent,#c8901a);border-radius:999px;padding:7px 12px;font:inherit;font-size:.85rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.wplus:active{background:var(--accent,#c8901a);color:#fff}
+.watch-dialog{display:grid;gap:10px}
+.wfield{display:grid;gap:4px}
+.wgrid2{display:grid;grid-template-columns:1fr 2fr;gap:10px}.wgrid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.wrate{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+.wr{border:1px solid var(--line,#ddd);background:var(--surface,#fff);color:inherit;border-radius:8px;padding:8px 0;font:inherit;font-weight:700;cursor:pointer;min-width:0}
+.wr[aria-pressed="true"]{background:var(--accent,#c8901a);border-color:var(--accent,#c8901a);color:#fff}
+.wposter-edit{display:flex;gap:12px;align-items:center}.wposter-actions{display:flex;flex-direction:column;gap:6px;align-items:flex-start}

@@ -11,6 +11,7 @@ import { CONFIG } from './config.js';
 import * as db from './database.js';
 import { state, loadState } from './store.js';
 import { sanitizeDigests, mergeDigests, digestsSig } from './digest-data.js';
+import { makeWatch, setWatchFromSync } from './watch.js';
 import { getApiKey, setApiKey, isKeyRemembered, getKeyUpdatedAt, onKeyChange } from './gemini.js';
 import { nowISO, debounce } from './utils.js';
 
@@ -73,6 +74,7 @@ async function localSnapshot() {
     settingsUpdatedAt: (await db.getSetting('settingsUpdatedAt', 0)) || 0,
     secrets: { geminiKey: getApiKey(), keyUpdatedAt: getKeyUpdatedAt() },
     digests: (await db.getSetting('digests', {})) || {},
+    watch: ((await db.getSetting('watch', [])) || []),
   };
 }
 
@@ -103,6 +105,7 @@ function sanitizeRemote(d) {
       keyUpdatedAt: Number(d.secrets?.keyUpdatedAt) || 0,
     },
     digests: sanitizeDigests(d.digests),
+    watch: arr(d.watch).map(w => makeWatch(w)).filter(w => w.title),
   };
 }
 
@@ -138,6 +141,7 @@ export function mergeSnapshots(local, remote) {
     settingsUpdatedAt: Math.max(local.settingsUpdatedAt, remote.settingsUpdatedAt),
     secrets: useRemoteKey ? remote.secrets : local.secrets,
     digests: mergeDigests(local.digests, remote.digests),
+    watch: mergeList(local.watch || [], remote.watch || []),
   };
 }
 
@@ -145,7 +149,7 @@ function signature(s) {
   if (!s) return '';
   const part = list => list.map(r => r.id + '@' + t(r)).sort().join(',');
   return [part(s.books), part(s.highlights), part(s.notes), Object.keys(s.tombstones).length,
-    s.settingsUpdatedAt, s.secrets.keyUpdatedAt, s.secrets.keyUpdatedAt ? s.secrets.geminiKey.length : 0, digestsSig(s.digests)].join('|');
+    s.settingsUpdatedAt, s.secrets.keyUpdatedAt, s.secrets.keyUpdatedAt ? s.secrets.geminiKey.length : 0, digestsSig(s.digests), part(s.watch || [])].join('|');
 }
 const dataSig = s => (s ? [s.books, s.highlights, s.notes].map(list => list.map(r => r.id + '@' + t(r)).sort().join(',')).join('|') : '');
 
@@ -179,8 +183,11 @@ async function applyLocal(merged, local) {
   if (merged.secrets.keyUpdatedAt > local.secrets.keyUpdatedAt) {
     setApiKey(merged.secrets.geminiKey, isKeyRemembered(), { at: merged.secrets.keyUpdatedAt, silent: true });
   }
+  const wSig = l => (l || []).map(r => r.id + '@' + t(r)).sort().join(',');
+  const changedWatch = wSig(merged.watch) !== wSig(local.watch);
+  if (changedWatch) await setWatchFromSync(merged.watch);
   if (changedData) await loadState();
-  return { changedData, changedSettings };
+  return { changedData: changedData || changedWatch, changedSettings };
 }
 
 // ---------- Eşitleme ----------
