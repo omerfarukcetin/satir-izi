@@ -11,7 +11,8 @@ export const isReel = id => REEL_STYLES.some(s => s.id === id);
 
 const W = 1080, H = 1920;
 const SANS = (w, s) => `${w} ${s}px "Plus Jakarta Sans", system-ui, sans-serif`;
-const SERIF = (w, s) => `${w >= 700 ? 700 : 500} ${s}px Georgia, "Noto Serif", "Times New Roman", serif`;
+// Tüm yazılar uygulamanın yazı tipiyle (Plus Jakarta Sans): Reels videoları kartlarla aynı görünür
+const SERIF = (w, s) => SANS(w >= 700 ? 700 : 500, s);
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const ease = p => 1 - Math.pow(1 - clamp(p), 3);
 const smooth = p => { p = clamp(p); return p * p * (3 - 2 * p); };
@@ -129,7 +130,7 @@ function sinema(S) {
   const parts = Array.from({ length: 44 }, () => ({ x: rnd() * W, y: rnd() * H, v: 8 + rnd() * 18, r: 1.2 + rnd() * 2.2, a: 0.25 + rnd() * 0.55, ph: rnd() * 6.28 }));
   const thumb = { x: 110, y: 190, w: 104 };
   const x0 = canvas(1, 1).getContext('2d');
-  const lay = pages.map(p => fitText(x0, p, words, s => SERIF(500, s), [76, 72, 68, 64, 60, 56], 860, 760, 1.42));
+  const lay = pages.map(p => fitText(x0, p, words, s => SANS(500, s), [70, 66, 62, 58, 54, 50], 860, 760, 1.45));
   const hookLines = S.hook ? wrapPlain(x0, S.hook, SANS(800, 100), 920) : [];
   return (x, t) => {
     x.drawImage(bg, 0, 0);
@@ -232,9 +233,9 @@ function panels(S, kind) {
   const C = K ? { ink: '#28201a', unread: '#bbae9a', key: '#28201a', mark: 'rgba(246,205,70,0.6)', faint: '#8c7e68', acc: '#c8a03c', paper: '#f6efdf' }
     : { ink: '#162823', unread: '#acbab4', key: '#0a765e', mark: 'rgba(204,236,223,1)', faint: '#6e807a', acc: '#0a765e', paper: '#faf7f0' };
   const { words, pages, NP, meta } = S;
-  const qFont = s => (K ? SERIF(500, s) : SANS(600, s));
+  const qFont = s => SANS(500, s);
   const x0 = canvas(1, 1).getContext('2d');
-  const lay = pages.map(p => fitText(x0, p, words, qFont, K ? [78, 72, 66, 60, 56, 52] : [68, 62, 56, 52, 48, 44], PW - 2 * MARG, PH - 540, K ? 1.5 : 1.45));
+  const lay = pages.map(p => fitText(x0, p, words, qFont, [66, 62, 58, 54, 50, 46], PW - 2 * MARG, PH - 540, K ? 1.5 : 1.45));
   // zemin
   const bg = canvas(W, H), b = bg.getContext('2d');
   if (K) {

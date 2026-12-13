@@ -275,6 +275,10 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.61.1 — Reels'te tek yazı tipi
+
+- Reels şablonlarının (Sinematik, Sayfa çevir, Kaydır) tüm yazıları artık uygulamanın yazı tipiyle (Plus Jakarta Sans): alıntı, açılış cümlesi, başlık, sayfa numarası ve kapanış. Videolar alıntı kartı videolarıyla aynı görünür.
+
 ### 3.61.0 — Reels şablonları
 
 - Alıntı kartında yeni **Reels** satırı: **Sinematik** (koyu zemin, altın vurgular, ilerleme çubuğu), **Sayfa çevir** (kitap sayfası, sayfa çevirme, fosforlu kalem) ve **Kaydır** (karusel kartları, sayfa noktaları). Videolar her zaman dikey 9:16.
