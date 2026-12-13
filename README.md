@@ -275,6 +275,12 @@ cihazdaki veriler ortaktır. Sefer, `../satir-izi/js/bridge.js` modülünü içe
 
 ## Sürüm geçmişi
 
+### 3.62.0 — yeni Reels şablonları ve renkler
+
+- İki yeni şablon: **Odak** (tam ekran iri yazı, üstte hikâye çubukları, köşede silik sayfa numarası, sayfalar yukarı kayarak değişir) ve **Defter** (çizgili, spiralli defter yaprağı; yazı satırların üstünde, vurgular el çizimi dalgalı alt çizgiyle, yaprak yukarı kalkarak değişir).
+- Reels ayarlarına **Renk** seçimi: Koyu, Açık, Zümrüt, Gece, Pudra, Nane. Beş şablonun hepsi her renkle çalışır; seçilmezse her şablon kendi rengiyle gelir (Sinematik ve Sayfa çevir koyu, Kaydır zümrüt, Odak gece, Defter açık). Açık temalarda video sonunda siyaha değil zemin rengine kararır.
+- Yazı tipi her şablonda Plus Jakarta Sans.
+
 ### 3.61.1 — Reels'te tek yazı tipi
 
 - Reels şablonlarının (Sinematik, Sayfa çevir, Kaydır) tüm yazıları artık uygulamanın yazı tipiyle (Plus Jakarta Sans): alıntı, açılış cümlesi, başlık, sayfa numarası ve kapanış. Videolar alıntı kartı videolarıyla aynı görünür.
