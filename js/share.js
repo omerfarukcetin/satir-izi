@@ -763,16 +763,16 @@ export function openShareDialog(h, { voice = false } = {}) {
   let current = null, queued = false, stopAnim = null, voiceBuf = null, voiceKey = '', reel = null;
   // Reels: açılış cümlesi ve vurgular alıntıya özel saklanır (yalnızca bu cihazda)
   const RH_KEY = 'satir-izi-reel:' + h.id;
-  const rh = (() => { try { const v = JSON.parse(localStorage.getItem(RH_KEY) || 'null'); if (v && typeof v === 'object') return { hook: String(v.hook || ''), q: String(v.q || ''), hl: Array.isArray(v.hl) ? v.hl.map(String) : [], auto: !!v.auto }; } catch { /* */ } return { hook: '', q: '', hl: [], auto: false }; })();
+  const rh = (() => { try { const v = JSON.parse(localStorage.getItem(RH_KEY) || 'null'); if (v && typeof v === 'object') return { hook: String(v.hook || ''), hooks: Array.isArray(v.hooks) ? v.hooks.map(String) : [], q: String(v.q || ''), hl: Array.isArray(v.hl) ? v.hl.map(String) : [], auto: !!v.auto }; } catch { /* */ } return { hook: '', hooks: [], q: '', hl: [], auto: false }; })();
   const saveRH = () => { try { localStorage.setItem(RH_KEY, JSON.stringify(rh)); } catch { /* */ } };
   let reelCover;
-  const makeReel = async () => {
+  const makeReel = async (alt = null) => {
     if (reelCover === undefined) { const img = book.cover ? await loadCover(book.cover) : null; reelCover = img ? prepCover(img) : null; }
     await document.fonts.load('800 100px "Plus Jakarta Sans"', 'ŞĞİ şğı').catch(() => null);
     const narr = vs.mode !== 'yok' && voiceBuf ? voiceBuf.duration : 0;
     const all = ttsText().length, qLen = quoteTts().length, pre = narr && vs.mode === 'ai' ? hookTts().length / Math.max(all, 1) : 0;
     const speakFrac = narr && vs.mode === 'ai' ? Math.min(1 - pre, qLen / Math.max(all, 1)) : 1;
-    return buildReel({ style: st.motion, theme: st.reelTheme, fx: st.reelFx, text: h.text, title: st.show.title ? book.title || '' : '', author: st.show.author ? book.author || '' : '', page: st.show.page ? h.page : '',
+    return buildReel({ style: alt ? alt.style : st.motion, theme: alt ? alt.theme : st.reelTheme, fx: st.reelFx, text: h.text, title: st.show.title ? book.title || '' : '', author: st.show.author ? book.author || '' : '', page: st.show.page ? h.page : '',
       cov: st.show.cover ? reelCover : null, brand: st.show.brand ? (igHandle() ? '@' + igHandle() : appName()) : '', hook: rh.hook, highlights: rh.hl, question: rh.q, narr, narrPre: pre, speakFrac });
   };
   const lsGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
@@ -1106,13 +1106,48 @@ export function openShareDialog(h, { voice = false } = {}) {
   hookIn.addEventListener('input', () => { rh.hook = hookIn.value.trim(); rhChanged(); });
   const hlIn = el('textarea', { class: 'input', rows: 2, placeholder: 'Her satıra bir ifade (alıntıda geçtiği gibi)', 'aria-label': 'Vurgulanacak ifadeler' }, rh.hl.join('\n'));
   hlIn.addEventListener('input', () => { rh.hl = hlIn.value.split(/\n|;/).map(v => v.trim()).filter(Boolean); rhChanged(); });
+  // açılış cümlesi alternatifleri: dokununca seçilir
+  const hookChips = el('div', { class: 'chips reel-hooks' });
+  function drawHookChips() {
+    const list = rh.hooks.filter(Boolean);
+    hookChips.hidden = list.length < 2;
+    hookChips.replaceChildren(...list.map(t => { const b = el('button', { type: 'button', class: 'chip-btn chip-sm', 'aria-pressed': String(t === rh.hook) }, t);
+      b.onclick = () => { rh.hook = t; hookIn.value = t; drawHookChips(); rhChanged(); }; return b; }));
+  }
+  drawHookChips();
+  hookIn.addEventListener('input', () => hookChips.querySelectorAll('button').forEach(z => z.setAttribute('aria-pressed', String(z.textContent === rh.hook))));
+  // alternatifler: aynı alıntı, farklı şablon ve renklerle; açılış anından küçük önizlemeler
+  const ALTS = [['r-odak', 'gece'], ['r-sinema', 'koyu'], ['r-kart', 'zumrut'], ['r-kitap', 'koyu'], ['r-defter', 'acik'], ['r-odak', 'koyu'], ['r-sinema', 'gece'], ['r-kart', 'pudra'], ['r-odak', 'zumrut']];
+  const altGrid = el('div', { class: 'reel-alts', hidden: true });
+  let altBusy = false;
+  async function drawAlts() {
+    if (altBusy) return; altBusy = true;
+    try {
+      const cur = `${st.motion}|${reelTheme(st.motion, st.reelTheme).id}`;
+      const items = [];
+      for (const [style, theme] of ALTS) {
+        const R = await makeReel({ style, theme }), big = document.createElement('canvas'); big.width = R.w; big.height = R.h;
+        R.draw(big.getContext('2d'), rh.hook ? 1.2 : Math.min(R.total - 1, 4));
+        const c = document.createElement('canvas'); c.width = 216; c.height = 384; c.getContext('2d').drawImage(big, 0, 0, 216, 384);
+        const label = `${REEL_STYLES.find(z => z.id === style).label} · ${REEL_THEMES.find(z => z.id === theme).label}`;
+        const b = el('button', { type: 'button', class: 'reel-alt', 'aria-pressed': String(cur === `${style}|${theme}`), 'aria-label': label }, c, el('span', {}, label));
+        b.onclick = () => { st.motion = style; st.reelTheme = theme; altGrid.querySelectorAll('.reel-alt').forEach(z => z.setAttribute('aria-pressed', String(z === b))); render(); };
+        items.push(b); await new Promise(r => setTimeout(r, 0));
+      }
+      altGrid.replaceChildren(...items);
+    } finally { altBusy = false; }
+  }
+  const altBtn = button('Alternatifleri gör', { small: true, icon: 'image', onClick: async () => {
+    if (!altGrid.hidden) { altGrid.hidden = true; altBtn.lastChild.textContent = 'Alternatifleri gör'; return; }
+    altGrid.hidden = false; altBtn.lastChild.textContent = 'Alternatifleri gizle'; altGrid.replaceChildren(el('p', { class: 'muted small' }, 'Hazırlanıyor…')); await drawAlts();
+  } });
   const qIn = el('input', { type: 'text', class: 'input', maxlength: 90, placeholder: 'Örn. Sence bu zafer neyin başlangıcıydı?', value: rh.q, 'aria-label': 'Kapanış sorusu' });
   qIn.addEventListener('input', () => { rh.q = qIn.value.trim(); rhChanged(); });
   const aiHintBtn = button('Yapay zekâyla öner', { small: true, icon: 'sparkle', onClick: async () => {
     if (!hasApiKey()) return toast('Öneri için Ayarlar’dan Gemini API anahtarını gir.', { type: 'error' });
     aiHintBtn.disabled = true; aiHintBtn.lastChild.textContent = 'Öneriliyor…';
     try { const r = await reelHints({ text: h.text, title: book.title, author: book.author });
-      if (r.hook) { rh.hook = r.hook; hookIn.value = r.hook; } if (r.question) { rh.q = r.question; qIn.value = r.question; } rh.hl = r.highlights; hlIn.value = r.highlights.join('\n'); saveRH(); render();
+      if (r.hook) { rh.hook = r.hook; hookIn.value = r.hook; } rh.hooks = r.hooks || []; drawHookChips(); if (r.question) { rh.q = r.question; qIn.value = r.question; } rh.hl = r.highlights; hlIn.value = r.highlights.join('\n'); saveRH(); render();
       if (!r.highlights.length) toast('Vurgu bulunamadı; istersen elle yazabilirsin.'); }
     catch (e) { toast('Öneri alınamadı: ' + (e.message || e), { type: 'error' }); }
     finally { aiHintBtn.disabled = false; aiHintBtn.lastChild.textContent = 'Yapay zekâyla öner'; }
@@ -1139,8 +1174,9 @@ export function openShareDialog(h, { voice = false } = {}) {
   const autoHints = () => { if (rh.auto || (rh.hook && rh.q) || !hasApiKey() || closed) return; rh.auto = true; saveRH(); aiHintBtn.click(); };
   const reelBox = el('div', { class: 'share-row reel-row', hidden: !isReel(st.motion) }, el('span', { class: 'field-label' }, 'Reels ayarları'),
     el('div', { class: 'reel-box' },
+      el('div', { class: 'share-inline' }, altBtn), altGrid,
       el('label', { class: 'field-label small' }, 'Renk'), reelSw, fxCheck,
-      el('label', { class: 'field-label small' }, 'Açılış cümlesi (ilk saniyede ekranda)'), hookIn, hvCheck,
+      el('label', { class: 'field-label small' }, 'Açılış cümlesi (ilk saniyede ekranda)'), hookIn, hookChips, hvCheck,
       el('label', { class: 'field-label small' }, 'Vurgulanacak ifadeler'), hlIn,
       el('label', { class: 'field-label small' }, 'Kapanış sorusu (yorum getirir)'), qIn,
       el('div', { class: 'share-inline' }, aiHintBtn, button('Başlık, açıklama ve kapak', { small: true, icon: 'image', onClick: () => openPublishDialog({ h, book, hook: rh.hook, highlights: rh.hl }) })),

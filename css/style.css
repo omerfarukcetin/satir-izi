@@ -1586,3 +1586,12 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .pub-title{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line,#eee)}
 .pub-title:first-child{border-top:0}.pub-title small{color:var(--muted,#888);font-variant-numeric:tabular-nums}.pub-title small.warn{color:#c2533b}
 .pub-tags{color:var(--accent,#c8901a);font-weight:600;word-break:break-word;margin:0}
+
+/* Reels alternatifleri */
+.reel-hooks{flex-wrap:wrap}
+.reel-hooks .chip-btn{white-space:normal;text-align:left}
+.reel-alts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.reel-alt{display:grid;gap:4px;padding:4px;border:2px solid transparent;border-radius:12px;background:none;cursor:pointer;color:inherit;font:inherit}
+.reel-alt canvas{width:100%;height:auto;border-radius:8px;display:block}
+.reel-alt span{font-size:.72rem;line-height:1.2;opacity:.8}
+.reel-alt[aria-pressed="true"]{border-color:var(--accent,#d4a017)}

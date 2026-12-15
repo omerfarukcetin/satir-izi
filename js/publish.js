@@ -45,6 +45,7 @@ function drawLines(x, lines, fs, cx, y0, lh, ink, acc, accInk, aw, align = 'cent
     });
   });
 }
+function wrapTitle(x, t, maxW) { const out = []; let cur = ''; for (const w of t.split(/\s+/)) { const n = cur ? cur + ' ' + w : w; if (cur && x.measureText(n).width > maxW) { out.push(cur); cur = w; } else cur = n; } if (cur) out.push(cur); return out.slice(0, 2); }
 function coverOn(x, cov, X, Y, w, tilt = 0) {
   const h = w / cov.ratio;
   x.save(); x.translate(X + w / 2, Y + h / 2); x.rotate(tilt);
@@ -73,25 +74,32 @@ export function drawPubCover({ style, text, title, author, cov, img, highlights,
     const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, bg2); g.addColorStop(1, bg1); x.fillStyle = g; x.fillRect(0, 0, W, H);
     if (cov && style === 'vurgu') { x.save(); x.filter = 'blur(40px) saturate(1.3)'; x.globalAlpha = 0.55; const s = Math.max(W / cov.img.width, H / cov.img.height) * 1.2; x.drawImage(cov.img, (W - cov.img.width * s) / 2, (H - cov.img.height * s) / 2, cov.img.width * s, cov.img.height * s); x.restore(); }
     const v = x.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, H * 0.75); v.addColorStop(0, 'rgba(0,0,0,.15)'); v.addColorStop(1, 'rgba(0,0,0,.75)'); x.fillStyle = v; x.fillRect(0, 0, W, H);
-    if (style === 'kitap' && cov) {
-      const { fs, lines } = fit(x, text, 800, 940, 3, 120, 70), lh = fs * 1.08;
-      const boxH = lines.length * lh + fs * 0.7, by = 430;
-      x.save(); x.translate(W / 2, by + boxH / 2); x.rotate(-0.02); rr(x, -500, -boxH / 2, 1000, boxH, 28); x.fillStyle = acc; x.fill(); x.restore();
-      drawLines(x, lines, fs, W / 2, by + fs * 1.05, lh, '#111', '#111', acc, '');
-      const cw = Math.min(520, (1500 - (by + boxH + 50)) * cov.ratio);
-      coverOn(x, cov, W / 2 - cw / 2, by + boxH + 50, cw, 0.03);
+    // dikey yığın: yazı → kitap → kitap adı ve yazar; hepsi profilde görünen 3:4 alana (y 240-1680) sığar, üst üste binmez
+    const K = style === 'kitap', TOP = 250, BOT = 1680;
+    const { fs, lines } = K ? fit(x, text, 800, 900, 3, 118, 66) : fit(x, text, 800, 940, 4, 138, 76);
+    const lh = fs * (K ? 1.08 : 1.1), textH = lines.length * lh + (K ? fs * 0.7 : 0);
+    x.font = F(700, 42); const tl = title ? wrapTitle(x, title, 900) : [];
+    const metaH = (tl.length ? tl.length * 52 : 0) + (author ? 48 : 0), gap1 = 70, gap2 = 56;
+    let cw = 0, ch = 0;
+    if (cov) { const room = BOT - TOP - textH - gap1 - gap2 - metaH - 40; ch = Math.max(260, Math.min(K ? 700 : 600, room)); cw = Math.min(K ? 520 : 440, ch * cov.ratio); ch = cw / cov.ratio; }
+    const total = textH + (cov ? gap1 + ch : 0) + (metaH ? gap2 + metaH : 0);
+    let y = TOP + Math.max(0, (BOT - TOP - total) / 2);
+    x.font = F(800, fs);
+    if (K) {
+      x.save(); x.translate(W / 2, y + textH / 2); x.rotate(-0.02); rr(x, -490, -textH / 2, 980, textH, 28); x.fillStyle = acc; x.fill(); x.restore();
+      drawLines(x, lines, fs, W / 2, y + fs * 1.05, lh, '#111', '#111', acc, '');
     } else {
-      const { fs, lines } = fit(x, text, 800, 940, 4, 150, 80), lh = fs * 1.1;
-      const block = lines.length * lh, y0 = (cov ? 860 : H / 2) - block / 2 + fs * 0.8;
       x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 24;
-      drawLines(x, lines, fs, W / 2, y0, lh, '#ffffff', acc, '#111', aw);
+      drawLines(x, lines, fs, W / 2, y + fs * 0.88, lh, '#ffffff', acc, '#111', aw);
       x.shadowColor = 'transparent';
-      if (cov) { const cw = 250; coverOn(x, cov, W / 2 - cw / 2, y0 + block + 10, cw, -0.04); }
     }
-    x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.9)'; x.font = F(700, 40);
-    const ty = style === 'kitap' ? 1640 : 1580;
-    if (title) x.fillText(title, W / 2, ty, 920);
-    x.fillStyle = 'rgba(255,255,255,.65)'; x.font = F(500, 34); if (author) x.fillText(author, W / 2, ty + 50, 920);
+    y += textH;
+    if (cov) { y += gap1; coverOn(x, cov, W / 2 - cw / 2, y, cw, K ? 0.03 : -0.03); y += ch; }
+    if (metaH) {
+      y += gap2; x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.92)'; x.font = F(700, 42);
+      tl.forEach((l, i) => x.fillText(l, W / 2, y + 40 + i * 52)); y += tl.length * 52;
+      x.fillStyle = 'rgba(255,255,255,.68)'; x.font = F(500, 34); if (author) x.fillText(author, W / 2, y + 40, 920);
+    }
   }
   if (brand) { x.textAlign = 'center'; x.font = F(600, 30); x.fillStyle = style === 'sade' ? 'rgba(17,17,17,.55)' : 'rgba(255,255,255,.55)'; x.fillText(brand, W / 2, H - 90); }
   return c;
