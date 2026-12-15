@@ -1569,3 +1569,20 @@ body.print-mode .shell, body.print-mode main { padding-bottom: 1.5rem !important
 .reel-box .field-label.small{font-size:12px;margin:4px 0 0}
 .linkish { background: none; border: 0; padding: .3rem 0; color: var(--green); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .linkish.small { font-size: var(--t-meta); }
+
+/* Yayın paketi */
+.pub-dialog{display:grid;gap:10px}
+.pub-h3{margin:8px 0 0;font-size:1rem}
+.pub-cover{display:grid;grid-template-columns:minmax(0,200px) 1fr;gap:14px;align-items:start}
+@media (max-width:520px){.pub-cover{grid-template-columns:1fr}.pub-prev{max-width:220px;margin:0 auto}}
+.pub-prev{position:relative;border-radius:14px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.pub-canvas{display:block;width:100%;height:auto}
+.pub-grid{position:absolute;left:0;right:0;top:12.5%;height:75%;border:2px dashed rgba(255,255,255,.9);box-shadow:0 0 0 999px rgba(0,0,0,.45);pointer-events:none}
+.pub-cover-ctl{display:grid;gap:8px;min-width:0}
+.pub-chips{flex-wrap:wrap}
+.pub-texts{display:grid;gap:10px}
+.pub-sec{border:1px solid var(--line,#e5e5e5);border-radius:14px;padding:10px 12px;display:grid;gap:6px}
+.pub-sec-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pub-title{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line,#eee)}
+.pub-title:first-child{border-top:0}.pub-title small{color:var(--muted,#888);font-variant-numeric:tabular-nums}.pub-title small.warn{color:#c2533b}
+.pub-tags{color:var(--accent,#c8901a);font-weight:600;word-break:break-word;margin:0}

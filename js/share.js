@@ -10,6 +10,7 @@ import { igHandle, captionFor, copyCaption, afterShared } from './instagram.js';
 import { hasAlpha, cleanCoverEdges } from './scanner.js';
 import { speakText, TTS_VOICES, TTS_STYLES, hasApiKey, reelHints } from './gemini.js';
 import { REEL_STYLES, REEL_THEMES, reelTheme, isReel, buildReel, playReel } from './reels.js';
+import { openPublishDialog } from './publish.js';
 
 export const FORMATS = [
   { id: 'post', label: 'Gönderi 4:5', w: 1080, h: 1350 },
@@ -1128,7 +1129,7 @@ export function openShareDialog(h, { voice = false } = {}) {
       el('label', { class: 'field-label small' }, 'Renk'), reelSw, fxCheck,
       el('label', { class: 'field-label small' }, 'Açılış cümlesi (ilk 2 saniye, isteğe bağlı)'), hookIn,
       el('label', { class: 'field-label small' }, 'Vurgulanacak ifadeler'), hlIn,
-      el('div', { class: 'share-inline' }, aiHintBtn),
+      el('div', { class: 'share-inline' }, aiHintBtn, button('Başlık, açıklama ve kapak', { small: true, icon: 'image', onClick: () => openPublishDialog({ h, book, hook: rh.hook, highlights: rh.hl }) })),
       el('small', { class: 'muted' }, 'Reels videoları dikey (9:16) hazırlanır; alıntı cümlelere göre sayfalara bölünür. Seslendirme seçersen kelimeler sesle birlikte ilerler.')));
   const resetBtn = button('Varsayılana dön', { variant: 'ghost', small: true, icon: 'rotateRight', onClick: () => {
     try { localStorage.removeItem(PREF_KEY); } catch { /* */ }
