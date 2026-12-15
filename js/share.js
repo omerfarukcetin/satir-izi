@@ -72,6 +72,7 @@ const presetFor = (p, hasCover) => ({ ...p.o, ...(hasCover ? {} : { layout: p.o.
 export const DEFAULTS = {
   format: 'post', layout: 'kapak', theme: 'kagit', bg: 'desen', align: 'center', font: 'serif', size: 'm', corner: 'hafif',
   motion: 'yok', reelTheme: '', // Reels rengi ('' = şablonun kendi rengi)
+  reelHookVoice: true, // Reels: açılış cümlesi de seslendirilir (ses ilk saniyede başlar)
   reelFx: true, // Reels canlı efektleri: kinetik yazı, açılışta çarpma/sarsıntı/flaş
   custom: null, // { bg: '#rrggbb', ink: '#rrggbb' | null } — seçilirse paletin yerine geçer
   show: { title: true, author: true, page: true, cover: true, brand: true },
@@ -342,6 +343,7 @@ export function normalize(o = {}) {
     if (!list.some(i => i.id === n[k])) n[k] = DEFAULTS[k];
   if (n.reelTheme && !REEL_THEMES.some(t => t.id === n.reelTheme)) n.reelTheme = '';
   n.reelFx = n.reelFx !== false;
+  n.reelHookVoice = n.reelHookVoice !== false;
   if (n.custom && !/^#[0-9a-f]{6}$/i.test(n.custom.bg || '')) n.custom = null;
   return n;
 }
@@ -761,16 +763,17 @@ export function openShareDialog(h, { voice = false } = {}) {
   let current = null, queued = false, stopAnim = null, voiceBuf = null, voiceKey = '', reel = null;
   // Reels: açılış cümlesi ve vurgular alıntıya özel saklanır (yalnızca bu cihazda)
   const RH_KEY = 'satir-izi-reel:' + h.id;
-  const rh = (() => { try { const v = JSON.parse(localStorage.getItem(RH_KEY) || 'null'); if (v && typeof v === 'object') return { hook: String(v.hook || ''), hl: Array.isArray(v.hl) ? v.hl.map(String) : [] }; } catch { /* */ } return { hook: '', hl: [] }; })();
+  const rh = (() => { try { const v = JSON.parse(localStorage.getItem(RH_KEY) || 'null'); if (v && typeof v === 'object') return { hook: String(v.hook || ''), q: String(v.q || ''), hl: Array.isArray(v.hl) ? v.hl.map(String) : [], auto: !!v.auto }; } catch { /* */ } return { hook: '', q: '', hl: [], auto: false }; })();
   const saveRH = () => { try { localStorage.setItem(RH_KEY, JSON.stringify(rh)); } catch { /* */ } };
   let reelCover;
   const makeReel = async () => {
     if (reelCover === undefined) { const img = book.cover ? await loadCover(book.cover) : null; reelCover = img ? prepCover(img) : null; }
     await document.fonts.load('800 100px "Plus Jakarta Sans"', 'ŞĞİ şğı').catch(() => null);
     const narr = vs.mode !== 'yok' && voiceBuf ? voiceBuf.duration : 0;
-    const qLen = h.text.trim().replace(/\s+/g, ' ').length, speakFrac = narr && vs.mode === 'ai' ? Math.min(1, qLen / Math.max(qLen, ttsText().length)) : 1;
+    const all = ttsText().length, qLen = quoteTts().length, pre = narr && vs.mode === 'ai' ? hookTts().length / Math.max(all, 1) : 0;
+    const speakFrac = narr && vs.mode === 'ai' ? Math.min(1 - pre, qLen / Math.max(all, 1)) : 1;
     return buildReel({ style: st.motion, theme: st.reelTheme, fx: st.reelFx, text: h.text, title: st.show.title ? book.title || '' : '', author: st.show.author ? book.author || '' : '', page: st.show.page ? h.page : '',
-      cov: st.show.cover ? reelCover : null, brand: st.show.brand ? (igHandle() ? '@' + igHandle() : appName()) : '', hook: rh.hook, highlights: rh.hl, narr, speakFrac });
+      cov: st.show.cover ? reelCover : null, brand: st.show.brand ? (igHandle() ? '@' + igHandle() : appName()) : '', hook: rh.hook, highlights: rh.hl, question: rh.q, narr, narrPre: pre, speakFrac });
   };
   const lsGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
   const vs = { mode: voice || lsGet('satir-izi-voice-mode', 'yok') === 'ai' ? 'ai' : 'yok', voice: lsGet('satir-izi-voice', 'Sulafat'), style: lsGet('satir-izi-voice-style', 'sakin'), speed: lsGet('satir-izi-voice-speed', 'normal'), withTitle: true };
@@ -786,7 +789,7 @@ export function openShareDialog(h, { voice = false } = {}) {
     let shown = cv; reel = null;
     if (isReel(st.motion)) { reel = await makeReel(); shown = document.createElement('canvas'); stopAnim = playReel(shown, reel); }
     else if (st.motion !== 'yok' && cv._anim) { shown = document.createElement('canvas'); shown.width = cv.width; shown.height = cv.height; stopAnim = playCard(shown, cv, st.motion, vs.mode !== 'yok' ? voiceBuf : null, { mute: true }); }
-    shownRef = shown; voiceRow.hidden = st.motion === 'yok'; reelBox.hidden = !isReel(st.motion); drawReelSw(); fxCk.checked = st.reelFx; if (dlgRef) syncControls();
+    shownRef = shown; voiceRow.hidden = st.motion === 'yok'; reelBox.hidden = !isReel(st.motion); drawReelSw(); fxCk.checked = st.reelFx; if (isReel(st.motion)) autoHints(); if (dlgRef) syncControls();
     shown.classList.add('share-canvas');
     shown.setAttribute('role', 'img');
     shown.setAttribute('aria-label', 'Alıntı kartı önizlemesi');
@@ -1003,7 +1006,10 @@ export function openShareDialog(h, { voice = false } = {}) {
   const dlBtn = canShareFiles ? button('İndir', { icon: 'download', onClick: async () => { if (working || needCreate()) return; working = true; shareBtn.disabled = true; updBtns(); try { const { blob, name } = await output(); download(name, blob); toast(st.motion !== 'yok' ? 'Video indirildi.' : 'Kart indirildi.'); } catch (e) { toast('İndirilemedi: ' + (e.message || e), { type: 'error' }); } finally { working = false; shareBtn.disabled = false; updBtns(); } } }) : null;
   // ---- Seslendirme: yapay zekâ sesi ya da kendi sesin
   const voiceInfo = el('span', { class: 'muted small' });
-  const ttsText = () => { const t = h.text.trim().replace(/\s+/g, ' '), end = /[.!?…"”»]$/.test(t) ? t : t + '.'; return vs.withTitle && (book.title || book.author) ? `${end} ${[book.author, book.title].filter(Boolean).join(', ')}.` : end; };
+  // seslendirme: [açılış cümlesi] + alıntı + [yazar, kitap]
+  const quoteTts = () => { const t = h.text.trim().replace(/\s+/g, ' '); return /[.!?…"”»]$/.test(t) ? t : t + '.'; };
+  const hookTts = () => { if (!isReel(st.motion) || !st.reelHookVoice || !rh.hook) return ''; const k = rh.hook.trim(); return (/[.!?…]$/.test(k) ? k : k + '.') + ' '; };
+  const ttsText = () => { const end = hookTts() + quoteTts(); return vs.withTitle && (book.title || book.author) ? `${end} ${[book.author, book.title].filter(Boolean).join(', ')}.` : end; };
   const setBuf = (buf, key, label) => { voiceBuf = buf; voiceKey = key; voiceInfo.textContent = buf ? `${label} hazır (${Math.round(buf.duration)} sn).` : ''; listenBtn.hidden = !buf; render(); };
   const voiceErr = e => { const m = (e?.message || String(e)), hint = e?.hint || ''; voiceInfo.replaceChildren(el('span', { class: 'voice-err' }, m, hint ? el('small', {}, hint) : null)); toast(m, { type: 'error' }); };
   const curKey = () => [h.id, vs.voice, vs.style, vs.speed, ttsText()].join('|');
@@ -1100,11 +1106,13 @@ export function openShareDialog(h, { voice = false } = {}) {
   hookIn.addEventListener('input', () => { rh.hook = hookIn.value.trim(); rhChanged(); });
   const hlIn = el('textarea', { class: 'input', rows: 2, placeholder: 'Her satıra bir ifade (alıntıda geçtiği gibi)', 'aria-label': 'Vurgulanacak ifadeler' }, rh.hl.join('\n'));
   hlIn.addEventListener('input', () => { rh.hl = hlIn.value.split(/\n|;/).map(v => v.trim()).filter(Boolean); rhChanged(); });
+  const qIn = el('input', { type: 'text', class: 'input', maxlength: 90, placeholder: 'Örn. Sence bu zafer neyin başlangıcıydı?', value: rh.q, 'aria-label': 'Kapanış sorusu' });
+  qIn.addEventListener('input', () => { rh.q = qIn.value.trim(); rhChanged(); });
   const aiHintBtn = button('Yapay zekâyla öner', { small: true, icon: 'sparkle', onClick: async () => {
     if (!hasApiKey()) return toast('Öneri için Ayarlar’dan Gemini API anahtarını gir.', { type: 'error' });
     aiHintBtn.disabled = true; aiHintBtn.lastChild.textContent = 'Öneriliyor…';
     try { const r = await reelHints({ text: h.text, title: book.title, author: book.author });
-      if (r.hook) { rh.hook = r.hook; hookIn.value = r.hook; } rh.hl = r.highlights; hlIn.value = r.highlights.join('\n'); saveRH(); render();
+      if (r.hook) { rh.hook = r.hook; hookIn.value = r.hook; } if (r.question) { rh.q = r.question; qIn.value = r.question; } rh.hl = r.highlights; hlIn.value = r.highlights.join('\n'); saveRH(); render();
       if (!r.highlights.length) toast('Vurgu bulunamadı; istersen elle yazabilirsin.'); }
     catch (e) { toast('Öneri alınamadı: ' + (e.message || e), { type: 'error' }); }
     finally { aiHintBtn.disabled = false; aiHintBtn.lastChild.textContent = 'Yapay zekâyla öner'; }
@@ -1124,11 +1132,17 @@ export function openShareDialog(h, { voice = false } = {}) {
   const fxCk = el('input', { type: 'checkbox', checked: st.reelFx });
   fxCk.addEventListener('change', () => { st.reelFx = fxCk.checked; render(); });
   const fxCheck = el('label', { class: 'check' }, fxCk, 'Canlı efektler (kelimeler zıplar, açılış cümlesi çarparak gelir)');
+  const hvCk = el('input', { type: 'checkbox', checked: st.reelHookVoice });
+  hvCk.addEventListener('change', () => { st.reelHookVoice = hvCk.checked; render(); });
+  const hvCheck = el('label', { class: 'check' }, hvCk, 'Seslendirmede açılış cümlesini de oku (ses ilk saniyede başlar)');
+  // açılış cümlesi yoksa Reels ilk açıldığında bir kez kendiliğinden önerilir
+  const autoHints = () => { if (rh.auto || (rh.hook && rh.q) || !hasApiKey() || closed) return; rh.auto = true; saveRH(); aiHintBtn.click(); };
   const reelBox = el('div', { class: 'share-row reel-row', hidden: !isReel(st.motion) }, el('span', { class: 'field-label' }, 'Reels ayarları'),
     el('div', { class: 'reel-box' },
       el('label', { class: 'field-label small' }, 'Renk'), reelSw, fxCheck,
-      el('label', { class: 'field-label small' }, 'Açılış cümlesi (ilk 2 saniye, isteğe bağlı)'), hookIn,
+      el('label', { class: 'field-label small' }, 'Açılış cümlesi (ilk saniyede ekranda)'), hookIn, hvCheck,
       el('label', { class: 'field-label small' }, 'Vurgulanacak ifadeler'), hlIn,
+      el('label', { class: 'field-label small' }, 'Kapanış sorusu (yorum getirir)'), qIn,
       el('div', { class: 'share-inline' }, aiHintBtn, button('Başlık, açıklama ve kapak', { small: true, icon: 'image', onClick: () => openPublishDialog({ h, book, hook: rh.hook, highlights: rh.hl }) })),
       el('small', { class: 'muted' }, 'Reels videoları dikey (9:16) hazırlanır; alıntı cümlelere göre sayfalara bölünür. Seslendirme seçersen kelimeler sesle birlikte ilerler.')));
   const resetBtn = button('Varsayılana dön', { variant: 'ghost', small: true, icon: 'rotateRight', onClick: () => {
