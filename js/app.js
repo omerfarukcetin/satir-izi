@@ -21,7 +21,7 @@ import { digestsView, digestView, autoDigests } from './digest.js';
 import { recoverJobs } from './batch-runner.js';
 import { scanView } from './scan.js';
 import { settingsView, applyAppearance } from './settings.js';
-import { initSync, onSyncChange, onRemoteApplied } from './sync.js';
+import { initSync, onSyncChange, onRemoteApplied, syncNow } from './sync.js';
 import { printView } from './print.js';
 import { watchView } from './watch.js';
 import { wireSync } from './account.js';
@@ -88,7 +88,7 @@ async function addMenu() {
   else { const r = await openHighlightEditor({ bookId: id }); if (r) router.refresh(); }
 }
 // Sefer menüsündeki "Ekle" bu menüyü açar (Sefer içindeyken yüzen + düğmesi yok)
-addEventListener('message', e => { if (e.origin === location.origin && e.data?.type === 'si-add') addMenu(); });
+addEventListener('message', e => { if (e.origin !== location.origin) return; if (e.data?.type === 'si-add') addMenu(); if (e.data?.type === 'si-sync') syncNow().catch(() => {}); });
 function buildFab() {
   if (SEFER_NAV) return;
   const b = el('button', { type: 'button', class: 'fab', 'aria-label': 'Ekle', title: 'Ekle', onclick: addMenu }, icon('plus', { size: 26 }));

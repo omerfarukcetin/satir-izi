@@ -46,7 +46,7 @@ const reqP = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result);
 export const available = () => withDb(() => true, false);
 
 const bookInfo = b => ({
-  id: b.id, title: b.title, author: b.author, status: b.status,
+  id: b.id, title: b.title, author: b.author, status: b.status, type: b.type || 'kitap',
   totalPages: b.totalPages ?? null, readPages: b.readPages ?? null, linked: !!b.sefer?.task,
   createdAt: b.createdAt || '', updatedAt: b.updatedAt || '', startDate: b.startDate || '', endDate: b.endDate || '', hasCover: !!b.cover,
 });
@@ -70,10 +70,10 @@ export const startReading = (bookId, link) => withDb(async db => {
   return true;
 }, false);
 
-export const listBooks = () => withDb(async db => {
+export const listBooks = (all = false) => withDb(async db => {   // all: makaleler de
   const books = await reqP(db.transaction('books').objectStore('books').getAll());
   const order = { okunuyor: 0, okunacak: 1, yarim: 2, tamamlandi: 3 };
-  return books.filter(b => b.type !== 'makale').map(bookInfo).sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.title.localeCompare(b.title, 'tr'));
+  return books.filter(b => all || b.type !== 'makale').map(bookInfo).sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.title.localeCompare(b.title, 'tr'));
 }, []);
 
 export const getBook = id => withDb(async db => {
